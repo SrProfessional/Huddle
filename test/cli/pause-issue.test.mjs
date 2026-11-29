@@ -139,6 +139,125 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(h.world.labelsOf(5), ['in progress']);
   });
 
+  test(`${on}: reconciling a legacy pause preserves work that already started`, async () => {
+    const h = harness({ gitlab, setup: (w) => {
+      coachWorld(w);
+      pause(5, '2026-11-04T10:00:00Z', 501)(w);
+    } });
+    assert.equal(await run(['labels', '--issue', '5'], h.ctx), 0, h.errText());
+    assert.deepEqual(h.world.labelsOf(5), []);
+    assert.equal(await run(['labels', '--issue', '5'], h.ctx), 0, h.errText());
+    assert.equal(await run(['pause', '5', '--off'], h.ctx), 0, h.errText());
+    assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+  });
+
+  for (const scenario of ['a failed Coach edit', 'a Player login']) {
+    test(`${on}: legacy pause reconciliation isolates ${scenario} and a Coach can retry`, async () => {
+      let login = scenario === 'a Player login' ? 'ana' : 'SrProfessional';
+      let failEdit = true;
+      let edits = 0;
+      const h = harness({
+        gitlab,
+        setup: (w) => {
+          coachWorld(w);
+          pause(5, '2026-11-04T10:00:00Z', 501)(w);
+          w.issue({ number: 6, title: 'Unrelated', body: body(1, ['api/b.mjs']), assignees: ['luis'] });
+          w.issue({ number: 7, title: 'Shares a file', body: body(1, ['api/a.mjs']), assignees: ['ana'], labels: ['assigned'] });
+        },
+        wrap: (adapter) => ({
+          ...adapter,
+          me: async () => login,
+          async editComment(issue, id, text) {
+            edits += 1;
+            if (failEdit) throw new Error('injected pause comment edit failure');
+            return adapter.editComment(issue, id, text);
+          },
+        }),
+      });
+
+      const firstPass = await run(['labels', '--no-assign'], h.ctx);
+      assert.equal(edits, login === 'ana' ? 0 : 1, 'only the Coach attempts to migrate the pause');
+      assert.equal(firstPass, 0, h.errText());
+      assert.deepEqual(h.world.labelsOf(5), ['in progress'], 'the start label is still the only evidence');
+      assert.deepEqual(h.world.labelsOf(6), ['assigned'], 'unrelated labels still reconcile');
+      assert.doesNotMatch(mine(5, h)[0].body, /huddle-paused-started/);
+
+      login = 'ana';
+      const schedule = await next(h);
+      assert.deepEqual(schedule.paused.map(({ issue }) => issue), [5]);
+      assert.deepEqual(schedule.start.map(({ issue }) => issue), [7], 'the paused Issue frees its file');
+
+      login = 'SrProfessional';
+      failEdit = false;
+      const priorEdits = edits;
+      assert.equal(await run(['labels', '--no-assign'], h.ctx), 0, h.errText());
+      assert.equal(edits, priorEdits + 1);
+      assert.match(mine(5, h)[0].body, /huddle-paused-started/);
+      assert.deepEqual(h.world.labelsOf(5), []);
+      assert.equal(await run(['pause', '5', '--off'], h.ctx), 0, h.errText());
+      assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+    });
+  }
+
+  test(`${on}: another Player can use a file while a legacy pause retains its start label`, async () => {
+    const h = asAna((w) => {
+      w.issue({ number: 5, title: 'Paused legacy work', body: body(2, ['api/a.mjs']), assignees: ['luis'], labels: ['in progress'] });
+      pause(5, '2026-11-04T10:00:00Z', 501)(w);
+      w.issue({ number: 6, title: 'Shares a file', body: body(1, ['api/a.mjs']), assignees: ['ana'], labels: ['assigned'] });
+    }, gitlab);
+    const schedule = await next(h);
+    assert.deepEqual(schedule.start.map(({ issue }) => issue), [6]);
+    assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+  });
+
+  test(`${on}: retrying resume after a label-write failure restores started work`, async () => {
+    let failProgress = false;
+    const h = harness({ gitlab, setup: coachWorld, wrap: (adapter) => ({
+      ...adapter,
+      async setLabels(issue, add, remove) {
+        if (failProgress && add.includes('in progress')) throw new Error('injected label failure');
+        return adapter.setLabels(issue, add, remove);
+      },
+    }) });
+    assert.equal(await run(['pause', '5'], h.ctx), 0, h.errText());
+    failProgress = true;
+    assert.equal(await run(['pause', '5', '--off'], h.ctx), 0, h.errText());
+    assert.match(h.errText(), /injected label failure/);
+    assert.deepEqual(h.world.labelsOf(5), []);
+    failProgress = false;
+    assert.equal(await run(['pause', '5', '--off'], h.ctx), 0, h.errText());
+    assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+  });
+
+  test(`${on}: labels recognize an authorized resume comment and restore started work`, async () => {
+    const h = harness({ gitlab, setup: (w) => {
+      w.issue({ number: 5, title: 'Started', body: body(2, ['a.mjs']), assignees: ['ana'] });
+      w.comment(5, { id: 501, author: 'SrProfessional', body: pauseBody('on hold', { started: true }), createdAt: '2026-11-22T10:00:00Z' });
+      resume(5, '2026-11-22T11:00:00Z', 502)(w);
+    } });
+    assert.equal(await run(['labels', '--issue', '5'], h.ctx), 0, h.errText());
+    assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+  });
+
+  test(`${on}: a paused decision still holds explicit dependencies, while file-only reviews can continue`, async () => {
+    const h = harness({ gitlab, setup: (w) => {
+      w.issue({ number: 5, title: 'Paused decision', body: body(2, ['api/a.mjs']), assignees: ['ana'], labels: ['needs decision'] });
+      pause(5, '2026-11-22T10:00:00Z', 501)(w);
+      w.issue({ number: 6, title: 'Direct dependency', body: body(2, ['api/b.mjs'], { deps: '- #5' }), assignees: ['luis'], reviews: [60] });
+      w.review({ number: 60 });
+      w.issue({ number: 7, title: 'Transitive dependency', body: body(2, ['api/c.mjs'], { deps: '- #6' }), assignees: ['luis'], reviews: [70] });
+      w.review({ number: 70 });
+      w.issue({ number: 8, title: 'Shared file only', body: body(2, ['api/a.mjs']), assignees: ['luis'], reviews: [80] });
+      w.review({ number: 80 });
+      w.issue({ number: 9, title: 'Depends on a shared-file review', body: body(2, ['api/d.mjs'], { deps: '- #8' }), assignees: ['luis'], reviews: [90] });
+      w.review({ number: 90 });
+    } });
+    assert.equal(await run(['queue', '--json'], h.ctx), 0, h.errText());
+    assert.deepEqual(JSON.parse(h.text()).waiting.map(({ issue, heldBy }) => [issue, heldBy]), [
+      [6, 5], [7, 5], [8, undefined], [9, undefined],
+    ]);
+  });
+
   test(`${on}: the Coach queue leaves a paused review alone`, async () => {
     const h = harness({ gitlab, setup: (w) => {
       w.issue({ number: 5, title: 'Reviewed later', body: body(2, ['api/a.mjs']), assignees: ['ana'], labels: ['in review'], reviews: [50] });
