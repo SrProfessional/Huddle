@@ -3,6 +3,7 @@
 // Codex it runs as a process of its own and wakes the chat with `codex queue`. One per Player and repo on a machine; `--wait-off` stops it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { codexQueue } from '../../lib/cli/main.mjs';
 import { run } from '../../lib/cli/run.mjs';
 import { harness } from './harness.mjs';
 
@@ -138,6 +139,37 @@ test('the detached Player watch queues one message into the Codex chat; a failed
   assert.equal(sent.length, 2, 'the first delivery failed, the second went through');
   assert.match(sent[1].message, /Huddle \(Player\): resume #230.*Run \$huddle-play and do it/);
   assert.equal(h.slept.length, 1, 'it waited one round before retrying');
+});
+
+test('the Player watch sends a completion once through the configured Codex connection', async () => {
+  const calls = [];
+  const endpoint = 'ws://127.0.0.1:4500';
+  const env = { HUDDLE_CODEX_REMOTE: endpoint, HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN', H373_TEST_TOKEN: 'fixture-value' };
+  const issue = { number: 373, title: 'Local connection', body: body(1, ['notify.mjs']), assignees: ['ana'] };
+  let rounds = 0;
+  const h = mk({
+    setup: (w) => w.issue({ ...issue, labels: ['in progress'] }),
+    sleep: async () => {
+      assert.equal(++rounds, 1, 'the completion wakes the chat on the next poll');
+      h.world.issue({ ...issue, state: 'merged' });
+    },
+  });
+  h.ctx.codexQueue = (thread, message) => codexQueue(thread, message, {
+    env,
+    find: () => 'codex',
+    spawn: (bin, args) => {
+      calls.push(args);
+      return { status: 0 };
+    },
+  });
+
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0, h.errText());
+  assert.equal(calls.length, 1);
+  const [args] = calls;
+  assert.deepEqual(args.slice(0, 4), ['queue', '--thread', 'P1', '--message']);
+  assert.match(args[4], /#373 is finished/);
+  assert.deepEqual(args.slice(5), ['--resume', '--remote', endpoint, '--remote-auth-token-env', 'H373_TEST_TOKEN']);
 });
 
 test('one Player watch per repo: another session is refused while it runs; --wait-off stops it and frees it', async () => {
