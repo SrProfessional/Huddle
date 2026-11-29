@@ -321,18 +321,11 @@ explains what remains and asks one concrete question in the person's language wi
 least one alternative, using the multiple-choice workflow (§19). A relevant action outside the request can be
 suggested as a next step. Skip suggestions when the goal is complete.
 
-Before asking, describe the creator's goal, what the person will see or be able to do, why the work is waiting, and
-what each option changes. Put the recommendation first, explain why, and say what stays blocked if the choice is deferred.
-For example, before asking how to connect a renderer, explain which preview the person needs and whether the options reuse
-an existing service or add one to operate. Record stable option identifiers and the Issue number with the decision.
-
-Prefer a blocking question tool. Before opening an asynchronous selector, leave the question and choices in a visible chat
-message with the same identifiers, so the person can also reply by text. Keep the turn active while the client supports it
-until the person answers, explicitly defers, or interrupts. Wait in short, interruptible intervals and keep a single
-selector open while the choices are pending. Time passing carries no approval. Independent work may continue.
-If the person reports that the selector disappeared, or on resumption after an interruption, reopen it with the saved
-question and choices when the client supports it. Verify the decision is still current before applying the reply.
-Issue decisions retain the queue, recorded asks, and dependent-work holds in §19.
+Prefer a blocking question tool. With an asynchronous selector, keep the turn active while the client supports it
+until the person answers, explicitly defers, or interrupts. An unanswered question stays pending after any elapsed
+time and carries no approval. Independent work may continue. If the selector cannot be preserved or the session is
+interrupted, keep the question and choices as a numbered list in the chat and present the selector again on resumption
+when available. Issue decisions retain the queue, recorded asks, and dependent-work holds in §19.
 
 **What goes to the person.** Only a step that needs something the session cannot have:
 
