@@ -620,6 +620,8 @@ any GitHub or GitLab permissions.
 Asked on 2026-11-11 (Issue #88). The Coach had to tell its session to look at the PRs and questions that wait for it. One
 command now starts a check every few minutes inside the Coach's Claude Code session, and a read-only CLI command lists what waits.
 
+**Reviews held by a decision or a human step (Issue #387).** The queue shows the blocker and the watch skips the review and any automatic branch update while the hold is open. The watch remembers held review heads across its runs. When a hold clears, the same head becomes actionable once even if the session had already seen it or recorded a static review. Independent reviews continue while decisions and steps wait.
+
 **What waits for the Coach.** Three cases, taken from the same data `huddle labels` reads (the open Issues, the open non-draft
 PRs/MRs and `requestState`), **not** from the label text, so the answer is right before the labels job runs:
 
@@ -1373,7 +1375,7 @@ reviews. The same session restarts its own watch freely; `queue --wait-off` from
 **The watch in Codex (Issue #212).** `queue --wait <s> [--seen <keys>] --codex`, run by the Codex agent, starts the watch as a process of its
 own with `--codex-thread <CODEX_THREAD_ID>` and returns at once (as `wait --codex`, #201); it refuses outside Codex, with no network, and
 when another session holds the watch (#211). The process runs the usual loop with no tokens; when items wait it prints them as always and
-queues «Huddle's watch: N item(s) wait for the Coach (seen keys: …). Run $huddle-watch and review them.» into the Codex chat. The
+queues «Huddle's watch: N item(s) wait for the Coach (seen keys: …). Run $huddle-watch and review them.» into the Codex chat. If Codex queues the message but cannot resume the chat, the watch stays on, marks that notice seen, and explains the delivery state in `huddle status`. A failed queue operation is retried at the next check. The
 session-start hook no longer skips the Coach's «always» in Codex (#199 did): it asks the Codex session to start the watch the Codex way, or,
 when another session holds it, names that session in the visible line and asks for nothing. `/huddle-watch` has its Codex steps.
 

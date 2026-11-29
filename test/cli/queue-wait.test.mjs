@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
+import { stepsBody } from '../../lib/core/steps.mjs';
 import { harness } from './harness.mjs';
 
 const MANAGED = '## Depends on\n\nNone.\n';
@@ -83,4 +84,74 @@ test('bad intervals and arguments are exit 2', async () => {
   }
   const dflt = looping({ setup: review });
   assert.equal(await run(['queue', '--wait'], dflt.ctx), 0, 'the interval is optional (default 120)');
+});
+
+const heldReview = (w) => {
+  review(w);
+  w.issue({ number: 42, title: 'Held review', body: '## Depends on\n\n- #47\n', assignees: ['ana'], reviews: [51] });
+};
+const closedBlocker = (w) => w.issue({ number: 47, body: MANAGED, state: 'closed-by-hand' });
+
+test('a decision hold keeps a review out of the dispatch and wakes the same previously seen head once released, across watch runs', async () => {
+  const h = looping({ setup: (w) => {
+    heldReview(w);
+    decision(w);
+    w.reviewComment(51, { id: 910, author: 'SrProfessional', createdAt: '2026-11-10T10:01:00Z', body: 'Static review only.\nReviewed head: a1b2c3d' });
+  } });
+  assert.equal(await run(['queue', '--wait', '300'], h.ctx), 0);
+  assert.deepEqual(JSON.parse(h.text()).waiting.map(({ issue }) => issue), [47]);
+  h.out.length = 0;
+  closedBlocker(h.world);
+  assert.equal(await run(['queue', '--wait', '300', '--seen', '51@a1b2c3d,#47'], h.ctx), 0);
+  assert.deepEqual(JSON.parse(h.text()).waiting.map(({ issue }) => issue), [42]);
+  h.out.length = 0;
+  await run(['queue', '--wait', '300', '--seen', '51@a1b2c3d,#47'], h.ctx);
+  assert.equal(h.rounds(), 1, 'the released head is only reported once');
+});
+
+test('a human step hold prevents review and automatic branch-update requests while it is open', async () => {
+  const h = looping({ setup: (w) => {
+    heldReview(w);
+    w.review({ number: 51, head: 'a1b2c3d', mergeable: 'CONFLICTING' });
+    w.issue({ number: 47, body: MANAGED, assignees: ['SrProfessional'] });
+    w.comment(47, { id: 911, author: 'SrProfessional', createdAt: '2026-11-10T10:00:00Z', body: stepsBody({
+      reason: 'Only the Coach has the device',
+      steps: [{ do: 'Open the Editor.', see: 'The Editor is visible.', else: 'Send the error to the Coach.' }],
+    }) });
+  }, then: (hh) => {
+    closedBlocker(hh.world);
+    hh.world.review({ number: 51, head: 'a1b2c3d' });
+  } });
+  assert.equal(await run(['queue', '--wait', '300'], h.ctx), 0);
+  assert.equal(h.rounds(), 1);
+  assert.deepEqual(JSON.parse(h.text()).waiting.map(({ issue }) => issue), [42]);
+  assert.equal(h.world.commentsOf(51).length, 0, 'no update request was posted while held');
+});
+
+test('a Codex notice queued without resuming keeps the Coach watch alive and is not queued twice', async () => {
+  const messages = [];
+  const h = looping({ setup: review, rounds: 2 });
+  h.ctx.codexQueue = (thread, message) => {
+    messages.push({ thread, message });
+    return { queued: true, resumed: false };
+  };
+  await run(['queue', '--wait', '300', '--codex-thread', 'watch-thread'], h.ctx);
+  assert.equal(h.rounds(), 2);
+  assert.equal(messages.length, 1);
+  h.out.length = 0;
+  await run(['status', '--json'], h.ctx);
+  assert.match(JSON.parse(h.text()).watch.note, /Codex could not resume/);
+});
+
+test('a failed Codex queue operation retries before passing the review to the chat', async () => {
+  const h = looping({ setup: review, rounds: 2 });
+  let attempts = 0;
+  h.ctx.codexQueue = () => {
+    attempts += 1;
+    return attempts === 1 ? { queued: false, error: 'temporary failure' } : { queued: true, resumed: true };
+  };
+  assert.equal(await run(['queue', '--wait', '300', '--codex-thread', 'watch-thread'], h.ctx), 0);
+  assert.equal(h.rounds(), 1);
+  assert.equal(attempts, 2);
+  assert.deepEqual(JSON.parse(h.text()).waiting.map(({ issue }) => issue), [42]);
 });
