@@ -81,3 +81,45 @@ test('huddle status names the tool of the running watch', async () => {
   assert.equal(await run(['status'], codex.ctx), 0);
   assert.match(codex.text(), /watch.*on, in Codex, last check/);
 });
+
+const linkedWorktrees = (args) => {
+  assert.deepEqual(args, ['worktree', 'list', '--porcelain']);
+  return 'worktree /repo\nHEAD abc\nbranch refs/heads/master\n\nworktree /review\nHEAD def\ndetached\n';
+};
+
+test('the primary checkout sees an older live watch in a review worktree and stops it across both checkouts', async () => {
+  const h = mk();
+  h.ctx.git = linkedWorktrees;
+  const main = labelsFiles(h.ctx);
+  const older = labelsFiles({ ...h.ctx, root: '/review' });
+  h.ctx.writeFile(main.watchBeat, JSON.stringify({ at: h.ctx.now() - 86_400_000, every: 120 }));
+  h.ctx.writeFile(older.watchBeat, JSON.stringify({ at: h.ctx.now() - 20_000, every: 120 }));
+  h.ctx.writeFile(older.watchOwner, JSON.stringify({ tool: 'codex', session: 'older' }));
+  h.ctx.writeFile(older.watchAlways, '1');
+
+  assert.equal(await run(['status', '--json'], h.ctx), 0);
+  assert.deepEqual(JSON.parse(h.text()).watch, { state: 'on', ageSeconds: 20, always: true, tool: 'codex' });
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300'], h.ctx), 1);
+  assert.match(h.text(), /already runs in Codex/);
+  assert.equal(await run(['queue', '--wait-off'], h.ctx), 0);
+  assert.equal(h.ctx.readFile(older.watchStop), '1');
+  assert.equal(h.ctx.readFile(older.watchAlways), '0');
+  assert.equal(h.ctx.readFile(older.watchBeat), '');
+  assert.equal(h.ctx.readFile(older.watchOwner), '');
+});
+
+test('starting and enabling the Coach watch in a linked worktree uses the primary checkout state', async () => {
+  const main = mk();
+  const linked = share(main, mk({ session: { tool: 'codex', id: 'linked' } }));
+  Object.assign(main.ctx, { git: linkedWorktrees });
+  Object.assign(linked.ctx, { git: linkedWorktrees, root: '/review' });
+  linked.ctx.writeFile('/review/huddle.json', main.huddleJson());
+  assert.equal(await run(['role', 'coach'], linked.ctx), 0);
+  assert.equal(await run(['queue', '--always'], linked.ctx), 0);
+  await run(['queue', '--wait', '300'], linked.ctx);
+  assert.equal(await run(['status', '--json'], main.ctx), 0);
+  assert.deepEqual(JSON.parse(main.text()).watch, { state: 'on', ageSeconds: 0, always: true, tool: 'codex' });
+  assert.equal(main.ctx.readFile(labelsFiles(main.ctx).watchAlways), '1');
+  assert.equal(linked.ctx.readFile(labelsFiles(linked.ctx).watchBeat), null);
+});
