@@ -484,7 +484,7 @@ changed hook needs trust again, so repeat steps 3–5 in terminal Codex (not the
 
 ### Set up Huddle on a Mac with Codex
 
-Codex on macOS is adapted for Huddle but not yet tried live.
+The setup below for terminal Codex on macOS and the VS Code extension is adapted for Huddle but not yet tried live end to end. For the desktop app notification test, see [the verified macOS desktop connection](#verified-macos-desktop-connection).
 
 1. 🙋 **Install Homebrew.** If you need it, follow the installation and **Next steps** at [Homebrew](https://brew.sh/). Homebrew installs tools on your Mac.
    You should see: The installer finishes and tells you how to make `brew` available in Terminal (the app where you paste commands).
@@ -594,6 +594,14 @@ If your Codex App Server already exposes a local endpoint that can reach the cha
 For an authenticated WebSocket, set `HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV` to the **name** of the environment variable holding the token. The Codex CLI reads the token from that variable. Huddle passes the name and rejects invalid settings before invoking Codex. Start a new watch or wait after changing either variable so the new process inherits it.
 
 The endpoint must serve the existing target chat. Huddle does not start or configure an App Server. If Codex reports that a notice was queued but the chat could not resume, the watch keeps checking and the chat reads the notice when it next runs. See the [Codex App Server transport documentation](https://learn.chatgpt.com/docs/app-server#protocol) for endpoint support.
+
+#### Verified macOS desktop connection
+
+The test used ChatGPT Desktop **26.1120.50957** and Codex CLI and App Server **0.171.0-alpha.13.2**. An ordinary local Desktop setup queued notices but could not resume the chat because of an absent control socket.
+
+In the verified setup, Codex Desktop connected to an authorized loopback SSH host on the same Mac through [Settings → Connections → SSH](https://learn.chatgpt.com/docs/remote-connections#connect-to-an-ssh-host). That connection started the managed App Server and exposed its default Unix control socket on the Mac. The socket could read the same existing desktop chat by ID. Start the Player watch on that host with `HUDDLE_CODEX_REMOTE=unix://` in its environment after confirming the socket reaches the target chat.
+
+Closing a disposable Issue in a private GitHub sandbox made the Player watch send a completion notice to that existing chat. The notice started exactly one turn without a manual message and the chat displayed the expected next action. This result applies to the verified SSH-managed configuration. For a default Desktop installation, check whether a compatible endpoint exists before expecting automatic reactivation.
 
 ## Add or remove someone
 
