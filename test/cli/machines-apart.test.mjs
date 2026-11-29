@@ -63,13 +63,13 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(r.elsewhere.map((e) => [e.issue, e.machine]), [[5, 'mac-mini']]);
     assert.deepEqual(r.start.map((s) => s.issue), [10], '#10 (3 points) fits next to #6 (1): 4 of 5');
     const why = Object.fromEntries(r.wait.map((x) => [x.issue, x.why]));
-    assert.equal(why[12], 'shares api/a.mjs with #5, which runs on mac-mini');
+    assert.equal(why[12], 'shares api/a.mjs with #5, last recorded on mac-mini (activity unverified)');
     assert.match(why[13], /shares api\/b\.mjs with #6/);
     assert.ok(!r.start.some((s) => s.issue === 5 || s.issue === 12));
     h.out.length = 0;
     await run(['next'], h.ctx);
     assert.match(h.text(), /Capacity: 5 points, 1 in use/);
-    assert.match(h.text(), /running on other machines: #5 \(mac-mini\)/);
+    assert.match(h.text(), /machine records: #5 \(last recorded machine: mac-mini; activity unverified\)/);
   });
 }
 
@@ -95,13 +95,13 @@ test('the claims are read for the active Issues only', async () => {
 });
 
 const fresh = (id, name) => {
-  const h = harness({ setup: (w) => w.issue({ number: 7, title: 'New', body: body(1, ['n.mjs']), assignees: ['ana'], labels: ['assigned'] }), wrap: (a) => ({ ...a, me: async () => 'ana' }) });
+  const h = harness({ setup: (w) => w.issue({ number: 7, title: 'New', body: body(1, ['n.mjs']), assignees: ['SrProfessional'], labels: ['assigned'] }), wrap: (a) => ({ ...a, me: async () => 'SrProfessional' }) });
   asMachine(h, { id, name });
   return h;
 };
 const claimsOn = (h, n) => h.world.commentsOf(n).filter((c) => /huddle-machine/.test(c.body));
 
-test('labels --started leaves one claim; the same machine again adds none; another machine starting it by hand takes the work', async () => {
+test('labels --started leaves one claim; the same machine again adds none; another machine cannot bypass the handoff', async () => {
   const h = fresh('me-id', 'ana-pc');
   assert.equal(await run(['labels', '--issue', '7', '--started'], h.ctx), 0);
   assert.equal(claimsOn(h, 7).length, 1);
@@ -110,9 +110,8 @@ test('labels --started leaves one claim; the same machine again adds none; anoth
   assert.equal(await run(['labels', '--issue', '7', '--started'], h.ctx), 0);
   assert.equal(claimsOn(h, 7).length, 1, 'the same machine again: nothing new');
   asMachine(h, { id: 'mac-id', name: 'mac-mini' });
-  assert.equal(await run(['labels', '--issue', '7', '--started'], h.ctx), 0);
-  assert.equal(claimsOn(h, 7).length, 2, 'another machine starts it by hand: it takes the work');
-  assert.match(claimsOn(h, 7).at(-1).body, /huddle-machine: mac-id/);
+  assert.equal(await run(['labels', '--issue', '7', '--started'], h.ctx), 1);
+  assert.equal(claimsOn(h, 7).length, 1, 'another machine must use the handoff');
 });
 
 test('--dry-run leaves no claim, and a plain labels run leaves none either', async () => {
@@ -149,7 +148,7 @@ test('an Issue running on another machine with a request that came back is not r
   assert.deepEqual(r.resume, []);
   assert.equal(r.used, 0);
   assert.deepEqual(r.elsewhere.map((e) => e.issue), [3]);
-  assert.match(r.wait.find((x) => x.issue === 4).why, /shares c\.mjs with #3, which runs on mac-mini/);
+  assert.match(r.wait.find((x) => x.issue === 4).why, /shares c\.mjs with #3, last recorded on mac-mini/);
 });
 
 test('huddle status lists the work on other machines apart, from what the last huddle next saw (no network)', async () => {
@@ -157,8 +156,90 @@ test('huddle status lists the work on other machines apart, from what the last h
   await next(h);
   h.out.length = 0;
   assert.equal(await run(['status'], h.ctx), 0);
-  assert.match(h.text(), /running on other machines: #5 \(mac-mini\)/);
+  assert.match(h.text(), /machine records: #5 \(last recorded machine: mac-mini; activity unverified\)/);
   h.out.length = 0;
   assert.equal(await run(['status', '--json'], h.ctx), 0);
   assert.deepEqual(JSON.parse(h.text()).elsewhere.map((e) => [e.issue, e.machine]), [[5, 'mac-mini']]);
+});
+
+const handoffSha = 'a'.repeat(40);
+const handoff = ({ local = handoffSha, remote = handoffSha, dirty = false, checkedOut = true, gitlab = false } = {}) => {
+  const h = harness({
+    gitlab,
+    setup: (w) => {
+      w.issue({ number: 7, title: 'Transfer', body: body(1, ['n.mjs']) + '\n## Branch\n\n`issue-seven`\n', assignees: ['SrProfessional'], labels: ['in progress'] });
+      w.comment(7, { id: 701, body: claimBody({ id: 'me-id', name: 'ana-pc' }), author: 'SrProfessional', createdAt: '2026-11-05T10:00:00Z' });
+    },
+    wrap: (a) => ({ ...a, me: async () => 'SrProfessional' }),
+  });
+  asMachine(h);
+  h.ctx.git = ([cmd, ...args]) => {
+    if (cmd === 'check-ref-format') return '';
+    if (cmd === 'ls-remote') return remote ? remote + '\trefs/heads/issue-seven\n' : '';
+    if (cmd === 'for-each-ref') return local ? local + ' refs/heads/issue-seven\n' : '';
+    if (cmd === 'worktree') return checkedOut ? 'worktree /issue\nHEAD ' + local + '\nbranch refs/heads/issue-seven\n' : '';
+    if (cmd === '--no-optional-locks' && args[0] === 'status') return dirty ? '?? unpublished.txt\n' : '';
+    if (cmd === 'fetch' || cmd === 'branch') throw new Error('handoff must not write Git');
+    throw new Error([cmd, ...args].join(' '));
+  };
+  return h;
+};
+
+test('a remote claim says which machine last took it and that activity is unverified', async () => {
+  const h = mk({ claims: claim(5, 'other-id', 'mac-mini', '2026-11-22T10:00:00Z', 501) });
+  const r = await next(h);
+  assert.equal(r.elsewhere[0].activity, 'unverified');
+  h.out.length = 0;
+  await run(['next'], h.ctx);
+  assert.match(h.text(), /last recorded machine.*mac-mini.*activity unverified/i);
+  assert.match(h.text(), /huddle next --offer-handoff 5 me-id/);
+});
+
+for (const gitlab of [false, true]) {
+  test('the queue transfers a published snapshot to the named machine only (' + (gitlab ? 'GitLab' : 'GitHub') + ')', async () => {
+    const h = handoff({ gitlab });
+    assert.equal(await run(['next', '--offer-handoff', '7', 'other-id'], h.ctx), 0);
+    assert.equal(await run(['labels', '--issue', '7', '--started'], h.ctx), 1);
+    asMachine(h, { id: 'wrong-id', name: 'third machine' });
+    assert.equal(await run(['next', '--accept-handoff', '7'], h.ctx), 1);
+    asMachine(h, { id: 'other-id', name: 'mac-mini' });
+    const r = await next(h);
+    assert.equal(r.elsewhere[0].handoff, 'ready');
+    assert.equal(await run(['next', '--accept-handoff', '7'], h.ctx), 0);
+    assert.match(claimsOn(h, 7).at(-1).body, /huddle-machine: other-id/);
+    asMachine(h);
+    assert.equal(await run(['labels', '--issue', '7', '--started'], h.ctx), 1);
+  });
+}
+
+test('the source refuses uncommitted, unpublished, or unavailable work', async () => {
+  for (const opts of [{ dirty: true }, { remote: 'b'.repeat(40) }, { remote: '' }, { checkedOut: false }]) {
+    const h = handoff(opts);
+    assert.equal(await run(['next', '--offer-handoff', '7', 'other-id'], h.ctx), 1);
+    assert.equal(claimsOn(h, 7).length, 1);
+  }
+});
+
+test('the destination refuses a moved remote, local changes, or a divergent branch', async () => {
+  for (const blocked of [
+    { remote: 'b'.repeat(40), local: '', checkedOut: false },
+    { dirty: true },
+    { local: 'b'.repeat(40) },
+  ]) {
+    const h = handoff();
+    assert.equal(await run(['next', '--offer-handoff', '7', 'other-id'], h.ctx), 0);
+    asMachine(h, { id: 'other-id', name: 'mac-mini' });
+    h.ctx.git = handoff(blocked).ctx.git;
+    assert.equal(await run(['next', '--accept-handoff', '7'], h.ctx), 1);
+    assert.equal(claimsOn(h, 7).length, 2, 'the source still owns the offer');
+  }
+});
+
+test('the destination can accept from a fresh clone without creating or switching a branch', async () => {
+  const h = handoff();
+  assert.equal(await run(['next', '--offer-handoff', '7', 'other-id'], h.ctx), 0);
+  asMachine(h, { id: 'other-id', name: 'mac-mini' });
+  h.ctx.git = handoff({ local: '', checkedOut: false }).ctx.git;
+  assert.equal(await run(['next', '--accept-handoff', '7'], h.ctx), 0);
+  assert.match(h.text(), /Resume from origin\/issue-seven in the Issue worktree/);
 });
