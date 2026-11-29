@@ -151,6 +151,65 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(h.world.labelsOf(5), ['in progress']);
   });
 
+  for (const scenario of ['a failed Coach edit', 'a Player login']) {
+    test(`${on}: legacy pause reconciliation isolates ${scenario} and a Coach can retry`, async () => {
+      let login = scenario === 'a Player login' ? 'ana' : 'SrProfessional';
+      let failEdit = true;
+      let edits = 0;
+      const h = harness({
+        gitlab,
+        setup: (w) => {
+          coachWorld(w);
+          pause(5, '2026-11-04T10:00:00Z', 501)(w);
+          w.issue({ number: 6, title: 'Unrelated', body: body(1, ['api/b.mjs']), assignees: ['luis'] });
+          w.issue({ number: 7, title: 'Shares a file', body: body(1, ['api/a.mjs']), assignees: ['ana'], labels: ['assigned'] });
+        },
+        wrap: (adapter) => ({
+          ...adapter,
+          me: async () => login,
+          async editComment(issue, id, text) {
+            edits += 1;
+            if (failEdit) throw new Error('injected pause comment edit failure');
+            return adapter.editComment(issue, id, text);
+          },
+        }),
+      });
+
+      const firstPass = await run(['labels', '--no-assign'], h.ctx);
+      assert.equal(edits, login === 'ana' ? 0 : 1, 'only the Coach attempts to migrate the pause');
+      assert.equal(firstPass, 0, h.errText());
+      assert.deepEqual(h.world.labelsOf(5), ['in progress'], 'the start label is still the only evidence');
+      assert.deepEqual(h.world.labelsOf(6), ['assigned'], 'unrelated labels still reconcile');
+      assert.doesNotMatch(mine(5, h)[0].body, /huddle-paused-started/);
+
+      login = 'ana';
+      const schedule = await next(h);
+      assert.deepEqual(schedule.paused.map(({ issue }) => issue), [5]);
+      assert.deepEqual(schedule.start.map(({ issue }) => issue), [7], 'the paused Issue frees its file');
+
+      login = 'SrProfessional';
+      failEdit = false;
+      const priorEdits = edits;
+      assert.equal(await run(['labels', '--no-assign'], h.ctx), 0, h.errText());
+      assert.equal(edits, priorEdits + 1);
+      assert.match(mine(5, h)[0].body, /huddle-paused-started/);
+      assert.deepEqual(h.world.labelsOf(5), []);
+      assert.equal(await run(['pause', '5', '--off'], h.ctx), 0, h.errText());
+      assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+    });
+  }
+
+  test(`${on}: another Player can use a file while a legacy pause retains its start label`, async () => {
+    const h = asAna((w) => {
+      w.issue({ number: 5, title: 'Paused legacy work', body: body(2, ['api/a.mjs']), assignees: ['luis'], labels: ['in progress'] });
+      pause(5, '2026-11-04T10:00:00Z', 501)(w);
+      w.issue({ number: 6, title: 'Shares a file', body: body(1, ['api/a.mjs']), assignees: ['ana'], labels: ['assigned'] });
+    }, gitlab);
+    const schedule = await next(h);
+    assert.deepEqual(schedule.start.map(({ issue }) => issue), [6]);
+    assert.deepEqual(h.world.labelsOf(5), ['in progress']);
+  });
+
   test(`${on}: retrying resume after a label-write failure restores started work`, async () => {
     let failProgress = false;
     const h = harness({ gitlab, setup: coachWorld, wrap: (adapter) => ({
