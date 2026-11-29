@@ -620,6 +620,8 @@ any GitHub or GitLab permissions.
 Asked on 2026-11-11 (Issue #88). The Coach had to tell its session to look at the PRs and questions that wait for it. One
 command now starts a check every few minutes inside the Coach's Claude Code session, and a read-only CLI command lists what waits.
 
+**Coach watch in linked worktrees (Issue #389).** New Coach watches, their settings, and their review-hold records use the primary Git worktree as their local identity. Status and owner checks still read older records in linked worktrees, so a live watch started there before the update remains visible and prevents a second watch. Stopping the watch clears its ownership and automatic-start setting in every linked worktree, including the older locations. Player watcher and Issue worker state use their existing paths.
+
 **Reviews held by a decision or a human step (Issue #387).** The queue shows the blocker and the watch skips the review and any automatic branch update while the hold is open. The watch remembers held review heads across its runs. When a hold clears, the same head becomes actionable once even if the session had already seen it or recorded a static review. Independent reviews continue while decisions and steps wait.
 
 **What waits for the Coach.** Three cases, taken from the same data `huddle labels` reads (the open Issues, the open non-draft
