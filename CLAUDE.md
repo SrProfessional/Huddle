@@ -67,8 +67,10 @@ never counts as approval. Act on the recommendation only when the person chooses
 In Codex, `request_user_input_async` opens the selector. Its acknowledgement does not resolve the question. Before opening an
 asynchronous selector, record the pending question and its numbered choices in a visible chat message. Use the same option
 identifiers in the selector and the chat record. Make a text reply unambiguous by giving the Issue number and option identifier
-when there is an Issue. Open one selector at a time in the chat and leave it in place while its choices are pending. A single
-selector may contain the related questions the workflow allows.
+when there is an Issue. Open one selector at a time and leave it in place while its choices are pending. In Codex, ask exactly one question per selector, even when several decisions are pending or one Issue has several parts. Record the received answer before opening the next
+selector. Confirm in the chat which Issue, question, and choice were saved. For Issue decisions, apply a complete decision or
+save a partial decision receipt as described in `huddle-decide`. Keep independent work going while waiting without replacing the
+selector. An unsubmitted selection in the Codex interface is not a received answer.
 
 When independent work is finished, use an available interruptible wait tool in short intervals, such as `clock.sleep` in Codex.
 After each wait, check for a reply and wait again while the choice is pending. Send a final response only after an answer,
@@ -77,8 +79,8 @@ reopen it with the same question and options. If the client cannot keep the sele
 Before applying a reply, verify that the decision is still current. If another session resolved it or the options changed,
 explain what happened and ask about the current decision when one remains.
 
-On resumption, reopen the selector with the saved question and choices when supported. Otherwise keep the same numbered choices
-available in the chat. For Issue decisions, keep the existing outstanding decision state and record the ask with `huddle asked <n>`
+On resumption, reopen the selector with the saved question and choices when supported. Recover recorded answers first and
+reopen only the next unanswered question. Otherwise keep the same numbered choices available in the chat. For Issue decisions, keep the existing outstanding decision state and record the ask with `huddle asked <n>`
 where the workflow calls for it.
 
 ### Session role
