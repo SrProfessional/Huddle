@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
-import { findCodex } from '../../lib/cli/main.mjs';
+import { codexQueue, findCodex } from '../../lib/cli/main.mjs';
 import { harness } from './harness.mjs';
 
 const request = (id) => ({ id, author: 'SrProfessional', body: '## Prompt for Claude Code\n\n```text\nFix the test.\n```', createdAt: '2026-11-20T10:00:00Z' });
@@ -79,4 +79,93 @@ test('the messages queued into a Codex chat end with the person\'s language (Iss
   h.ctx.writeFile('/home/.huddle/language.json', JSON.stringify({ language: 'es' }));
   await run(['wait', '5', '--codex-thread', 'T1'], h.ctx);
   assert.match(queued[0], /Answer the person in Spanish\.$/);
+});
+
+test('Codex queue preserves default arguments and distinguishes delivery from reactivation', () => {
+  const args = ['queue', '--thread', 'T1', '--message', 'Notice', '--resume'];
+  const runQueue = (result) => codexQueue('T1', 'Notice', {
+    env: {},
+    find: () => 'codex',
+    spawn: (bin, argv) => {
+      assert.equal(bin, 'codex');
+      assert.deepEqual(argv, args);
+      return result;
+    },
+  });
+  const warning = 'Warning: queued but could not resume thread';
+  assert.deepEqual(runQueue({ status: 0 }), { queued: true, resumed: true });
+  assert.deepEqual(runQueue({ status: 0, stderr: warning }), { queued: true, resumed: false, warning });
+  assert.deepEqual(runQueue({ status: 1, stderr: 'Could not queue' }), { queued: false, resumed: false, error: 'Could not queue' });
+});
+
+test('Codex queue accepts local socket and loopback endpoints and passes only the credential name in arguments', () => {
+  const configured = [
+    { endpoint: 'unix://', auth: false },
+    { endpoint: 'unix:///tmp/codex test.sock', auth: false },
+    { endpoint: 'ws://127.0.0.1:4500', auth: true },
+    { endpoint: 'wss://[::1]:4501', auth: true },
+  ];
+  for (const { endpoint, auth } of configured) {
+    const env = { HUDDLE_CODEX_REMOTE: endpoint, ...(auth ? { HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN', H373_TEST_TOKEN: 'fixture-value' } : {}) };
+    const args = ['queue', '--thread', 'T1', '--message', 'Notice', '--resume', '--remote', endpoint];
+    if (auth) args.push('--remote-auth-token-env', 'H373_TEST_TOKEN');
+    const calls = [];
+    const result = codexQueue('T1', 'Notice', {
+      env,
+      find: () => 'codex',
+      spawn: (bin, argv, options) => {
+        calls.push(argv);
+        assert.equal(options.env, env);
+        return { status: 0 };
+      },
+    });
+    assert.deepEqual(calls, [args]);
+    assert.deepEqual(result, { queued: true, resumed: true });
+  }
+});
+
+test('Codex queue refuses invalid or non-local endpoint settings before invoking the CLI', () => {
+  const invalid = [
+    'https://127.0.0.1:4500',
+    'ws://192.0.2.1:4500',
+    'ws://127.0.0.1.example.test:4500',
+    'ws://127.0.0.1:99999',
+    'ws://127.0.0.1:4500/?option=value',
+    'ws://user:embedded-secret@127.0.0.1:4500',
+    'unix://relative.sock',
+    'unix:////another-machine/share/socket',
+  ];
+  for (const endpoint of invalid) {
+    const result = codexQueue('T1', 'Notice', {
+      env: { HUDDLE_CODEX_REMOTE: endpoint },
+      find: () => 'codex',
+      spawn: () => assert.fail('invalid configuration must not start Codex'),
+    });
+    assert.equal(result.queued, false);
+    assert.equal(result.resumed, false);
+    assert.match(result.error, /HUDDLE_CODEX_REMOTE.*local/i);
+    assert.ok(!result.error.includes(endpoint));
+  }
+});
+
+test('Codex queue validates the credential reference and keeps credential values out of diagnostics', () => {
+  const endpoint = 'ws://127.0.0.1:4500';
+  for (const env of [
+    { HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN' },
+    { HUDDLE_CODEX_REMOTE: endpoint, HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'invalid reference' },
+    { HUDDLE_CODEX_REMOTE: endpoint, HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN' },
+    { HUDDLE_CODEX_REMOTE: endpoint, HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN', H373_TEST_TOKEN: 'line-one\nline-two' },
+    { HUDDLE_CODEX_REMOTE: 'unix://', HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN', H373_TEST_TOKEN: 'fixture-value' },
+  ]) {
+    const result = codexQueue('T1', 'Notice', { env, find: () => 'codex', spawn: () => assert.fail('invalid credential reference') });
+    assert.equal(result.queued, false);
+    assert.match(result.error, /HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV/);
+  }
+  const env = { HUDDLE_CODEX_REMOTE: endpoint, HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV: 'H373_TEST_TOKEN', H373_TEST_TOKEN: 'fixture-value' };
+  for (const [status, field, diagnostic] of [[0, 'warning', 'could not resume: fixture-value'], [1, 'error', 'failure: fixture-value']]) {
+    const result = codexQueue('T1', 'Notice', { env, find: () => 'codex', spawn: () => ({ status, stderr: diagnostic }) });
+    assert.equal(result.queued, status === 0);
+    assert.equal(result.resumed, false);
+    assert.equal(result[field], diagnostic.replace('fixture-value', '[redacted]'));
+  }
 });

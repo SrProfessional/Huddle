@@ -587,6 +587,14 @@ Codex on macOS is adapted for Huddle but not yet tried live.
     You should see: Huddle introduces itself when the chat starts.
     If you see something else: If it does not, review the Huddle hook again in terminal Codex.
 
+### Use a configured local Codex connection for notifications
+
+If your Codex App Server already exposes a local endpoint that can reach the chat to notify, set `HUDDLE_CODEX_REMOTE` in the environment of the Huddle command that starts the watch or wait. Use `unix://` for Codex's default control socket, `unix:///absolute/path.sock` for a custom local socket, or a WebSocket URL on the literal loopback address `127.0.0.1` or `[::1]`, such as `ws://127.0.0.1:4500`. Leave the variable unset to keep the default connection.
+
+For an authenticated WebSocket, set `HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV` to the **name** of the environment variable holding the token. The Codex CLI reads the token from that variable. Huddle passes the name and rejects invalid settings before invoking Codex. Start a new watch or wait after changing either variable so the new process inherits it.
+
+The endpoint must serve the existing target chat. Huddle does not start or configure an App Server. If Codex reports that a notice was queued but the chat could not resume, the watch keeps checking and the chat reads the notice when it next runs. See the [Codex App Server transport documentation](https://learn.chatgpt.com/docs/app-server#protocol) for endpoint support.
+
 ## Add or remove someone
 
 Only the Coach changes the team (see [the roles](roles.md)). Adding a person takes three steps:
