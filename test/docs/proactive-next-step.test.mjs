@@ -112,3 +112,19 @@ test('an asynchronous selector has a visible record and survives ordinary waitin
   assert.match(rule, /if the person reports that the selector disappeared.*?reopen it with the same question and options/i);
   assert.match(rule, /before applying a reply.*?verify that the decision is still current/i);
 });
+
+test('Codex submits and records each choice before displaying the next question', () => {
+  assert.match(rule, /In Codex, ask exactly one question per selector/);
+  assert.match(rule, /Record the received answer before opening the next selector/);
+  assert.match(rule, /reopen only the next unanswered question/);
+  for (const name of ['huddle-watch', 'huddle-decide']) {
+    assert.match(skill(name), /one Codex question at a time/i, name);
+  }
+});
+
+test('a multipart Issue keeps each submitted answer without releasing the Player early', () => {
+  const decision = words(skill('huddle-decide'));
+  assert.match(decision, /partial decision receipt.*?link to the current request.*?question identifier.*?submitted choice/i);
+  assert.match(decision, /keep the Issue waiting until all required parts are answered/i);
+  assert.match(decision, /ignore receipts for an older or superseded request/i);
+});
