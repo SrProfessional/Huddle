@@ -94,3 +94,21 @@ test('README and design connect implementation, testing, and follow-through to c
     assert.match(doc, /creator.*?decisions.*?implementation, testing, and follow-through/);
   }
 });
+
+test('every decision explains the creator outcome, why it matters now, and the trade-offs before asking', () => {
+  assert.match(rule, /before opening a selector or asking by text.*?context in the chat/i);
+  assert.match(rule, /what the person is trying to do.*?what they will see or be able to do.*?why the decision is needed now/i);
+  assert.match(rule, /each option.*?what it changes.*?what stays blocked if the decision is deferred/i);
+  assert.match(rule, /explain technical terms in plain language/i);
+  for (const name of ['huddle-decide', 'huddle-watch', 'huddle-release']) {
+    assert.match(words(skill(name)), /shared decision context and pending-question rule/i, name);
+  }
+});
+
+test('an asynchronous selector has a visible record and survives ordinary waiting without being replaced', () => {
+  assert.match(rule, /before opening an asynchronous selector.*?record.*?in a visible chat message/i);
+  assert.match(rule, /same option identifiers.*?text reply.*?issue number/i);
+  assert.match(rule, /one selector at a time.*?while its choices are pending/i);
+  assert.match(rule, /if the person reports that the selector disappeared.*?reopen it with the same question and options/i);
+  assert.match(rule, /before applying a reply.*?verify that the decision is still current/i);
+});
