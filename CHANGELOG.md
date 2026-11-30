@@ -5,7 +5,6 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
-
 ## [1.0.6] - 2026-11-24
 
 ### Added

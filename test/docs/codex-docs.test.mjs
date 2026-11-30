@@ -161,7 +161,13 @@ test('Codex Coach: the watch and /huddle-review review independent PRs in parall
 test('design §18, §24 and §25, README and CHANGELOG record parallel work in Codex (Issue #404)', () => {
   const d = raw('docs/design.md').replace(/\s+/g, ' ');
   assert.match(d, /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
-  assert.equal((d.match(/Issue #404/g) || []).length >= 3, true);
+  const sec = (from, to) => d.slice(d.indexOf(from), d.indexOf(to));
+  assert.match(sec('## 18.', '## 19.'), /Issue #404/);
+  assert.match(sec('## 24.', '## 25.'), /Issue #404.*§25|§25.*Issue #404/);
+  const s25 = sec('## 25.', '## 26.');
+  assert.match(s25, /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
+  assert.match(s25, /one subagent per PR/);
+  assert.doesNotMatch(sec('## 18.', '## 19.'), /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
   assert.match(raw('README.md').replace(/\s+/g, ' '), /In Codex, `\$huddle-play` fills the Player's capacity in parallel/);
   assert.match(raw('CHANGELOG.md').replace(/\s+/g, ' '), /\(Issue #404\)/);
 });
