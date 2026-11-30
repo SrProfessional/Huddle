@@ -37,11 +37,12 @@ test('role selection uses the shared question rule and keeps role eligibility an
   assert.doesNotMatch(role, /Otherwise use a short numbered list/);
 });
 
-test('a pending decision waits for an answer and can be recovered after interruption', () => {
+test('a pending decision waits for an answer and has an on-demand recovery path', () => {
   assert.match(rule, /wait for an actual answer, explicit deferral, or interruption/);
   assert.match(rule, /keep the turn active.*?independent work/i);
   assert.match(rule, /before waiting, if an abrupt interruption could lose.*?record the pending question.*?numbered choices in the chat/i);
-  assert.match(rule, /on resumption, reopen the selector with the saved question and choices when supported/i);
+  assert.match(rule, /huddle-pending.*?on demand/i);
+  assert.doesNotMatch(rule, /on resumption, reopen the selector/i);
   assert.match(rule, /elapsed time alone does not end the turn and never counts as approval/i);
   assert.match(rule, /outstanding decision state/);
   assert.match(rule, /huddle asked <n>/);
@@ -116,7 +117,7 @@ test('an asynchronous selector has a visible record and survives ordinary waitin
 test('Codex submits and records each choice before displaying the next question', () => {
   assert.match(rule, /In Codex, ask exactly one question per selector/);
   assert.match(rule, /Record the received answer before opening the next selector/);
-  assert.match(rule, /reopen only the next unanswered question/);
+  assert.match(rule, /recover recorded answers first.*?next unanswered question/i);
   for (const name of ['huddle-watch', 'huddle-decide']) {
     assert.match(skill(name), /one Codex question at a time/i, name);
   }
@@ -127,4 +128,12 @@ test('a multipart Issue keeps each submitted answer without releasing the Player
   assert.match(decision, /partial decision receipt.*?link to the current request.*?question identifier.*?submitted choice/i);
   assert.match(decision, /keep the Issue waiting until all required parts are answered/i);
   assert.match(decision, /ignore receipts for an older or superseded request/i);
+});
+
+test('Coach questions require Issue, area, held work, and purpose across the shared workflows', () => {
+  assert.match(rule, /every Coach question.*?Issue number and title.*?area.*?held work.*?why/i);
+  assert.match(rule, /what is pending\?.*?¿qué pendientes hay\?.*?qué decisiones faltan.*?huddle-pending/i);
+  for (const name of ['huddle-decide', 'huddle-steps', 'huddle-watch', 'huddle-release']) {
+    assert.match(words(skill(name)), /shared decision context/i, name);
+  }
 });

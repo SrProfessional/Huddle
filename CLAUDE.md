@@ -46,7 +46,9 @@ skip suggestions when the goal is complete.
 Before sending a final response, check what the creator's goal still needs. When the next action depends on the person's decision,
 ask that question in the same turn with the recommended action, an alternative, and what each choice changes.
 
-**Decision context.** Before opening a selector or asking by text, put concise context in the chat. Explain what the person is
+**Decision context.** For every Coach question about an Issue, state the Issue number and title, its area (milestone or «no area»),
+what is blocked or held (name the held work), and why the answer is needed now. Use the current fields from `huddle queue --json`
+when available. Before opening a selector or asking by text, put concise context in the chat. Explain what the person is
 trying to do, what they will see or be able to do, and why the decision is needed now. Explain technical terms in plain language
 and connect infrastructure choices to practical effects such as cost, risk, or delay. Use action labels with stable option
 identifiers. Put the recommendation first and explain why. For each option, say what it changes and what stays blocked if the
@@ -79,9 +81,10 @@ reopen it with the same question and options. If the client cannot keep the sele
 Before applying a reply, verify that the decision is still current. If another session resolved it or the options changed,
 explain what happened and ask about the current decision when one remains.
 
-On resumption, reopen the selector with the saved question and choices when supported. Recover recorded answers first and
-reopen only the next unanswered question. Otherwise keep the same numbered choices available in the chat. For Issue decisions, keep the existing outstanding decision state and record the ask with `huddle asked <n>`
-where the workflow calls for it.
+Recover recorded answers first and ask only the next unanswered question. Keep the same numbered choices available in the chat.
+For Issue decisions, keep the existing outstanding decision state and record the ask with `huddle asked <n>` where the workflow calls for it.
+In a Coach or Both session, «what is pending?», «¿qué pendientes hay?» or «qué decisiones faltan» runs `huddle-pending` on demand
+to read the current queue and ask again with context.
 
 ### Session role
 
