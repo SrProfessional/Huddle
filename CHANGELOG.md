@@ -49,6 +49,8 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - An unrelated `huddle next` or `huddle queue` run from a Codex thread no longer clears the unread wake record (Issue #415). Only the first read of
   `$huddle-play` or `$huddle-watch` starting from a wake (`--wake-read`) does, so the «one unread wake per watch» promise of #410 holds while the chat checks the board for other reasons.
 
+- `huddle queue --wait` and `huddle next --wait` accept `--wake-read` and ignore it, as the design says, instead of ending with a usage error (Issue #417).
+
 - Session-start cleanup includes finished Codex worktrees and old repository-owned Huddle temporary folders.
   Dry runs report candidates and kept reasons (Issue #401).
 
