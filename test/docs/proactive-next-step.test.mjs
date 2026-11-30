@@ -137,3 +137,31 @@ test('Coach questions require Issue, area, held work, and purpose across the sha
     assert.match(words(skill(name)), /shared decision context/i, name);
   }
 });
+
+test('a stalled turn keeps independent work moving and reaches a concrete action or question', () => {
+  assert.match(rule, /while work waits.*?independent.*?in the same turn.*?action taken.*?question asked/i);
+  assert.match(rule, /never end.*?nothing to do/i);
+
+  for (const file of [
+    'skills/huddle-watch/SKILL.md',
+    'skills/huddle-play/SKILL.md',
+    'skills/huddle-play/parallel.md',
+  ]) {
+    const text = read(file);
+    const stalled = text.match(/(?:\*\*When the flow stalls\.\*\*|### When the flow stalls)\s+([\s\S]+?)(?=\n#{2,3} )/)?.[1] ?? '';
+    assert.match(words(stalled), /independent work.*?same turn/i, file);
+    assert.match(words(stalled), /never end.*?nothing to do/i, file);
+    for (const [reason, action] of [
+      ['Coach decision', /huddle-decide|Decision for the Coach/],
+      ['Coach review', /huddle-review|Coach.*?review/i],
+      ['Person step', /huddle-steps/],
+      ['Dependency or shared file', /prerequisite|holder/i],
+      ['Paused Issue', /resume.*?keep.*?pause/i],
+      ['Circular wait', /pause.*?Depends on/i],
+      ['Unverified machine', /machine.*?claim|claim.*?machine/i],
+    ]) {
+      const entry = stalled.split(`**${reason}.**`)[1]?.split(/(?:- )?\*\*/)[0];
+      assert.match(entry ?? '', action, `${file}: ${reason}`);
+    }
+  }
+});
