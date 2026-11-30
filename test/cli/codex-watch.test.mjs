@@ -48,7 +48,7 @@ test('the detached watch queues a message into the Codex chat when something wai
   assert.equal(await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx), 0);
   assert.equal(queued.length, 1);
   assert.equal(queued[0].thread, 'T9');
-  assert.match(queued[0].message, /Huddle's watch: 1 item waits for the Coach.*\$huddle-watch/);
+  assert.match(queued[0].message, /Huddle's watch: the board changed \(seen keys: 51@aaa\).*\$huddle-watch/);
 });
 
 test('in Codex, «always» asks the session to start the watch the Codex way', async () => {
@@ -207,4 +207,31 @@ test('a newly created lock with an unfinished payload is left alone until it is 
   now += 11_000;
   assert.equal(await run(['queue', '--wait', '--codex'], h.ctx), 0);
   assert.equal(starts, 1, 'a malformed lock left behind can still be recovered');
+});
+
+// Issue #410: the Coach's watch holds at most one unread wake in a Codex chat, and its text is a pointer to the current state.
+test('the Coach watch queues one unread wake; later changes queue nothing until the chat reads the queue, then exactly one more', async () => {
+  const sent = [];
+  let round = 0;
+  const h = mk({
+    setup: review,
+    rounds: 99,
+  });
+  h.ctx.sleep = async () => {
+    round += 1;
+    if (round === 4) throw new Error('stop');
+    if (round === 3) assert.equal(await run(['queue', '--json'], h.ctx), 0); // the chat reads the current state
+    h.world.issue({ number: 60 + round, title: `Change ${round}`, body: MANAGED, assignees: ['ana'], reviews: [70 + round] });
+    h.world.review({ number: 70 + round, head: `h${round}` });
+  };
+  h.ctx.codexQueue = (thread, message) => { sent.push({ thread, message }); return { queued: true, resumed: false }; };
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx); // ends when the test's sleep throws «stop»
+  assert.equal(round, 4);
+  assert.equal(sent.length, 2, 'one wake while unread (rounds 1 to 3), one after the read');
+  for (const { message } of sent) {
+    assert.match(message, /the board changed.*\$huddle-watch.*current state/i);
+    assert.doesNotMatch(message, /\d+ items? waits?/, 'no stale count');
+    assert.match(message, /seen keys: /);
+  }
 });

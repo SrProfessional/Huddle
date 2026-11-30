@@ -42,6 +42,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Staging changes since the published release
 
+- A busy Codex chat no longer fills with outdated Huddle wake messages. Each watch (Player and Coach) keeps a record per chat of the wake it
+  queued that the chat has not read, and queues no other until the chat reads the state (`huddle next` or `huddle queue`); the next change then
+  queues one. The wake text is a pointer to the current state, and `huddle-play` and `huddle-watch` end in one line when nothing is left (Issue #410).
+
 - Session-start cleanup includes finished Codex worktrees and old repository-owned Huddle temporary folders.
   Dry runs report candidates and kept reasons (Issue #401).
 

@@ -107,8 +107,7 @@ test('a detached Codex Player watch keeps finding work after it successfully wak
   assert.equal(await run(launches[0], h.ctx), 0);
   assert.equal(launches.length, 1, 'no chat rearm was required');
   assert.equal(polls, 2);
-  assert.deepEqual(sent.map(({ thread, message }) => [thread, message.match(/start #\d+/)?.[0]]), [['P1', 'start #300'], ['P1', 'start #301']]);
-  assert.match(sent[1].message, /#300 is finished/);
+  assert.deepEqual(sent.map(({ thread, message }) => [thread, message.match(/seen keys: (.*?)\)/)?.[1]]), [['P1', 'start:#300'], ['P1', 'start:#301,done:#300']]);
 });
 
 test('the detached Player watch queues one message into the Codex chat; a failed delivery is recorded and retried, never lost', async () => {
@@ -119,7 +118,7 @@ test('the detached Player watch queues one message into the Codex chat; a failed
   assert.equal(await run(['role', 'player'], h.ctx), 0);
   assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
   assert.equal(sent.length, 2, 'the first delivery failed, the second went through');
-  assert.match(sent[1].message, /Huddle \(Player\): resume #230.*Run \$huddle-play and do it/);
+  assert.match(sent[1].message, /Huddle \(Player\): the board changed \(seen keys: resume:#230:9001\).*Run \$huddle-play/);
   assert.equal(h.slept.length, 1, 'it waited one round before retrying');
 });
 
@@ -150,7 +149,7 @@ test('the Player watch sends a completion once through the configured Codex conn
   assert.equal(calls.length, 1);
   const [args] = calls;
   assert.deepEqual(args.slice(0, 4), ['queue', '--thread', 'P1', '--message']);
-  assert.match(args[4], /#373 is finished/);
+  assert.match(args[4], /seen keys: done:#373\)/);
   assert.deepEqual(args.slice(5), ['--resume', '--remote', endpoint, '--remote-auth-token-env', 'H373_TEST_TOKEN']);
 });
 
@@ -206,4 +205,40 @@ test('a Player completion wake follows the active conversation goal after refres
   assert.match(rule, /external blocker.*?independent.*?same goal/i);
   assert.match(rule, /ask in the same turn.*?shared.*?selector.*?recommended option.*?alternative.*?wait/i);
   assert.match(rule, /idle watch.*?completed goal.*?status.*?without an extra question/i);
+});
+
+// Issue #410: a busy Codex chat holds at most one unread Huddle wake per watch; the wake is a pointer to the current state.
+test('a busy Codex chat gets one unread Player wake; later changes queue nothing until the chat reads it, then exactly one more', async () => {
+  const sent = [];
+  let round = 0;
+  const h = mk({
+    sleep: async () => {
+      round += 1;
+      if (round === 4) throw new Error('stop');
+      if (round === 3) assert.equal(await run(['next', '--json'], h.ctx), 0); // the chat reads the current state
+      h.world.issue({ number: 300 + round, title: `New ${round}`, body: body(1, [`f${round}.mjs`]), assignees: ['ana'], labels: ['assigned'] });
+    },
+  });
+  h.ctx.codexQueue = (thread, message) => { sent.push({ thread, message }); return { queued: true, resumed: false }; };
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx); // ends when the test's sleep throws «stop»
+  assert.equal(round, 4);
+  assert.equal(sent.length, 2, 'one wake while unread (rounds 1 to 3), one after the read');
+  for (const { message } of sent) {
+    assert.match(message, /the board changed.*\$huddle-play.*current state/i);
+    assert.doesNotMatch(message, /start #|resume #|is finished/, 'a pointer, never a stale order');
+    assert.match(message, /seen keys: /);
+  }
+});
+
+test('an unread Player wake older than its limit is queued again, so a deleted message never silences the watch', async () => {
+  const sent = [];
+  let now = Date.parse('2026-11-21T12:00:00Z');
+  let round = 0;
+  const h = mk({ sleep: async () => { round += 1; if (round === 3) throw new Error('stop'); now += round === 1 ? 60000 : 7 * 3600 * 1000; h.world.issue({ number: 300 + round, title: 'N', body: body(1, [`g${round}.mjs`]), assignees: ['ana'], labels: ['assigned'] }); } });
+  h.ctx.now = () => now;
+  h.ctx.codexQueue = (thread, message) => { sent.push(message); return { queued: true, resumed: false }; };
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx); // ends when the test's sleep throws «stop»
+  assert.equal(sent.length, 2);
 });
