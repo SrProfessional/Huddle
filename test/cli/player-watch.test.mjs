@@ -215,7 +215,7 @@ test('a busy Codex chat gets one unread Player wake; later changes queue nothing
     sleep: async () => {
       round += 1;
       if (round === 4) throw new Error('stop');
-      if (round === 3) assert.equal(await run(['next', '--json'], h.ctx), 0); // the chat reads the current state
+      if (round === 3) assert.equal(await run(['next', '--json', '--wake-read'], h.ctx), 0); // the skill's first read, from the wake
       h.world.issue({ number: 300 + round, title: `New ${round}`, body: body(1, [`f${round}.mjs`]), assignees: ['ana'], labels: ['assigned'] });
     },
   });
@@ -241,4 +241,24 @@ test('an unread Player wake older than its limit is queued again, so a deleted m
   assert.equal(await run(['role', 'player'], h.ctx), 0);
   await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx); // ends when the test's sleep throws «stop»
   assert.equal(sent.length, 2);
+});
+
+// Issue #415: only the skill's own first read (`--wake-read`) clears the unread record; any other next run from the thread keeps it.
+test('an unrelated huddle next from the Codex thread keeps the unread Player wake; the skill start clears it; then exactly one more wake', async () => {
+  const sent = [];
+  let round = 0;
+  const h = mk({
+    sleep: async () => {
+      round += 1;
+      if (round === 6) throw new Error('stop');
+      if (round === 3) assert.equal(await run(['next', '--json'], h.ctx), 0); // unrelated check of the board
+      if (round === 5) assert.equal(await run(['next', '--json', '--wake-read'], h.ctx), 0); // the skill starts from the wake
+      h.world.issue({ number: 300 + round, title: `New ${round}`, body: body(1, [`f${round}.mjs`]), assignees: ['ana'], labels: ['assigned'] });
+    },
+  });
+  h.ctx.codexQueue = (thread, message) => { sent.push({ thread, message }); return { queued: true, resumed: false }; };
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx);
+  assert.equal(round, 6);
+  assert.equal(sent.length, 2, 'one wake kept unread through the unrelated next (rounds 1 to 5), one after the skill start');
 });
