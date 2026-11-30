@@ -620,6 +620,8 @@ the name the person types changes.
 
 ## 19. Watching what waits for the Coach: `huddle queue`, `/huddle-watch` and `/huddle-pending`
 
+**One unread wake per watch in a Codex chat (Issue #410).** `codex queue` can only add a message: Codex offers no way to list, replace or remove one (checked on `codex-cli 0.171.0-alpha.13.2`: `codex queue --help` has only `--thread`, `--message`, `--resume` and the remote options). So each detached watch (the Player's and the Coach's) keeps a record per Codex thread in the shared folder (`~/.huddle/huddle-wake-<watch>-<id>.json`) of the wake it queued that the chat has not read yet (`codexQueue` answered `{ queued: true, resumed: false }`). While it stands, the watch queues no other and leaves the new keys unseen. The chat reading the state clears it (any `huddle next` or `huddle queue` run, without `--wait`, from that thread), and the next change then queues exactly one new wake. A record older than 6 hours is ignored, so a message the person deleted never silences the watch. A wake is a pointer to the current state («the board changed; run $huddle-play or $huddle-watch to read it», with the seen keys and the person's language), never a specific order, so a stale one is harmless: the skill reads `huddle next --json` or `huddle queue --json`, and when the items are gone ends in one line. A failed delivery is retried as before.
+
 **Pending questions on demand (Issue #356).** In a Coach or Both session, run `/huddle-pending` in Claude Code or `$huddle-pending`
 in Codex, or ask «what is pending?», «¿qué pendientes hay?» or «qué decisiones faltan». The skill reads `huddle queue --json`, gives
 one line with the counts and Issue numbers of decisions and steps, oldest first, and presents each item one at a time. With nothing
@@ -1405,6 +1407,8 @@ same time, on two plans.
 hook always adds one line of context, even when nothing waits: «Huddle (OpenAI Codex): the huddle command is node "<plugin>/bin/huddle".
 Where a Huddle skill writes node "${CLAUDE_PLUGIN_ROOT}/bin/huddle", run that instead.» In Claude Code the hook's output does not change. The Coach's `/huddle-watch always` mark never asks a Codex session to start the watch
 (the same login may play there): the watch runs in Claude Code.
+
+Issue #410 (the wake of both watches in Codex, one unread per watch, as a pointer to the current state) is in §19.
 
 **The wait in Codex (Issue #201).** `huddle wait <n> --codex`, run by the Codex agent, starts the same wait as a process of its own,
 tagged with `--codex-thread <CODEX_THREAD_ID>`, and returns at once (a Codex command must not block the session). That process polls as
