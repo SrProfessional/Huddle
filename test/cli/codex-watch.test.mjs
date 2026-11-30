@@ -220,7 +220,7 @@ test('the Coach watch queues one unread wake; later changes queue nothing until 
   h.ctx.sleep = async () => {
     round += 1;
     if (round === 4) throw new Error('stop');
-    if (round === 3) assert.equal(await run(['queue', '--json'], h.ctx), 0); // the chat reads the current state
+    if (round === 3) assert.equal(await run(['queue', '--json', '--wake-read'], h.ctx), 0); // the skill's first read, from the wake
     h.world.issue({ number: 60 + round, title: `Change ${round}`, body: MANAGED, assignees: ['ana'], reviews: [70 + round] });
     h.world.review({ number: 70 + round, head: `h${round}` });
   };
@@ -234,4 +234,24 @@ test('the Coach watch queues one unread wake; later changes queue nothing until 
     assert.doesNotMatch(message, /\d+ items? waits?/, 'no stale count');
     assert.match(message, /seen keys: /);
   }
+});
+
+// Issue #415: only the skill's own first read (`--wake-read`) clears the unread record; any other queue run from the thread keeps it.
+test('an unrelated huddle queue from the Codex thread keeps the unread Coach wake; the skill start clears it; then exactly one more wake', async () => {
+  const sent = [];
+  let round = 0;
+  const h = mk({ setup: review, rounds: 99 });
+  h.ctx.sleep = async () => {
+    round += 1;
+    if (round === 6) throw new Error('stop');
+    if (round === 3) assert.equal(await run(['queue', '--json'], h.ctx), 0); // unrelated check of the board
+    if (round === 5) assert.equal(await run(['queue', '--json', '--wake-read'], h.ctx), 0); // the skill starts from the wake
+    h.world.issue({ number: 60 + round, title: `Change ${round}`, body: MANAGED, assignees: ['ana'], reviews: [70 + round] });
+    h.world.review({ number: 70 + round, head: `h${round}` });
+  };
+  h.ctx.codexQueue = (thread, message) => { sent.push({ thread, message }); return { queued: true, resumed: false }; };
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx);
+  assert.equal(round, 6);
+  assert.equal(sent.length, 2, 'one wake kept unread through the unrelated queue (rounds 1 to 5), one after the skill start');
 });

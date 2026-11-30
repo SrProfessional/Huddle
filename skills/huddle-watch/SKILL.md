@@ -35,7 +35,7 @@ An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`
 2. Your first message says plainly: **turning the watch on is the Coach's order to review and merge, as if they asked for each
    review.** It uses no Claude tokens while nothing waits. It stops with `/huddle-watch off`, or by closing Claude Code, because the wait
    lives only in the session; it needs the session open and the computer on.
-3. **Check now:** first run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" labels` once, then run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json` once and handle what it
+3. **Check now:** first run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" labels` once, then run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json` once (add `--wake-read` only when this skill started from a Huddle wake message, «the board changed», in Codex: it is the one read that tells the watch the chat picked the wake up, Issue #415; never add it to any other run) and handle what it
    lists («Each item» and «When the flow stalls» below). When both the queue and the reported stall are clear, say «Nothing is waiting for the Coach.» If the queue is empty but a Player stall is reported, handle the stall first.
 4. **Then wait:** start `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait <seconds> --seen <keys>` in the background (run it as a background command
    and keep its ID). `<keys>` are the items already told or stopped, separated by commas: `<pr>@<head>` for a review that stopped, `#<issue>`
