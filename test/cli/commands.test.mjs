@@ -29,7 +29,7 @@ test('labels assigns, creates the labels and sets them', async () => {
   assert.deepEqual(h.world.assigneesOf(2), ['luis']);
   assert.deepEqual(h.world.labelsOf(2), ['assigned']);
   assert.deepEqual(h.world.labelsOf(3), ['blocked']);
-  assert.equal(Object.keys(h.world.repoLabels()).length, 10, 'the seven status labels, «design», «bug» and «needs triage»');
+  assert.equal(Object.keys(h.world.repoLabels()).length, 11, 'the eight status labels, «design», «bug» and «needs triage»');
   assert.ok('design' in h.world.repoLabels());
 });
 
@@ -183,7 +183,7 @@ test('an unknown command prints usage and exits 2; take needs an Issue number', 
 });
 
 test('doctor passes on a healthy setup', async () => {
-  const h = harness({ wrap: (a) => ({ ...a, listLabels: async () => ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision', 'changes requested from Coach'] }) });
+  const h = harness({ wrap: (a) => ({ ...a, listLabels: async () => ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'paused', 'needs decision', 'changes requested from Coach'] }) });
   assert.equal(await run(['doctor'], h.ctx), 0);
   assert.doesNotMatch(h.text(), /✖/);
   assert.match(h.text(), /✔ huddle\.json/);
@@ -260,7 +260,7 @@ test('doctor reports the labels the project lacks, using the adapter\'s own list
 });
 
 test('doctor checks the Coach on the platform', async () => {
-  const labelsOk = async () => ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision', 'changes requested from Coach'];
+  const labelsOk = async () => ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'paused', 'needs decision', 'changes requested from Coach'];
   const found = harness({ wrap: (a) => ({ ...a, listLabels: labelsOk }) });
   assert.equal(await run(['doctor'], found.ctx), 0);
   assert.match(found.text(), /✔ ai_manager.*SrProfessional/);
@@ -274,7 +274,7 @@ test('doctor checks the Coach on the platform', async () => {
 
 // --- a staging branch (Issue #111): the doctor checks that it exists on the remote ---
 
-const ALL_LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision', 'changes requested from Coach'];
+const ALL_LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'paused', 'needs decision', 'changes requested from Coach'];
 
 for (const gitlab of [false, true]) {
   const platform = gitlab ? 'gitlab' : 'github';

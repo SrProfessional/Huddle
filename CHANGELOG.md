@@ -42,6 +42,9 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Staging changes since the published release
 
+- The Issue board shows `paused` when the Coach pauses an Issue and restores its usual status on resume. Dependencies
+  of paused Issues and work waiting on them still follow the existing merge rules (Issue #400).
+
 - A stalled Huddle turn now advances independent work, routes the blocker to the session that can act and asks the creator when
   their choice is needed. Once the answer is recorded, eligible work resumes without another prompt (Issue #403).
 

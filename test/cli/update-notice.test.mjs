@@ -10,7 +10,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.parse('2026-11-10T09:00:00Z');
 const ROOT = '/plugins/cache/huddle/huddle/0.3.0';
 const CACHE = '/data/huddle-update.json';
-const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision', 'changes requested from Coach'];
+const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'paused', 'needs decision', 'changes requested from Coach'];
 const wrap = (a) => ({ ...a, listLabels: async () => LABELS });
 
 /** A fake `fetch` for the releases/latest endpoint. `answer` is a release, or { status }, or { raw }, or 'hang' / 'offline'. */
