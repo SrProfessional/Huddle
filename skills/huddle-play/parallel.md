@@ -16,6 +16,8 @@ If a helper needs your OK for a command, the question appears here. To use fewer
 
 ## 2. One subagent per Issue
 
+Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispose of the returned folder with `huddle clean --remove-temp-dir <path>` (§16).
+
 In OpenAI Codex, a subagent is a Codex subagent (Codex runs them by default); the rest is the same (Issue #213).
 
 **While Codex subagents work (Issue #402).** Keep this turn active until every subagent has finished or been explicitly interrupted.

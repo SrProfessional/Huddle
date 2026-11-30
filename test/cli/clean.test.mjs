@@ -15,7 +15,7 @@ const wtPath = (name) => `${MAIN}/.claude/worktrees/${name}`;
 const entry = (p, branch, head) => [`worktree ${p}`, `HEAD ${head}`, branch ? `branch refs/heads/${branch}` : 'detached', ''].join('\n');
 
 /** A repo in memory: `worktrees` are names under .claude/worktrees; `dirty` and `merged` are sets of names. Records every git call and every folder removed. */
-function repo({ names = ['done'], dirty = [], merged = names, failRemove = [], failFetch = false, base = 'origin/main', notARepo = false } = {}) {
+function repo({ names = ['done'], dirty = [], trackedDeps = [], merged = names, failRemove = [], failFetch = false, base = 'origin/main', notARepo = false } = {}) {
   const calls = [];
   const removedDirs = [];
   const fail = (m, status = 1) => Object.assign(new Error(m), { status });
@@ -28,6 +28,7 @@ function repo({ names = ['done'], dirty = [], merged = names, failRemove = [], f
     if (a === 'fetch') { if (failFetch) throw fail('could not resolve host'); return ''; }
     if (a === 'symbolic-ref') throw fail('no origin/HEAD');
     if (a === 'rev-parse') { if (args.at(-1) === `${base}^{commit}`) return 'sha-base\n'; throw fail('bad ref'); }
+    if (a === 'ls-files') return trackedDeps.some((n) => opts.cwd === wtPath(n)) ? 'node_modules/index.js\n' : '';
     if (a === 'status') return dirty.some((n) => opts.cwd === wtPath(n)) ? ' M file.js\n' : '';
     if (a === 'merge-base') { if (merged.some((n) => args[2] === `sha-${n}`)) return ''; throw fail('not an ancestor'); }
     if (a === 'worktree' && b === 'remove') { if (failRemove.some((n) => args.at(-1) === wtPath(n))) throw fail('error: Permission denied\nsecond line'); return ''; }
@@ -186,9 +187,9 @@ const envFor = (tmp) => {
   return { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
 };
 
-test('real git: only the merged, clean and old worktree is removed, with its node_modules', () => {
+test('real git: clean removes finished worktrees but preserves ignored local data in Codex', () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'huddle-clean-')));
-  const ENV = envFor(tmp);
+  const ENV = { ...envFor(tmp), TMPDIR: tmp, TMP: tmp, TEMP: tmp, CODEX_HOME: path.join(tmp, 'codex') };
   const git = (cwd, ...args) => {
     const r = spawnSync('git', args, { cwd, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
@@ -202,17 +203,21 @@ test('real git: only the merged, clean and old worktree is removed, with its nod
     fs.mkdirSync(app);
     git(app, 'init', '-b', 'main');
     fs.writeFileSync(path.join(app, 'huddle.json'), JSON.stringify(CONFIG));
-    fs.writeFileSync(path.join(app, '.gitignore'), 'node_modules/\n.claude/worktrees/\n');
+    fs.writeFileSync(path.join(app, '.gitignore'), 'node_modules\n.claude/worktrees/\nlocal-notes.txt\n');
     git(app, 'add', '-A');
     git(app, 'commit', '-m', 'first');
     git(app, 'remote', 'add', 'origin', origin);
     git(app, 'push', '-u', 'origin', 'main');
 
-    const make = (name, { commit = true, merge = false } = {}) => {
-      const dir = path.join(app, '.claude', 'worktrees', name);
+    const make = (name, { commit = true, merge = false, codex = false, dependencies = 'directory' } = {}) => {
+      const dir = codex ? path.join(ENV.CODEX_HOME, 'worktrees', name, 'app') : path.join(app, '.claude', 'worktrees', name);
       git(app, 'worktree', 'add', dir, '-b', name, 'main');
-      fs.mkdirSync(path.join(dir, 'node_modules', 'dep'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'node_modules', 'dep', 'index.js'), 'x');
+      if (dependencies === 'directory') {
+        fs.mkdirSync(path.join(dir, 'node_modules', 'dep'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'node_modules', 'dep', 'index.js'), 'x');
+      } else {
+        fs.writeFileSync(path.join(dir, 'node_modules'), 'personal notes in an ignored regular file');
+      }
       if (commit) { fs.writeFileSync(path.join(dir, `${name}.txt`), name); git(dir, 'add', '-A'); git(dir, 'commit', '-m', name); }
       if (merge) git(app, 'merge', '--no-ff', '-m', `merge ${name}`, name);
       return dir;
@@ -227,17 +232,28 @@ test('real git: only the merged, clean and old worktree is removed, with its nod
     const dirty = make('dirty', { merge: true });
     fs.writeFileSync(path.join(dirty, 'notes.txt'), 'not committed');
     const fresh = make('fresh', { commit: false });
-    for (const d of [done, unmerged, dirty]) old(d);
+    const codexDone = make('codex-done', { merge: true, codex: true });
+    const codexLocal = make('codex-local', { merge: true, codex: true });
+    const codexIgnoredFile = make('codex-ignored-file', { merge: true, codex: true, dependencies: 'file' });
+    fs.writeFileSync(path.join(codexLocal, 'local-notes.txt'), 'not committed');
+    for (const d of [done, unmerged, dirty, codexDone, codexLocal, codexIgnoredFile]) old(d);
     git(app, 'push', 'origin', 'main');
+
+    const dry = spawnSync(process.execPath, [BIN, 'clean', '--dry-run'], { cwd: app, env: ENV, encoding: 'utf8' });
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.ok(dry.stdout.includes(`would remove ${codexDone}`));
+    for (const dir of [codexLocal, codexIgnoredFile]) assert.ok(dry.stdout.includes(`kept ${dir}: ignored local files`), dry.stdout);
 
     const r = spawnSync(process.execPath, [BIN, 'clean'], { cwd: app, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!fs.existsSync(done), 'the finished worktree is gone, with its node_modules');
-    for (const kept of [unmerged, dirty, fresh]) assert.ok(fs.existsSync(path.join(kept, 'node_modules')), `${kept} stays`);
+    assert.ok(!fs.existsSync(codexDone), 'the ignored root dependency directory is disposable');
+    assert.ok(fs.existsSync(path.join(codexLocal, 'local-notes.txt')), 'ignored local data stays');
+    for (const kept of [unmerged, dirty, fresh, codexLocal, codexIgnoredFile]) assert.ok(fs.existsSync(path.join(kept, 'node_modules')), `${kept} stays`);
     assert.match(r.stdout, /kept .*unmerged: not merged/);
     assert.match(r.stdout, /kept .*dirty: uncommitted changes/);
     assert.match(r.stdout, /kept .*fresh: touched less than 24 hours ago/);
-    assert.equal(git(app, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 4, 'main and three worktrees');
+    assert.equal(git(app, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 6, 'main and five worktrees');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
   }
@@ -263,4 +279,123 @@ test('clean without a staging branch still judges by origin/<default branch>', a
   const { h, r } = setup({ names: ['done'] });
   assert.equal(await run(['clean'], h.ctx), 0);
   assert.equal(r.gitCalls(['merge-base'])[0].args.at(-1), 'origin/main');
+});
+
+test('clean registers a private temporary directory, lists ownership and age, and removes only eligible directories', async () => {
+  const { h, r } = setup({ names: [] });
+  const tempRoot = '/private/var/user-temp';
+  const scratch = new Map();
+  Object.assign(h.ctx, {
+    tempRoot,
+    makeTempDir: (prefix) => `${prefix}Aa012z`,
+    tempEntries: () => [...scratch.keys()].map((p) => path.basename(p)),
+    inspectTempDir: (p) => scratch.get(p) ?? null,
+    realpath: (p) => p,
+  });
+  assert.equal(await run(['clean', '--temp-dir'], h.ctx), 0);
+  const owned = h.text();
+  assert.match(owned, /\/huddle-tmp-[a-f0-9]+-Aa012z$/);
+  const prefix = path.basename(owned).slice(0, -6);
+  const marker = h.ctx.readFile(path.join(owned, '.huddle-temp'));
+  assert.equal(marker, prefix);
+  const fresh = path.join(tempRoot, `${prefix}Fr012z`);
+  const missingMarker = path.join(tempRoot, `${prefix}No012z`);
+  const other = path.join(tempRoot, 'huddle-tmp-other-Ot012z');
+  const unrelated = path.join(tempRoot, 'another-program');
+  const checkout = path.join(tempRoot, `${prefix}Git12z`);
+  const link = path.join(tempRoot, `${prefix}Lk012z`);
+  scratch.set(owned, { marker, touchedAt: 0 });
+  scratch.set(fresh, { marker, touchedAt: h.ctx.now() });
+  scratch.set(missingMarker, { marker: null, touchedAt: 0 });
+  scratch.set(other, { marker: prefix, touchedAt: 0 });
+  scratch.set(unrelated, { marker: null, touchedAt: 0 });
+  scratch.set(checkout, { marker, touchedAt: 0, containsGit: true });
+  scratch.set(link, { marker, touchedAt: 0 });
+  h.ctx.realpath = (p) => p === link ? owned : p;
+
+  h.out.length = 0;
+  assert.equal(await run(['clean', '--dry-run'], h.ctx), 0);
+  assert.ok(h.text().includes(`would remove ${owned}`));
+  for (const [p, reason] of [[fresh, '24 hours'], [missingMarker, 'ownership'], [other, 'another repository'], [checkout, 'Git checkout'], [link, 'linked path']]) {
+    const line = h.text().split('\n').find((line) => line.startsWith(`kept ${p}:`));
+    assert.ok(line?.includes(reason), line ?? p);
+  }
+  assert.ok(!h.text().includes(unrelated));
+  assert.deepEqual(r.removedDirs, []);
+
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.deepEqual(r.removedDirs, [owned]);
+  assert.deepEqual(r.gitCalls(['worktree', 'prune']), []);
+
+  assert.equal(await run(['clean', '--remove-temp-dir', missingMarker], h.ctx), 1);
+  assert.equal(await run(['clean', '--remove-temp-dir', checkout], h.ctx), 1);
+  assert.equal(await run(['clean', '--remove-temp-dir', link], h.ctx), 1);
+  assert.deepEqual(r.removedDirs, [owned]);
+  assert.equal(await run(['clean', '--remove-temp-dir', fresh], h.ctx), 0);
+  assert.deepEqual(r.removedDirs, [owned, fresh]);
+});
+
+test('clean leaves tracked node_modules to git rather than damaging a clean worktree', async () => {
+  const { h, r } = setup({ trackedDeps: ['done'] });
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.deepEqual(r.removedDirs, []);
+  assert.equal(r.gitCalls(['worktree', 'remove']).length, 1);
+});
+
+test('clean checks a Codex worktree again before touching its dependencies', async () => {
+  const { h, r } = setup({ names: ['done'] });
+  h.ctx.codexWorktrees = '/home/ana/custom-codex/worktrees';
+  const codex = `${h.ctx.codexWorktrees}/done/app`;
+  let listings = 0;
+  h.ctx.git = (args, opts) => {
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      const lock = ++listings === 1 ? '' : 'locked task resumed\n';
+      return `${entry(MAIN, 'main', 'sha-main')}\n${entry(codex, 'done', 'sha-done')}${lock}`;
+    }
+    return r.git(args, opts);
+  };
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.match(h.text(), /kept .*\/done\/app: locked/);
+  assert.deepEqual(r.removedDirs, []);
+  assert.deepEqual(r.gitCalls(['worktree', 'remove']), []);
+});
+
+test('clean keeps a Codex worktree whose ignored local files appeared after planning', async () => {
+  const { h, r } = setup({ names: ['done'] });
+  h.ctx.codexWorktrees = '/home/ana/custom-codex/worktrees';
+  const codex = `${h.ctx.codexWorktrees}/done/app`;
+  let checks = 0;
+  h.ctx.git = (args, opts) => {
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      return `${entry(MAIN, 'main', 'sha-main')}\n${entry(codex, 'done', 'sha-done')}`;
+    }
+    if (args[0] === 'status' && args.includes('--ignored=matching')) {
+      return ++checks === 1 ? '' : '!! local-notes.txt\0';
+    }
+    return r.git(args, opts);
+  };
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.equal(checks, 2);
+  assert.match(h.text(), /kept .*\/done\/app: ignored local files/);
+  assert.deepEqual(r.removedDirs, []);
+  assert.deepEqual(r.gitCalls(['worktree', 'remove']), []);
+});
+
+test('clean rechecks ignored Codex data after removing the disposable dependencies', async () => {
+  const { h, r } = setup({ names: ['done'] });
+  h.ctx.codexWorktrees = '/home/ana/custom-codex/worktrees';
+  const codex = `${h.ctx.codexWorktrees}/done/app`;
+  h.ctx.git = (args, opts) => {
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      return `${entry(MAIN, 'main', 'sha-main')}\n${entry(codex, 'done', 'sha-done')}`;
+    }
+    if (args[0] === 'status' && args.includes('--ignored=matching')) {
+      return r.removedDirs.length ? '!! local-notes.txt\0' : '';
+    }
+    return r.git(args, opts);
+  };
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.match(h.text(), /kept .*\/done\/app: ignored local files/);
+  assert.deepEqual(r.removedDirs, [path.join(codex, 'node_modules')]);
+  assert.deepEqual(r.gitCalls(['worktree', 'remove']), []);
 });
