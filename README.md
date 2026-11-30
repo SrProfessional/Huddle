@@ -69,7 +69,7 @@ marketplace `SrProfessional/Huddle` in the **Marketplaces** tab, and install `hu
 ### In OpenAI Codex (Players and the Coach)
 
 Anyone may work in [OpenAI Codex](https://developers.openai.com/codex) instead of Claude Code. The Coach can work in Codex too: the watch, the
-reviews and the releases; only design work needs Claude Code. In Codex: same Issues, same rules (Huddle writes them
+reviews and the releases; only design work needs Claude Code. In Codex, `$huddle-play` fills the Player's capacity in parallel (one subagent per Issue) and the Coach's watch reviews independent PRs in parallel. In Codex: same Issues, same rules (Huddle writes them
 into `AGENTS.md` too), same `huddle` command. A set-up repo has `.codex/config.toml`, which declares Huddle for Codex in that repo: on a new
 machine, trust the project when Codex asks and run `codex plugin marketplace upgrade huddle` once in the repo. Without that file, install once, from a terminal (the VS Code extension of Codex
 brings its own `codex`; if `codex` is not found, see [the team guide](docs/team-guide.md#a-mixed-team-claude-code-and-codex)):

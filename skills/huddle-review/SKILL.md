@@ -44,7 +44,7 @@ In Claude Code and Codex, write every Issue/PR/MR body or comment to a temporary
 
 ## Reviewing for the watch
 
-When the prompt says you review for `/huddle-watch` (a subagent, Issue #165): do the whole «Review» above, and «Changes needed» when something must change. When all is good, do **not** approve or merge: the watch merges one PR at a time. End with a short verdict: «ready to merge», «needs changes» (and what), or «stopped» (and why).
+In Codex, when several independent PRs wait, use one subagent per PR and review them in parallel (Issue #404), each told to review for `/huddle-watch`; merges still follow the shared-file and «Depends on» order, one at a time. When the prompt says you review for `/huddle-watch` (a subagent, Issue #165): do the whole «Review» above, and «Changes needed» when something must change. When all is good, do **not** approve or merge: the watch merges one PR at a time. End with a short verdict: «ready to merge», «needs changes» (and what), or «stopped» (and why).
 
 ## All good
 
