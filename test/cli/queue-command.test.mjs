@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
-import { harness, request, CONFIG, GITLAB_CONFIG } from './harness.mjs';
+import { stepsBody } from '../../lib/core/steps.mjs';
+import { harness, request, fakeNow, CONFIG, GITLAB_CONFIG } from './harness.mjs';
 
 const MANAGED = '## Depends on\n\nNone.\n';
 const WRITES = new Set(['setLabels', 'ensureLabels', 'assign', 'merge', 'postComment', 'editComment', 'markTaken', 'createIssue', 'updateIssue', 'closeIssue', 'pinIssue', 'createMilestone', 'updateMilestone', 'setIssueMilestone']);
@@ -32,11 +33,14 @@ const world = (w) => {
 
 test('queue prints what waits, with the PR, sorted by Issue number', async () => {
   const h = mk(world);
+  h.ctx.now = fakeNow('2026-11-30T10:00:00Z');
   assert.equal(await run(['queue'], h.ctx), 0);
   assert.equal(h.text(), [
     'Waiting for the Coach:',
     '  #42  review    PR #51   Add login form',
     '  #47  decision           Which payment provider?',
+    '    Area: No milestone · Age: 20d',
+    '    Question: which one?',
     '  #53  triage             Login page crashes on Safari',
   ].join('\n'));
   assert.deepEqual(h.writes, []);
@@ -65,11 +69,12 @@ test('nothing waiting says so, and exits 0', async () => {
 
 test('--json prints the items; pr and head only for review', async () => {
   const h = mk(world);
+  h.ctx.now = fakeNow('2026-11-30T10:00:00Z');
   assert.equal(await run(['queue', '--json'], h.ctx), 0);
   assert.deepEqual(JSON.parse(h.text()), {
     waiting: [
       { issue: 42, title: 'Add login form', waits: 'review', pr: 51, head: 'a1b2c3d', effort: 2, merge: 'clean' },
-      { issue: 47, title: 'Which payment provider?', waits: 'decision' },
+      { issue: 47, title: 'Which payment provider?', waits: 'decision', milestone: null, heldWork: [], question: 'which one?', why: null, recommendation: null, ageMs: 1_728_000_000 },
       { issue: 53, title: 'Login page crashes on Safari', waits: 'triage' },
     ],
     unlinked: [],
@@ -113,6 +118,9 @@ test('the renamed labels of huddle.json are understood', async () => {
   const h = mk((w) => w.issue({ number: 5, title: 'Q', body: MANAGED, labels: ['question'] }), { config: { ...CONFIG, labels: { decision: 'question' } } });
   await run(['queue', '--json'], h.ctx);
   assert.deepEqual(JSON.parse(h.text()).waiting.map((x) => x.waits), ['decision']);
+  assert.deepEqual(contextOf(JSON.parse(h.text()).waiting[0]), {
+    issue: 5, title: 'Q', milestone: null, heldWork: [], question: null, why: null, recommendation: null, ageMs: null,
+  });
 });
 
 test('on GitLab the reference reads MR !n', async () => {
@@ -153,3 +161,49 @@ test('it makes no write call at all: the fake gh got only reads', async () => {
   const mutating = h.calls().filter((c) => /\b(edit|create|merge|comment|close|reopen|delete)\b/.test(c.args.join(' ')) || c.args.includes('-X'));
   assert.deepEqual(mutating, []);
 });
+
+const contextOf = ({ issue, title, milestone, heldWork, question, why, recommendation, ageMs }) =>
+  ({ issue, title, milestone, heldWork, question, why, recommendation, ageMs });
+
+for (const gitlab of [false, true]) {
+  const platform = gitlab ? 'GitLab' : 'GitHub';
+  const fixture = () => {
+    const h = mk((w) => {
+      w.issue({ number: 10, title: 'Choose payments', milestone: 'Checkout', labels: ['needs decision'], body: MANAGED });
+      w.comment(10, { id: 1, author: 'ana', createdAt: '2026-11-29T10:00:00Z', body: '❓ Decision for the Coach:\n\n**Question:** Which account should we use?\n\n**What is blocked:** Payment testing needs an account.\n\n**Recommendation:** Use the sandbox.' });
+      w.issue({ number: 20, title: 'Validate selector', assignees: ['SrProfessional'], body: MANAGED });
+      w.comment(20, { id: 2, author: 'ana', createdAt: '2026-11-30T08:00:00Z', body: stepsBody({ reason: 'Only the creator can see the buttons.', steps: [{ do: 'Open the test chat.', see: 'Two buttons appear.', else: 'Report the visible text.' }] }) });
+      w.issue({ number: 31, title: 'Test payments', body: '## Depends on\n\n- #10' });
+      w.issue({ number: 32, title: 'Finish recovery', body: '## Depends on\n\n- #20' });
+    }, { gitlab });
+    h.ctx.now = fakeNow('2026-11-30T10:00:00Z');
+    return h;
+  };
+
+  test(`${platform}: queue JSON carries the context for decisions and pending steps`, async () => {
+    const h = fixture();
+    assert.equal(await run(['queue', '--json'], h.ctx), 0);
+    const { waiting, steps } = JSON.parse(h.text());
+    assert.deepEqual(contextOf(waiting[0]), {
+      issue: 10, title: 'Choose payments', milestone: 'Checkout', heldWork: [{ issue: 31, title: 'Test payments' }],
+      question: 'Which account should we use?', why: 'Payment testing needs an account.', recommendation: 'Use the sandbox.', ageMs: 86_400_000,
+    });
+    assert.deepEqual(contextOf(steps[0]), {
+      issue: 20, title: 'Validate selector', milestone: null, heldWork: [{ issue: 32, title: 'Finish recovery' }],
+      question: 'Open the test chat.', why: 'Only the creator can see the buttons.', recommendation: null, ageMs: 7_200_000,
+    });
+    const commentReads = (issue) => h.calls().filter(({ args }) => args.some((arg) => arg.includes('/issues/' + issue + '/') && /\/(?:comments|notes)(?:\?|$)/.test(arg)));
+    assert.equal(commentReads(10).length, 1, 'reuse the decision comment reads');
+    assert.equal(commentReads(20).length, 1, 'reuse the pending step comment reads');
+    assert.equal(commentReads(31).length + commentReads(32).length, 0, 'held titles come from the Issue listing');
+  });
+
+  test(`${platform}: queue text prints the context in each item's block`, async () => {
+    const h = fixture();
+    assert.equal(await run(['queue'], h.ctx), 0);
+    const [decision, step] = h.text().split('\n\n');
+    for (const part of ['#10', 'Choose payments', 'Checkout', '#31 Test payments', 'Which account should we use?', 'Payment testing needs an account.', 'Use the sandbox.', '1d']) assert.ok(decision.includes(part), part);
+    for (const part of ['#20', 'Validate selector', 'No milestone', '#32 Finish recovery', 'Open the test chat.', 'Only the creator can see the buttons.', '2h']) assert.ok(step.includes(part), part);
+    assert.doesNotMatch(step, /recommendation/i);
+  });
+}

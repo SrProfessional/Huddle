@@ -40,6 +40,12 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - `$huddle-test` continues the current staging test round when the Coach discards a correction (Issue #374).
   It refreshes the staging list, keeps approvals intact, and advances to the next eligible independent Issue or its decision prompt.
 
+### Staging changes since the published release
+
+- `huddle queue` gives each waiting decision and pending step its area, the work it holds, the question or action, the reason,
+  the recommendation when recorded, and its age. Both the text and JSON output reuse the Issue listing and comments on GitHub
+  and GitLab (Issue #399).
+
 ## [1.0.5] - 2026-11-24
 
 ### Changed
