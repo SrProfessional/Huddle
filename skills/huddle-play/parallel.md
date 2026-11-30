@@ -20,6 +20,14 @@ Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispo
 
 In OpenAI Codex, a subagent is a Codex subagent (Codex runs them by default); the rest is the same (Issue #213).
 
+**In OpenAI Codex, fill the capacity in parallel (Issue #404).** Start one subagent per Issue in `start`, up to the capacity, all in the same
+step: call `spawn_agent` once for each Issue one right after the other, without waiting for the first to finish, never one after another.
+Use `followup_task` or `send_message` to continue a subagent (step 4). As soon as one subagent ends, re-read `next --json` and start the
+next Issue that fits, without waiting for the others. If this Codex client cannot run subagents in the background (`spawn_agent` is not in
+the tool list, or it fails), tell the Player in one line, with the evidence (the tool list or the error), and use the closest supported way,
+several Codex threads (one per Issue, each running this same prompt); never a silent sequential fallback. Each Issue's worktree needs no
+dependency install: Huddle has no runtime dependencies, so a worktree is ready after `git worktree add` (measured in the PR of #404).
+
 **While Codex subagents work (Issue #402).** Keep this turn active until every subagent has finished or been explicitly interrupted.
 Wait for updates with `wait_agent` in bounded intervals while work runs. At each completion or wait timeout, re-read `next --json`
 and start or resume independent work when capacity allows. Count already-launched Issues that are still registering as active for

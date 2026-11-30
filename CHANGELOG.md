@@ -5,6 +5,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+
 ## [1.0.6] - 2026-11-24
 
 ### Added
@@ -54,6 +55,8 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - Codex keeps the Coach's «always» watch and the detached Player watch running after they wake a chat. The Coach's next turn
   recovers a stopped watch, status reports its last check and the reason it stopped, and parallel play keeps its turn open
   and refills capacity while subagents work (Issue #402).
+
+- Issues and reviews run in parallel in Codex (Issue #404). `$huddle-play` with no number starts one subagent per ready Issue up to the capacity, in the same step, and refills it as soon as one ends; without background subagents it says so with evidence and uses several Codex threads. The Coach's watch and `$huddle-review` review independent PRs in parallel, one subagent per PR, keeping the merge order and the one-watch rule.
 
 - `/huddle-pending` (`$huddle-pending` in Codex) lists pending decisions and steps on demand and presents them one at a time
   with the Issue, area, held work and reason. A Coach or Both session also recognizes «what is pending?» and «¿qué pendientes hay?» (Issue #356).
