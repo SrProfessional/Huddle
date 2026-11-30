@@ -660,6 +660,11 @@ the items sorted by Issue number. Text output:
 Waiting for the Coach:
   #42  review    PR #51   Add login form
   #47  decision           Which payment provider?
+    Area: Checkout · Age: 1d
+    Held work: #48 Test checkout
+    Question: Which account should we use?
+    Why: Payment testing needs an account.
+    Recommendation: Use the sandbox.
   #53  triage             Login page crashes on Safari
 ```
 
@@ -672,6 +677,16 @@ and `detailed_merge_status` of the MR); a failed read is `unknown`, never an err
 `head: null` and one line goes to stderr (`huddle queue: could not read the head of PR #51 (Issue #42): <reason>`), and the exit is still 0.
 Exit 0 when it ran, with or without items; 1 on a platform error, with one clear line; 2 on a bad flag. A repo without `huddle.json`
 gets the same «not configured» error as the other commands.
+
+**Context for waiting decisions and steps (Issue #399).** Each decision in `waiting` and each pending entry in `steps` includes its
+`issue` number, `title`, `milestone` title or `null`, and `heldWork` as `[{ issue, title }]` in the same order as the existing `holds` Issue
+numbers. Both entries give the `question` (the action for a step), `why`, `recommendation`, and `ageMs`. For a decision these come from
+the newest «❓ Decision for the Coach» comment: a «Question» field or the question in its opening, the «What is blocked» field or the
+opening explanation, the recommendation if recorded, and how long ago the comment was posted. For a step, `question` and `why`
+mirror `do` and `reason`, `recommendation` is `null`, and the age starts when its step list was posted. Unavailable fields are `null`.
+The text output gives the same context below each item's summary, with age in days, hours, minutes, or seconds. Titles and milestone
+titles come from the existing open Issue listing. A pending step on a closed Issue that holds the main checkout uses the recorded
+title, with no milestone from the open listing. The command makes no additional per-Issue calls.
 
 **A PR/MR that closes no Issue is never invisible (Issue #334).** Huddle links a PR/MR to its Issue only through the closing keyword
 (`closingIssuesReferences` on GitHub, «Closes #N» in the body of a PR/MR into the staging branch, the description on GitLab). Seen on 2026-11-24
