@@ -1410,6 +1410,8 @@ Where a Huddle skill writes node "${CLAUDE_PLUGIN_ROOT}/bin/huddle", run that in
 
 Issue #410 (the wake of both watches in Codex, one unread per watch, as a pointer to the current state) is in §19.
 
+Issue #415 (only the skills' first read, `--wake-read`, clears the unread wake; ignored with `--wait`, Issue #417) is in §19.
+
 **The wait in Codex (Issue #201).** `huddle wait <n> --codex`, run by the Codex agent, starts the same wait as a process of its own,
 tagged with `--codex-thread <CODEX_THREAD_ID>`, and returns at once (a Codex command must not block the session). That process polls as
 `huddle wait` always does, with no tokens; when the Coach leaves a request it queues «Huddle: the Coach left a request on Issue #n (<url>). Run

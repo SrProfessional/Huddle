@@ -255,3 +255,26 @@ test('an unrelated huddle queue from the Codex thread keeps the unread Coach wak
   assert.equal(round, 6);
   assert.equal(sent.length, 2, 'one wake kept unread through the unrelated queue (rounds 1 to 5), one after the skill start');
 });
+
+// Issue #417: with `--wait`, `--wake-read` is ignored (design §19): the wait starts as without it and never clears the unread record.
+for (const cmd of ['queue', 'next']) {
+  test(`${cmd} --wait --wake-read starts the wait as without the flag and keeps the unread wake`, async () => {
+    const sent = [];
+    const errs = [];
+    let round = 0;
+    const h = mk({ setup: review, rounds: 99 });
+    h.ctx.err = (m) => errs.push(m);
+    h.ctx.sleep = async () => {
+      round += 1;
+      if (round === 4) throw new Error('stop');
+      h.world.issue({ number: 60 + round, title: `Change ${round}`, body: MANAGED, assignees: ['ana'], reviews: [70 + round] });
+      h.world.review({ number: 70 + round, head: `h${round}` });
+    };
+    h.ctx.codexQueue = (thread, message) => { sent.push({ thread, message }); return { queued: true, resumed: false }; };
+    assert.equal(await run(['role', cmd === 'queue' ? 'coach' : 'player'], h.ctx), 0);
+    await run([cmd, '--wait', '300', '--wake-read', '--codex-thread', 'T9'], h.ctx);
+    assert.ok(!errs.some((m) => /^Usage:/.test(m)), 'no usage error');
+    assert.ok(round >= 1, 'the wait started');
+    assert.ok(sent.length <= 1, 'the flag did not clear the unread record, so no second wake');
+  });
+}
