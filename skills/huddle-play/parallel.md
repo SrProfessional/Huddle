@@ -8,8 +8,8 @@ So no Issue pays for another one's context. Every command below is `node "${CLAU
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --json`. Finish any pending main-checkout return in `returns` as section 7, step 7 describes, then read the schedule again after a release. Tell the Player, in their language, in a few lines: the capacity and the points in use, each Issue
 to **resume** (the Coach answered it and no session took it yet), each Issue that starts now (number, title, effort), and each one that
-waits with its reason. Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: go to step 5 and keep
-watching (Issue #248).
+waits with its reason. Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: handle any stalled flow
+below, then go to step 5 and keep watching (Issue #248).
 
 Say once, in plain words: «I work on these Issues in parallel, each with its own helper. Leave this session open: closing it stops them.
 If a helper needs your OK for a command, the question appears here. To use fewer at once: `huddle capacity <points>`.»
@@ -91,6 +91,20 @@ An Issue with `- Editor: <tool>` (or plain `- Editor`; `- Unity Editor` is the s
 Keep a short list for the Player: each Issue, its state (working, in review, waiting for you, stopped) and its PR/MR, and add what
 `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` says about the waits (each one's last check, so a wait that died shows). Show it when asked
 and after each change. After the last active Issue finishes, if no Issue is eligible, follow step 5 before closing the foreground round.
+
+### When the flow stalls
+
+Re-read `next --json` when woken for a stall. Start or resume authorized independent work in the same turn as capacity allows, and act on each current reason. Never end with «nothing to do» while work waits. For a creator-only choice, hand the Coach the Issue, area, held work, purpose and options with trade-offs, recommended first. With Both and the Coach login, follow the shared question rule to ask in the same turn. Keep monitoring existing workers and reviews.
+
+- **Coach decision.** Route the existing «❓ Decision for the Coach» to the Coach for `huddle-decide`. If the active worker finds a missing decision, have that worker write it once.
+- **Coach review.** Identify the PR/MR and confirm its Coach review wait, or take it through `huddle-review` when authorized in a Both role and unclaimed.
+- **Person step.** Check whether a session can do the step. When only the person can do it, route the current step to the Coach's `huddle-steps`. Do not repost it.
+- **Dependency or shared file.** Inspect the prerequisite or holder; delegate only if it is eligible, otherwise route the holder's blocker. Keep the dependent Issue waiting and apply capacity and file rules.
+- **Paused Issue.** Respect the pause. When a live goal needs a choice, send a verified resume condition or the option to keep the pause to the Coach.
+- **Circular wait.** Identify the edge and recommend that the Coach pause the file holder or change a verified `Depends on`. Explain which Issues each option releases. Wait for the appropriate authorization.
+- **Unverified machine.** Check the current machine claim and use the existing handoff. Do not start a duplicate worker.
+
+After an answer or state change, read the schedule again and take eligible work without waiting for another creator message.
 
 ### After a completion wake
 

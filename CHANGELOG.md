@@ -42,6 +42,9 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Staging changes since the published release
 
+- A stalled Huddle turn now advances independent work, routes the blocker to the session that can act and asks the creator when
+  their choice is needed. Once the answer is recorded, eligible work resumes without another prompt (Issue #403).
+
 - Codex keeps the Coach's «always» watch and the detached Player watch running after they wake a chat. The Coach's next turn
   recovers a stopped watch, status reports its last check and the reason it stopped, and parallel play keeps its turn open
   and refills capacity while subagents work (Issue #402).

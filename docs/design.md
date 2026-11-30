@@ -703,6 +703,16 @@ The text output gives the same context below each item's summary, with age in da
 titles come from the existing open Issue listing. A pending step on a closed Issue that holds the main checkout uses the recorded
 title, with no milestone from the open listing. The command makes no additional per-Issue calls.
 
+**Acting on a stalled flow (Issue #403).** On a turn or wake, the session reads the live queue and acts in the same turn: it takes authorized
+independent work and handles each current blocker (the Player reasons are defined in §24). The Coach opens the current decision or review,
+or guides the current person-only step. A Player routes a decision or step through the Issue workflow and keeps taking independent work.
+For a dependency or shared file, check the prerequisite or holder first. Check an unverified machine's claim before taking work. Respect
+an explicit pause and ask about a verified resume only when it matters to the current goal. For a circular wait, name the edge that can be
+broken and explain the effects of pausing the file holder or changing a dependency before the Coach acts. Only the creator answers product
+questions. Ask with Issue, area, held work, purpose and options with trade-offs, recommended first, and record the answer before refreshing
+the schedule. The Player resumes newly eligible work without another creator message. A turn with waiting work reports the action taken,
+who already owns the next action, or the concrete question asked.
+
 **A PR/MR that closes no Issue is never invisible (Issue #334).** Huddle links a PR/MR to its Issue only through the closing keyword
 (`closingIssuesReferences` on GitHub, «Closes #N» in the body of a PR/MR into the staging branch, the description on GitLab). Seen on 2026-11-24
 in a real project: a PR whose description was changed from «Closes #92» to «Refs #92» stopped belonging to #92, so #92 showed `in progress` with

@@ -14,9 +14,7 @@ branch, production or secrets. The rules are in the Huddle block of `CLAUDE.md`;
 
 ## Version notice (first, always)
 
-Before anything else, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" notice`. It is read-only and needs no login. When it prints text, say that
-text to the person, in their language, as the first thing in your answer, and then go on with the task: the notice never stops the work
-and never asks anything. When it prints nothing, say nothing about versions (it shows at most once a day, so silence is normal).
+Before anything else, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" notice`. It is read-only and needs no login. When it prints text, say that text to the person, in their language, as the first thing in your answer, and then go on with the task: the notice never stops the work and never asks anything. When it prints nothing, say nothing about versions (it shows at most once a day, so silence is normal).
 
 **Session role.** Follow the managed Huddle block. A direct request from the person to use this skill selects Player if the role is unspecified. Check and record it with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" role --json` and `role player` as needed. Preserve Both when already chosen. A Huddle notice or watch wake never selects a role: proceed only if the person already chose Player or Both. Login permissions still apply.
 
@@ -92,6 +90,8 @@ A stop «⛔ Issue #N stopped: waiting for #X» (at the start or while working) 
 
 Commit and push what is done. Comment on the Issue starting with «❓ Decision for the Coach:» (what is blocked, the options with trade-offs, your recommendation), then run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" labels --issue <n> --needs-decision` (one command adds `needs decision` and takes `in progress` off), and end with «⛔ Issue #N stopped: waiting for a
 decision». Never close the Issue. Then start the wait in the background: `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" wait <n>` (tell the Player to leave the session open; it uses no Claude tokens). When it ends, the Coach answered: continue as in «Continue an Issue» (`node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" take <n>`, then follow the prompt).
+
+**When the flow stalls.** Refresh `next --json` and take authorized independent work in the same turn. Never end with «nothing to do» while work waits. **Coach decision.** Route the existing «❓ Decision for the Coach», or post it once with context and options through the workflow above. **Coach review.** Route the pending PR/MR to the Coach, or run `huddle-review` with Both when authorized and unclaimed. **Person step.** Do what is authorized and possible, or post a missing step and route it to the Coach's `huddle-steps`. **Dependency or shared file.** Check the prerequisite or holder first and work on it when eligible. **Paused Issue.** Respect the pause. If the current goal needs a choice, ask the Coach whether to resume once verified or keep the pause. **Circular wait.** Explain the effects of choosing to pause the file holder or change a `Depends on` and route the choice to the Coach. **Unverified machine.** Verify the current machine claim using the documented handoff. Follow the role-specific actions in `parallel.md`, then refresh the schedule after an answer and take newly eligible work.
 
 ## Who does each step
 

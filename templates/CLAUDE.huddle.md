@@ -28,6 +28,7 @@ and report the result. If progress needs the person's authorization or decision,
 in their language with the recommended option and at least one alternative, each with its trade-off. Use Huddle's multiple-choice
 workflow below. Offer a relevant action outside the current request as a suggestion. Keep the next step specific to the goal and
 skip suggestions when the goal is complete.
+While work waits, do authorized independent work in the same turn and report the action taken or question asked. Never end with «nothing to do» while work waits.
 
 Before sending a final response, check what the creator's goal still needs. When the next action depends on the person's decision,
 ask that question in the same turn with the recommended action, an alternative, and what each choice changes.
