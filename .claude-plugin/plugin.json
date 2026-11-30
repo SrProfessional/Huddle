@@ -1,7 +1,7 @@
 {
   "name": "huddle",
   "version": "1.0.6",
-  "description": "Decision-led development for teams coding with AI.",
+  "description": "Decision-led development for teams coding with AI, including huddle-pending for decisions and steps.",
   "author": {
     "name": "SrProfessional"
   }

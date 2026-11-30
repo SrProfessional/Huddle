@@ -1,0 +1,19 @@
+---
+name: huddle-pending
+description: Use in a Coach or Both session when the person wants to see and answer current pending decisions and steps. Run /huddle-pending in Claude Code, $huddle-pending in Codex, or ask "what is pending?", "¿qué pendientes hay?" or "qué decisiones faltan".
+---
+
+# huddle-pending
+
+Use an existing Coach or Both role. Check `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" role --json` and `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" doctor` for the role and the Coach login. Use the Huddle command named at session start. The CLI command `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" pending <n>` reads a Player's pending Coach request. This skill uses the Coach's queue.
+
+1. Read `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json`. Combine the `waiting` entries with `waits: "decision"` and the current `steps` entries. Order them oldest first by descending `ageMs`, with unknown ages last and Issue number as a tie-breaker. Give a one-line summary with counts of decisions and steps and their Issue numbers in that order. If the list is empty, say «Nothing waits for you» in the person's language and stop.
+2. Work through the list one question at a time. Follow the shared decision context and pending-question rule in the managed block. Before opening the selector, present the Issue number (`issue`) and `title`, its area (`milestone` or «no area»), the `question` and `why` it is needed, and the Issues it holds from `heldWork`, including their numbers and titles. Say when the queue shows no held work. For example, «#N <title> (area <milestone>) — <question and why> — holds: #A <title>». If the queue lacks text, read the current decision comment or step list for the missing context and say when it was never recorded.
+3. For a decision, read the newest «❓ Decision for the Coach» comment for the choices and use `huddle-decide` to handle the answer. Preserve existing option identifiers and explain each choice's trade-off. Put the recorded `recommendation` first when present, marked «(Recommended)». Follow that skill for multipart decisions and for technical choices covered by the Coach's standing orders. A product decision always requires the person's answer. For a step, use the current step's expected result and fallback, and follow `huddle-steps` for its choices, recording the reply, and handling a checkout return or stash approval if applicable.
+4. Before each ask, record it with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" asked <n>` once for that presentation, including when using the other skill to ask. Include the previous ask's time if the queue shows one. Use `AskUserQuestion` in Claude Code or `request_user_input` in Codex when available, then `request_user_input_async` in Codex when supported. Otherwise use the same numbered list, with the recommended choice first when there is one and «Other: tell me what you prefer» last. In Codex, keep only one selector open. Record the question and numbered choices in the chat before opening an asynchronous selector. Wait for a submitted answer, explicit deferral, or interruption according to the managed block.
+5. Before applying an answer, read the queue again and verify the decision request or current step is still current. Tell the person if it changed and ask about the updated item only if it remains pending. Record the submitted answer before asking the next question. Refresh the queue after each answer and keep the remaining items oldest first. If the person defers an item, keep it pending, skip it for the rest of this run, and move on to the next independent item unless they asked to end the run. Report anything still pending.
+
+## Who does each step
+
+Do every authorized step yourself. Use numbered 🙋 Only you steps for actions that require the person, following docs/design.md §13.
+If a permission is denied or a credential is missing, stop and never look for another way. In the closing message, report what you did and name the next step.

@@ -42,6 +42,9 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Staging changes since the published release
 
+- `/huddle-pending` (`$huddle-pending` in Codex) lists pending decisions and steps on demand and presents them one at a time
+  with the Issue, area, held work and reason. A Coach or Both session also recognizes «what is pending?» and «¿qué pendientes hay?» (Issue #356).
+
 - `huddle queue` gives each waiting decision and pending step its area, the work it holds, the question or action, the reason,
   the recommendation when recorded, and its age. Both the text and JSON output reuse the Issue listing and comments on GitHub
   and GitLab (Issue #399).
