@@ -304,8 +304,8 @@ It also includes five focused base skills, adapted from MIT-licensed Superpowers
 `/huddle-verify`, `/huddle-answer-review`, and the Coach-only `/huddle-brainstorm`. They preserve Huddle's Issue,
 worktree, evidence, and review rules; see [the attribution](skills/THIRD-PARTY.md).
 
-- Status labels that move on their own: ready, assigned, in progress, in review, blocked, needs decision, and changes
-  requested from Coach.
+- Status labels that move on their own: ready, assigned, in progress, in review, blocked, paused, needs decision, and
+  changes requested from Coach. The board shows `paused` when the Coach pauses an Issue and restores its usual status when work resumes.
 - A dependency check before a session starts: if an Issue it depends on is not merged yet, the session does not begin.
 - Progress by area: milestones are the areas, and `huddle progress`, a pinned «Huddle progress» Issue and one line when a
   session opens show each area's percentage and the total (see the [team guide](docs/team-guide.md#progress)).

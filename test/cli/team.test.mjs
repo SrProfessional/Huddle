@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
 import { harness } from './harness.mjs';
 
-const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision', 'changes requested from Coach'];
+const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'paused', 'needs decision', 'changes requested from Coach'];
 // The team commands read the platform and never write to it: any other operation of the adapter fails the test.
 const READ_ONLY = new Set(['findUser', 'canAssign', 'me']);
 const readOnly = (adapter) => new Proxy(adapter, {

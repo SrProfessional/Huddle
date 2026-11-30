@@ -2,7 +2,7 @@
 // Canned neutral shapes: the status rules are the same for GitHub and GitLab, whose adapters both produce them (lib/platform).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileWaits, plan, LABELS } from '../../lib/core/issue-status.mjs';
+import { fileWaits, plan, statusOf, LABELS } from '../../lib/core/issue-status.mjs';
 import { run } from '../../lib/cli/run.mjs';
 import { pauseBody } from '../../lib/core/pause.mjs';
 import { harness } from '../cli/harness.mjs';
@@ -10,6 +10,15 @@ import { harness } from '../cli/harness.mjs';
 const body = (files, deps = 'None', effort = 1) => `## Depends on\n\n${deps}\n\n## Effort\n\n${effort}\n\n## Allowed files\n\n${files.map((f) => `- \`${f}\``).join('\n')}\n`;
 const issue = (number, files, extra = {}) => ({ number, assignees: ['ana'], labels: [], reviews: [], body: body(files, extra.deps), ...extra });
 const none = new Map();
+
+test('pause takes precedence over the usual and dependency statuses of the paused Issue', () => {
+  const waiting = [9];
+  const state = statusOf({ deps: waiting, assigned: true, started: true, paused: true, issues: none });
+  assert.deepEqual(state, { label: 'paused', waiting });
+  const paused = issue(1, ['a.mjs'], { labels: ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision'], deps: '- #9' });
+  const changes = plan({ open: [paused], issues: none, parked: new Map([[1, { kind: 'paused', holds: false }]]) });
+  assert.deepEqual(changes, [{ number: 1, add: 'paused', remove: ['ready', 'assigned', 'in progress', 'in review', 'blocked'], waiting }]);
+});
 
 for (const platform of ['github', 'gitlab']) {
   test(`${platform}: an Issue that waits only for the files of a paused Issue with no commits is not blocked`, () => {

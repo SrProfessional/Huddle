@@ -100,7 +100,7 @@ Re-read `next --json` when woken for a stall. Start or resume authorized indepen
 - **Coach review.** Identify the PR/MR and confirm its Coach review wait, or take it through `huddle-review` when authorized in a Both role and unclaimed.
 - **Person step.** Check whether a session can do the step. When only the person can do it, route the current step to the Coach's `huddle-steps`. Do not repost it.
 - **Dependency or shared file.** Inspect the prerequisite or holder; delegate only if it is eligible, otherwise route the holder's blocker. Keep the dependent Issue waiting and apply capacity and file rules.
-- **Paused Issue.** Respect the pause. When a live goal needs a choice, send a verified resume condition or the option to keep the pause to the Coach.
+- **Paused Issue.** Respect the pause. The board shows `paused` from the Coach's comment. When a live goal needs a choice, send a verified resume condition or the option to keep the pause to the Coach.
 - **Circular wait.** Identify the edge and recommend that the Coach pause the file holder or change a verified `Depends on`. Explain which Issues each option releases. Wait for the appropriate authorization.
 - **Unverified machine.** Check the current machine claim and use the existing handoff. Do not start a duplicate worker.
 
