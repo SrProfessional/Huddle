@@ -593,6 +593,12 @@ written before it that names the old commands has to be edited. There is no new 
    comment to wait for.
 5. **A stop for a dependency writes it down (Issue #298).** Seen on 2026-11-22: Issue #318 stopped «waiting for #311» and its PR stayed a draft, but «Depends on» never named #311, so the parked rule of §24 did not apply and the Issue kept its points. Now a Player session that stops «⛔ Issue #N stopped: waiting for #X» first adds `- #X` to the «Depends on» section of the Issue (only that section, `- None` removed, via `--body-file`), then comments why, turns an open PR/MR into a draft (`gh pr ready --undo`, or the GitLab draft title) and says so in its last message, then runs `labels --issue <n>`. When the dependency is merged nothing is edited. A parallel subagent does the same, and the main session checks that the stopped Issue names its dependency and writes `- #X` itself if not.
 
+**Parallel play in Codex (Issue #402).** The parent turn stays open while any delegated Issue is still running.
+A completion or a bounded wait timeout prompts a fresh `huddle next --json` check. The parent fills available capacity with
+independent work, accounting for delegated Issues that have not registered their start yet. When all subagents finish, the parent
+confirms that the Player watch is running before returning. Parallel play starts the detached Player watch with `--keep-polling`. It continues after an actionable notice
+resumes the chat, so a missed rearm cannot stop later assignments from waking it.
+
 Nothing else about the flow changes: `huddle pending`, `huddle take`, `huddle wait`, the labels and the review prompts stay as they are. Only
 the name the person types changes.
 
@@ -1399,14 +1405,23 @@ next to a tool's update cache is still read, as the old ids are (#185), so an «
 (`{ tool, session }`: `CODEX_THREAD_ID` in Codex, else `CLAUDE_CODE_SESSION_ID`). Another session's `queue --wait` stops with «The watch
 already runs in <tool> (another session), last check <ago>: this session does not start a second one.» while the owner's heartbeat is
 fresh, or while the owner reviews: when the watch returns items it keeps the watch for 45 minutes, since the loop ends while its session
-reviews. The same session restarts its own watch freely; `queue --wait-off` from any session frees it; `huddle status` names the tool.
+reviews. The owning session may restart a stopped watch. `queue --wait-off` from an authorized Coach session frees it, and `huddle status` names the tool.
 
-**The watch in Codex (Issue #212).** `queue --wait <s> [--seen <keys>] --codex`, run by the Codex agent, starts the watch as a process of its
-own with `--codex-thread <CODEX_THREAD_ID>` and returns at once (as `wait --codex`, #201); it refuses outside Codex, with no network, and
-when another session holds the watch (#211). The process runs the usual loop with no tokens; when items wait it prints them as always and
-queues «Huddle's watch: N item(s) wait for the Coach (seen keys: …). Run $huddle-watch and review them.» into the Codex chat. If Codex queues the message but cannot resume the chat, the watch stays on, marks that notice seen, and explains the delivery state in `huddle status`. A failed queue operation is retried at the next check. The
-session-start hook no longer skips the Coach's «always» in Codex (#199 did): it asks the Codex session to start the watch the Codex way, or,
-when another session holds it, names that session in the visible line and asks for nothing. `/huddle-watch` has its Codex steps.
+**The watch in Codex (Issues #212 and #402).** `queue --wait <s> [--seen <keys>] --codex` starts a detached process and returns.
+The launcher claims one run under a per-repo lock, records its PID, and gives the child the run it must still own before it polls
+or wakes the chat. The Coach login, session role, network and existing review take-over checks apply before a new run starts.
+When work waits, the process queues «Huddle's watch: N item(s) wait for the Coach (seen keys: …). Run $huddle-watch and review them.»
+With «always», it keeps checking after delivery, including successful chat resumption, and avoids repeating notices while their
+items remain pending. A queued-only delivery is noted in status and a failed delivery is retried. Without «always», the existing
+one-time review handoff applies after a successful resume.
+
+A Codex Coach or Both session with «always» gets standing instructions from the session-start hook to run
+`queue --wait --codex --ensure` at the start of subsequent turns and watch wakes. It preserves the last interval, skips a live
+watch, recovers a dead run even if its last heartbeat is fresh, and respects both «off» and another session's review lease.
+`huddle status` and `huddle doctor` report the last observed check alongside the reason for an interrupted watch: exited process,
+machine restart, expired heartbeat or an expired review handoff. This is the time of the last observed check, since a process
+that was killed may have had no opportunity to record an exact exit time. The recovery check never needs a manual take-over
+of an otherwise live process or review. The guided skill uses the same check after a wake.
 
 **The Coach's skills in Codex (Issue #213).** The stop lines of #201 go: decide, review, release, issue, bug, areas and team work in Codex,
 each with one note: the `huddle` command the session start named, `git worktree add` for worktrees, and network access for `gh`, `glab`,

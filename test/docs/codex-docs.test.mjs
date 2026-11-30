@@ -118,3 +118,10 @@ test('the README\'s Codex section states the one-watch rule', () => {
   assert.match(m[1], /One watch per repo/);
   assert.match(m[1], /\$huddle-setup|\$huddle-watch/);
 });
+
+test('Codex parallel play keeps its turn and refills available work while subagents run', () => {
+  const parallel = raw('skills/huddle-play/parallel.md');
+  assert.match(parallel, /keep (?:the|this) turn active/i);
+  assert.match(parallel, /wait_agent/);
+  assert.match(parallel, /re-read .*next --json.*\n.*(?:capacity|available)/i);
+});

@@ -22,7 +22,7 @@ and never asks anything. When it prints nothing, say nothing about versions (it 
 
 ## Which one is it?
 
-With no number (`/huddle-play`): read and follow `${CLAUDE_PLUGIN_ROOT}/skills/huddle-play/parallel.md` (several Issues at once, by capacity). With a number, read the Issue and find its branch (the «Branch» section):
+With no number (`/huddle-play`): read and follow `${CLAUDE_PLUGIN_ROOT}/skills/huddle-play/parallel.md` (several Issues at once, by capacity). In Codex, keep the parent turn active while subagents run and keep filling available capacity. With a number, read the Issue and find its branch (the «Branch» section):
 - **Neither a local branch nor `origin/<branch>` exists:** the Issue was never started. Follow «Start an Issue» (or «A Design Issue»).
 - **The branch exists:** the Issue was started. Follow «Continue an Issue». Do not start it over.
 

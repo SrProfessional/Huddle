@@ -10,7 +10,7 @@ stop with one clear line («/huddle-watch is for the Coach») and change nothing
 
 **Session role.** Follow the managed Huddle block. A direct request from the person to run this workflow selects Coach if the role is unspecified. Check and record it with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" role --json` and `role coach` as needed. Preserve Both when already chosen. A watch wake or the always setting never selects a role: start or resume the watch only if this session already uses Coach or Both.
 
-**In OpenAI Codex** (Issue #212): run the background wait as `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait <seconds> [--seen <keys>] --codex` (the `huddle` command the session start named; approve network access). It returns at once and the watch waits with no tokens; when this chat gets «Huddle's watch: … Run $huddle-watch», read `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json` and go on as below, then start the wait again the same way. If it says the watch already runs in another session, say so in one line and stop: that session reviews.
+**In OpenAI Codex** (Issues #212 and #402): run `queue --wait <seconds> [--seen <keys>] --codex` with the Huddle command named at session start and approve network access when asked. With «always», add `--ensure` at the start of each turn and watch wake. Include the wake's seen keys if available. This reuses a live watch and restarts a dead one at its previous interval. The watch keeps polling after successful delivery. On a wake, read `queue --json` and handle the current items even if this session's watch is still running. If it says the watch already runs in another session, say so in one line and stop: that session reviews. With «always» off, rearm the one-time wait after handling its items.
 
 **Another session holds the watch** (Issue #222, in Claude Code and in Codex): «already runs» means its loop is alive: say so in one line and stop. «took … to review … and has not checked since» means that session may be stuck (closed, or out of quota): when the person ran `/huddle-watch` themselves, ask the person «Another session took <what> <when> and has not come back. Take over?» and pass `--take-over` only on yes (with `--codex` too in Codex); on no, stop. The «always» start at a session start never passes `--take-over`: it only names the other session.
 
@@ -30,7 +30,7 @@ session start says «the watch starts now, as you asked», do the same «On» st
 
 An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`), allowed 2 to 60 (the wait takes it in seconds: `5m` is `300`, the default is `120`).
 
-1. If this session already runs the watch's background wait, the watch is already on: do **not** start a second one; say it is on and its
+1. For a manual «On» request, if this session already runs the watch's background wait, the watch is already on: do **not** start a second one; say it is on and its
    interval, and stop.
 2. Your first message says plainly: **turning the watch on is the Coach's order to review and merge, as if they asked for each
    review.** It uses no Claude tokens while nothing waits. It stops with `/huddle-watch off`, or by closing Claude Code, because the wait
@@ -40,7 +40,7 @@ An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`
 4. **Then wait:** start `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait <seconds> --seen <keys>` in the background (run it as a background command
    and keep its ID). `<keys>` are the items already told or stopped, separated by commas: `<pr>@<head>` for a review that stopped, `#<issue>`
    for a decision or a triage already said. With no keys, leave `--seen` out.
-5. **When the wait ends:** it prints `{ "waiting": [...] }` with only the new items: handle them («Each item»), then start the wait again
+5. **When a one-time wait ends:** it prints `{ "waiting": [...] }` with only the new items: handle them («Each item»), then start the wait again
    (step 4) with the keys updated. It prints `{ "stopped": true }` after `/huddle-watch off`: say the watch is off and start nothing.
    A wait that fails (the login, the network) ends with one line; say it once and start it again.
 
@@ -74,7 +74,7 @@ anything. Docs/design.md §19 and §22.
 - **Off:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait-off` (the wait stops at its next round, even if this session lost its ID), stop
   the background command too when its ID is known, and say it is off. Off also forgets «always»: it will not start again by itself. Nothing running: say so.
 - **What waits:** when someone asks what waits or what is in review, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue` first and answer from it; never answer from memory.
-- **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check, from the heartbeat each round leaves, so the answer is right even when this session lost track of it), whether «always» is set, and the Players' waits on this machine.
+- **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check and, if stopped, the reason recorded or inferred from its owner and heartbeat), whether «always» is set, and the Players' waits on this machine.
 
 ## Who does each step
 
