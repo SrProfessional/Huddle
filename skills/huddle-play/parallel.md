@@ -18,6 +18,12 @@ If a helper needs your OK for a command, the question appears here. To use fewer
 
 In OpenAI Codex, a subagent is a Codex subagent (Codex runs them by default); the rest is the same (Issue #213).
 
+**While Codex subagents work (Issue #402).** Keep this turn active until every subagent has finished or been explicitly interrupted.
+Wait for updates with `wait_agent` in bounded intervals while work runs. At each completion or wait timeout, re-read `next --json`
+and start or resume independent work when capacity allows. Count already-launched Issues that are still registering as active for
+this turn, so an Issue is delegated once and repeated polls do not oversubscribe the capacity. If there is no eligible work now,
+keep waiting for the live subagents. Rearm or confirm the Player watch after the round, before sending a final response.
+
 For each Issue in `start`, launch a subagent with the Agent tool, **in the background**, and keep its ID next to the Issue number. Its
 prompt, with `<n>` and the paths filled in:
 
@@ -64,7 +70,7 @@ Keep the watch if it is already running in this session. Otherwise start it with
 leave `--seen` out the first time. When it wakes: run `next --json` again (the queue is re-read live: never start from the old answer) and
 go on from step 1. It checks every 2 minutes. One per Player and repo: if it says it already runs in another session, say so in one line and
 stop. `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --wait-off` stops it. It needs this session open and the computer on.
-It waits with no tokens. If Codex queues a message without resuming the chat, the same watch keeps polling for new events.
+It waits with no tokens. In Codex, add `--keep-polling` to the detached command so it keeps checking after delivery, even when the message resumes the chat.
 
 **After you closed the chat or turned off the computer** (Issue #304): a new session simply runs `/huddle-play` again, with no question. A watch whose owner is gone (its process, its heartbeat, or a restart of the computer) is taken over by the new one without `--take-over`; only a live owner keeps it. The session start clears the stale wait markers of sessions that are gone, so no warning says «run /huddle-play n» for an Issue with nothing to resume (a Coach request that waits is still offered by `resume`). An Issue of this login that was in progress on this machine, with commits, and whose worker is gone shows in `resume` with `kind: "interrupted"` (and a `branch`); it is never offered when another machine claimed it, or it is paused, parked, in review or waiting for the Coach.
 

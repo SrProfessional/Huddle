@@ -42,6 +42,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Staging changes since the published release
 
+- Codex keeps the Coach's «always» watch and the detached Player watch running after they wake a chat. The Coach's next turn
+  recovers a stopped watch, status reports its last check and the reason it stopped, and parallel play keeps its turn open
+  and refills capacity while subagents work (Issue #402).
+
 - `/huddle-pending` (`$huddle-pending` in Codex) lists pending decisions and steps on demand and presents them one at a time
   with the Issue, area, held work and reason. A Coach or Both session also recognizes «what is pending?» and «¿qué pendientes hay?» (Issue #356).
 
