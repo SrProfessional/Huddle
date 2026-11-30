@@ -454,7 +454,8 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
    `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
    its path within or outside that directory is kept.
 2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare.
-3. It has no uncommitted work: `git status --porcelain` is empty (ignored files such as `node_modules` do not count).
+3. It has no uncommitted work: `git status --porcelain` is empty. For Codex, ignored local files also keep a worktree,
+   except an ignored root `node_modules` directory. The Claude Code policy for ignored files is unchanged.
 4. Everything in it is merged: its HEAD commit is an ancestor of the default branch (`git merge-base --is-ancestor`). That
    covers branches and the detached `rev-*` worktrees. The base is `origin/<default_branch>` of `huddle.json`, then
    `origin/HEAD`, then `origin/master`; when none resolves, **nothing is removed**. With `staging_branch` set (§21) the base is `origin/<staging_branch>` and nothing else: an Issue's work is finished when it is merged into staging, and a fallback to the default branch would remove work that has not reached staging. A squash merge is not detected, so that
