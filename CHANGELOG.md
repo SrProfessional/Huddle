@@ -42,6 +42,9 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Staging changes since the published release
 
+- Session-start cleanup includes finished Codex worktrees and old repository-owned Huddle temporary folders.
+  Dry runs report candidates and kept reasons (Issue #401).
+
 - The Issue board shows `paused` when the Coach pauses an Issue and restores its usual status on resume. Dependencies
   of paused Issues and work waiting on them still follow the existing merge rules (Issue #400).
 

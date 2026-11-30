@@ -15,7 +15,7 @@ const wtPath = (name) => `${MAIN}/.claude/worktrees/${name}`;
 const entry = (p, branch, head) => [`worktree ${p}`, `HEAD ${head}`, branch ? `branch refs/heads/${branch}` : 'detached', ''].join('\n');
 
 /** A repo in memory: `worktrees` are names under .claude/worktrees; `dirty` and `merged` are sets of names. Records every git call and every folder removed. */
-function repo({ names = ['done'], dirty = [], merged = names, failRemove = [], failFetch = false, base = 'origin/main', notARepo = false } = {}) {
+function repo({ names = ['done'], dirty = [], trackedDeps = [], merged = names, failRemove = [], failFetch = false, base = 'origin/main', notARepo = false } = {}) {
   const calls = [];
   const removedDirs = [];
   const fail = (m, status = 1) => Object.assign(new Error(m), { status });
@@ -28,6 +28,7 @@ function repo({ names = ['done'], dirty = [], merged = names, failRemove = [], f
     if (a === 'fetch') { if (failFetch) throw fail('could not resolve host'); return ''; }
     if (a === 'symbolic-ref') throw fail('no origin/HEAD');
     if (a === 'rev-parse') { if (args.at(-1) === `${base}^{commit}`) return 'sha-base\n'; throw fail('bad ref'); }
+    if (a === 'ls-files') return trackedDeps.some((n) => opts.cwd === wtPath(n)) ? 'node_modules/index.js\n' : '';
     if (a === 'status') return dirty.some((n) => opts.cwd === wtPath(n)) ? ' M file.js\n' : '';
     if (a === 'merge-base') { if (merged.some((n) => args[2] === `sha-${n}`)) return ''; throw fail('not an ancestor'); }
     if (a === 'worktree' && b === 'remove') { if (failRemove.some((n) => args.at(-1) === wtPath(n))) throw fail('error: Permission denied\nsecond line'); return ''; }
@@ -188,7 +189,7 @@ const envFor = (tmp) => {
 
 test('real git: only the merged, clean and old worktree is removed, with its node_modules', () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'huddle-clean-')));
-  const ENV = envFor(tmp);
+  const ENV = { ...envFor(tmp), TMPDIR: tmp, TMP: tmp, TEMP: tmp, CODEX_HOME: path.join(tmp, 'codex') };
   const git = (cwd, ...args) => {
     const r = spawnSync('git', args, { cwd, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
@@ -263,4 +264,83 @@ test('clean without a staging branch still judges by origin/<default branch>', a
   const { h, r } = setup({ names: ['done'] });
   assert.equal(await run(['clean'], h.ctx), 0);
   assert.equal(r.gitCalls(['merge-base'])[0].args.at(-1), 'origin/main');
+});
+
+test('clean registers a private temporary directory, lists ownership and age, and removes only eligible directories', async () => {
+  const { h, r } = setup({ names: [] });
+  const tempRoot = '/private/var/user-temp';
+  const scratch = new Map();
+  Object.assign(h.ctx, {
+    tempRoot,
+    makeTempDir: (prefix) => `${prefix}Aa012z`,
+    tempEntries: () => [...scratch.keys()].map((p) => path.basename(p)),
+    inspectTempDir: (p) => scratch.get(p) ?? null,
+    realpath: (p) => p,
+  });
+  assert.equal(await run(['clean', '--temp-dir'], h.ctx), 0);
+  const owned = h.text();
+  assert.match(owned, /\/huddle-tmp-[a-f0-9]+-Aa012z$/);
+  const prefix = path.basename(owned).slice(0, -6);
+  const marker = h.ctx.readFile(path.join(owned, '.huddle-temp'));
+  assert.equal(marker, prefix);
+  const fresh = path.join(tempRoot, `${prefix}Fr012z`);
+  const missingMarker = path.join(tempRoot, `${prefix}No012z`);
+  const other = path.join(tempRoot, 'huddle-tmp-other-Ot012z');
+  const unrelated = path.join(tempRoot, 'another-program');
+  const checkout = path.join(tempRoot, `${prefix}Git12z`);
+  const link = path.join(tempRoot, `${prefix}Lk012z`);
+  scratch.set(owned, { marker, touchedAt: 0 });
+  scratch.set(fresh, { marker, touchedAt: h.ctx.now() });
+  scratch.set(missingMarker, { marker: null, touchedAt: 0 });
+  scratch.set(other, { marker: prefix, touchedAt: 0 });
+  scratch.set(unrelated, { marker: null, touchedAt: 0 });
+  scratch.set(checkout, { marker, touchedAt: 0, containsGit: true });
+  scratch.set(link, { marker, touchedAt: 0 });
+  h.ctx.realpath = (p) => p === link ? owned : p;
+
+  h.out.length = 0;
+  assert.equal(await run(['clean', '--dry-run'], h.ctx), 0);
+  assert.ok(h.text().includes(`would remove ${owned}`));
+  for (const [p, reason] of [[fresh, '24 hours'], [missingMarker, 'ownership'], [other, 'another repository'], [checkout, 'Git checkout'], [link, 'linked path']]) {
+    const line = h.text().split('\n').find((line) => line.startsWith(`kept ${p}:`));
+    assert.ok(line?.includes(reason), line ?? p);
+  }
+  assert.ok(!h.text().includes(unrelated));
+  assert.deepEqual(r.removedDirs, []);
+
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.deepEqual(r.removedDirs, [owned]);
+  assert.deepEqual(r.gitCalls(['worktree', 'prune']), []);
+
+  assert.equal(await run(['clean', '--remove-temp-dir', missingMarker], h.ctx), 1);
+  assert.equal(await run(['clean', '--remove-temp-dir', checkout], h.ctx), 1);
+  assert.equal(await run(['clean', '--remove-temp-dir', link], h.ctx), 1);
+  assert.deepEqual(r.removedDirs, [owned]);
+  assert.equal(await run(['clean', '--remove-temp-dir', fresh], h.ctx), 0);
+  assert.deepEqual(r.removedDirs, [owned, fresh]);
+});
+
+test('clean leaves tracked node_modules to git rather than damaging a clean worktree', async () => {
+  const { h, r } = setup({ trackedDeps: ['done'] });
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.deepEqual(r.removedDirs, []);
+  assert.equal(r.gitCalls(['worktree', 'remove']).length, 1);
+});
+
+test('clean checks a Codex worktree again before touching its dependencies', async () => {
+  const { h, r } = setup({ names: ['done'] });
+  h.ctx.codexWorktrees = '/home/ana/custom-codex/worktrees';
+  const codex = `${h.ctx.codexWorktrees}/done/app`;
+  let listings = 0;
+  h.ctx.git = (args, opts) => {
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      const lock = ++listings === 1 ? '' : 'locked task resumed\n';
+      return `${entry(MAIN, 'main', 'sha-main')}\n${entry(codex, 'done', 'sha-done')}${lock}`;
+    }
+    return r.git(args, opts);
+  };
+  assert.equal(await run(['clean'], h.ctx), 0);
+  assert.match(h.text(), /kept .*\/done\/app: locked/);
+  assert.deepEqual(r.removedDirs, []);
+  assert.deepEqual(r.gitCalls(['worktree', 'remove']), []);
 });

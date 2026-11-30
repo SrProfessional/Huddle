@@ -443,14 +443,16 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
 `node_modules`, so they filled the disk silently. Huddle now removes the finished ones, on Windows, macOS and Linux.
 
 **The command.** `huddle clean [--dry-run] [--no-fetch] [--quiet]`. It lists the worktrees with
-`git worktree list --porcelain` and removes the ones that pass **every** check below. For each one it prints
-`removed <path>` or `kept <path>: <reason>`. `--dry-run` prints the same and removes nothing; `--quiet` prints nothing (the
-hook). It calls only `git`, never `gh` or `glab`, and needs no login.
+`git worktree list --porcelain` and removes the ones that pass **every** check below. For each candidate it prints
+`removed <path>` or `kept <path>: <reason>`. `--dry-run` reports candidates as `would remove` and changes nothing;
+`--quiet` prints nothing (the hook). Worktree and temporary-folder cleanup only need Git and Node's file system APIs.
 
 **What it removes.** A worktree is removed only when all of these hold; one failed check keeps it:
 
-1. It is under `<main worktree>/.claude/worktrees/`. The main worktree is the first entry of `git worktree list`, not
-   `ctx.root` (inside a worktree, `findRoot` finds the worktree's own `huddle.json`). A worktree anywhere else is never touched.
+1. It is directly under `<main worktree>/.claude/worktrees/` or under `$CODEX_HOME/worktrees/` (default
+   `~/.codex/worktrees/`, including Codex's nested repository checkout). The main worktree is the first entry of
+   `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
+   its path within or outside that directory is kept.
 2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare.
 3. It has no uncommitted work: `git status --porcelain` is empty (ignored files such as `node_modules` do not count).
 4. Everything in it is merged: its HEAD commit is an ancestor of the default branch (`git merge-base --is-ancestor`). That
@@ -465,8 +467,15 @@ platform is only visible after a fetch. A failure (offline) is not an error: it 
 
 **How it removes.** `node_modules` first, with `fs.rm` (`recursive`, `force`, `maxRetries`, which copes with Windows file
 locks and deep trees); then `git worktree remove <path>` **without `--force`** (git itself refuses an unclean worktree: a
-second guard); then `git worktree prune`. A failure on one worktree (a file in use, another session) is
+second guard); then `git worktree prune`. Tracked `node_modules` files are left to Git. A failure on one worktree (a file in use, another session) is
 `kept <path>: could not remove: <first line>` and the run goes on. The local branch is **not** deleted.
+
+**Temporary folders.** Use `huddle clean --temp-dir` for disposable Huddle scratch work. It creates a private folder in the
+OS temp directory with a `huddle-tmp-<repo id>-` prefix and a matching `.huddle-temp` ownership marker. The ID comes
+from the canonical main checkout, so another worktree in the same repo can recognize it. Pass the exact returned path to
+`huddle clean --remove-temp-dir <path>` when finished. Automatic cleanup checks both the prefix and marker and keeps recent
+folders, including ones with nested entries changed in the last 24 hours. It keeps the current directory, linked folders,
+unreadable entries, embedded Git checkouts, and folders without valid ownership. Other programs' temporary folders are untouched.
 
 **Automatic.** The SessionStart hook starts `huddle clean --quiet` as a detached process (`detached`, `stdio: 'ignore'`,
 `windowsHide: true`, `unref()`), so a slow delete never delays or breaks the start of a session, and the hook's output does not
@@ -1343,6 +1352,9 @@ says to open `/huddle-bug`, as `/huddle-test` does. A list that ends with `none`
 
 A Coach or Both session can use `$huddle-pending` to retrieve pending decisions and steps on demand (§19). It uses the shared
 question workflow, presents one Codex question at a time and records the submitted answer before presenting the next one.
+
+Codex runs the same session-start cleanup as Claude Code. It considers this repo's Git-registered Codex worktrees and Huddle's
+marked temporary folders, following the eligibility checks and `clean_worktrees` setting in §16.
 
 Decided by the Coach on 2026-11-20: Huddle also runs in OpenAI Codex. The first delivery is for **Players**; the Coach stays in Claude Code
 (the watch, parallel reviews, releases), and Design Issues stay in Claude Code (they need Claude Design). One repo serves both tools: the
