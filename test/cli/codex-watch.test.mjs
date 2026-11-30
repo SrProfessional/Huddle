@@ -150,3 +150,61 @@ test('the Codex always watch keeps checking after it successfully wakes the Coac
   assert.equal(checks, 2, 'the watch keeps polling after successful delivery');
   assert.deepEqual(sent.map(({ thread, message }) => [thread, message.match(/seen keys: (.*?)\)/)?.[1]]), [['T9', '51@aaa'], ['T9', '52@bbb']]);
 });
+
+for (const [result, replacement] of [['published', 'R1'], ['replaced', 'R2'], ['stopped', null]]) {
+  test(`a managed Coach worker waits for the parent launch before acting on a ${result} run`, async () => {
+    const h = mk({ setup: review });
+    const files = labelsFiles(h.ctx);
+    const lock = `${files.watchOwner}.lock`;
+    const at = h.ctx.now();
+    h.ctx.pid = 84;
+    h.ctx.isAlive = (pid) => pid === 42 || pid === 84;
+    h.ctx.writeFile(lock, JSON.stringify({ pid: 42, at }));
+    let slept = 0;
+    h.ctx.sleep = async () => {
+      assert.equal(++slept, 1, 'wait only until the competing launch has finished');
+      if (replacement) h.ctx.writeFile(files.watchOwner, JSON.stringify({ tool: 'codex', session: 'T9', pid: 84, at, run: replacement }));
+      else h.ctx.writeFile(files.watchStop, '1');
+      h.ctx.writeFile(lock, '');
+    };
+    let notices = 0;
+    h.ctx.codexQueue = () => { notices++; return { queued: true, resumed: true }; };
+    assert.equal(await run(['role', 'coach'], h.ctx), 0);
+    assert.equal(await run(['queue', '--wait', '--codex-thread', 'T9', '--coach-run', 'R1'], h.ctx), 0);
+    assert.equal(slept, 1);
+    assert.equal(notices, result === 'published' ? 1 : 0);
+    assert.equal(Boolean(h.ctx.readFile(files.watchBeat)), result === 'published');
+    if (result === 'replaced') assert.equal(JSON.parse(h.ctx.readFile(files.watchOwner)).run, 'R2');
+    if (result === 'stopped') assert.equal(h.ctx.readFile(files.watchStop), '1');
+  });
+}
+
+test('a newly created lock with an unfinished payload is left alone until it is old enough to recover', async () => {
+  const h = mk();
+  const { watchOwner } = labelsFiles(h.ctx);
+  const lock = `${watchOwner}.lock`;
+  const at = h.ctx.now();
+  let now = at;
+  let starts = 0;
+  h.ctx.writeFile(lock, '');
+  Object.assign(h.ctx, {
+    now: () => now,
+    pid: 42,
+    isAlive: () => true,
+    fileMtime: (file) => file === lock ? at : null,
+    createExclusive: (file, text) => {
+      if (h.ctx.readFile(file) !== null) return false;
+      h.ctx.writeFile(file, text);
+      return true;
+    },
+    removeFile: (file) => h.ctx.writeFile(file, null),
+    startDetached: () => { starts++; return 84; },
+  });
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '--codex'], h.ctx), 1);
+  assert.equal(starts, 0);
+  assert.equal(h.ctx.readFile(lock), '', 'the process creating the lock still owns it');
+  now += 11_000;
+  assert.equal(await run(['queue', '--wait', '--codex'], h.ctx), 0);
+  assert.equal(starts, 1, 'a malformed lock left behind can still be recovered');
+});
