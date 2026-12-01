@@ -11,6 +11,8 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Fixed
 
+- A watch that stops because the session still runs an older Huddle than the installed one (a plugin update without a reload) now tells the session, in one line, to run `/reload-plugins` or open a new Codex chat; `huddle-play` and `huddle-watch` say it once and do not restart the watch in a loop. The Coach's watch has the same «same delivery error twice» test as the Player's (Issue #445).
+
 - A Codex watch bound to a closed chat or to an older plugin version no longer keeps the watch and wakes nobody (Issue #438). The Coach's and the Player's Codex watches stop and free the watch when their chat is gone (or the same delivery error repeats) and when a newer Huddle is installed; a new session takes over, with no question, a watch whose last delivery failed; `huddle status` and `huddle doctor` show why a watch stopped and the version a running one uses.
 
 - Every Coach or Both turn asks the waiting decisions and pending steps in that same turn, whatever the first request is, including one that turns the watch off or declines it. The `huddle-watch` paths «always», «off» and «status» now read `queue --json` and ask, the session-start context no longer says to answer nothing until asked for a waiting decision, and a turn that leaves a decision waiting ends with «Pending decisions: #n, #m» (Issue #437).

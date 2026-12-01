@@ -299,6 +299,18 @@ test('#438: the Coach watch stops and frees the watch when its Codex chat is gon
   assert.match(h.text(), /watch: .*its Codex chat is gone/);
 });
 
+test('#445: the Coach watch stops after the same delivery error twice in a row', async () => {
+  const sent = [];
+  const h = mk({ setup: review, rounds: 5 });
+  h.ctx.pid = 101;
+  h.ctx.isAlive = () => true;
+  h.ctx.codexQueue = (thread) => { sent.push(thread); return { queued: false, resumed: false, error: 'codex queue ended with 1' }; };
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx), 0);
+  assert.equal(sent.length, 2, 'the first failure is retried, the same one again ends it');
+  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).watchOwner), '');
+});
+
 test('#438: a new Coach session takes over, with no question, a Codex watch whose last delivery failed', async () => {
   const h = mk({ setup: () => {}, rounds: 1 });
   h.ctx.pid = 200;
