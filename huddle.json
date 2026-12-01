@@ -11,6 +11,6 @@
   "default_branch": "main",
   "staging_branch": "staging",
   "labels_job": "sessions",
-  "setup_version": "1.0.5",
+  "setup_version": "1.0.8",
   "language": "es"
 }
