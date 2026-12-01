@@ -13,6 +13,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Fixed
 
 - The status line offer is now asked, and it works on every teammate's machine (Issue #457). `/huddle-update` and `/huddle-setup` ask each entry of `offers` once as a multiple choice (recommended: turn it on for this machine); only after the choice does `huddle update --accept <id>` write `statusLine` to the per-machine, git-ignored `.claude/settings.local.json` (never to the committed `.claude/settings.json`, whose absolute path would break on other machines) (of the main checkout, even when run from the update worktree, so an existing local status line is chained) and make sure git ignores that file through `.git/info/exclude`, never the tracked `.gitignore`. The update skill asks the offers in every path, including `up-to-date`. An existing status line, local or project, is chained, never replaced; `huddle update --decline <id>` remembers a no on this machine. The README `resume` row renders correctly and `resume` is in the docs test's command list.
+- The Huddle status line no longer breaks when a plugin update removes its version folder (Issue #459). `huddle update`, run by the new version, points the accepted status line in `.claude/settings.local.json` at itself, keeping the chained command and the other keys, and `huddle doctor` warns when the status line points to a folder that no longer exists, so the automatic resume after a usage reset keeps recording the reset time.
 
 ## [1.0.9] - 2026-11-30
 
