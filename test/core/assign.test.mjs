@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignments } from '../../lib/core/issue-status.mjs';
+import { assignments, inAssignAreas, NO_AREA } from '../../lib/core/issue-status.mjs';
 
 const ready = (number) => ({ number, label: 'ready' });
 
@@ -30,4 +30,18 @@ test('nobody gets more than the cap: what does not fit stays ready', () => {
 test('only people in the team list count; others with open Issues are ignored', () => {
   const load = new Map([['ana', 5], ['outsider', 0]]);
   assert.deepEqual(assignments({ ready: [ready(7)], team: ['ana'], load }), [{ number: 7, to: 'ana' }]);
+});
+
+test('assign_areas: absent or empty means every area; a list matches the milestone title, any case', () => {
+  assert.equal(inAssignAreas({ milestone: 'Docs' }, undefined), true);
+  assert.equal(inAssignAreas({ milestone: 'Docs' }, []), true);
+  assert.equal(inAssignAreas({ milestone: null }, []), true);
+  assert.equal(inAssignAreas({ milestone: 'Content' }, ['content']), true);
+  assert.equal(inAssignAreas({ milestone: 'Docs' }, ['Content']), false);
+});
+
+test('assign_areas: an Issue with no milestone is assigned only when the list has «no area»', () => {
+  assert.equal(NO_AREA, 'no area');
+  assert.equal(inAssignAreas({ milestone: null }, ['Content']), false);
+  assert.equal(inAssignAreas({ milestone: null }, ['Content', 'No Area']), true);
 });

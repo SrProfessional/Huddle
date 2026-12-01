@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- `assign_areas` in `huddle.json`: the watch, `huddle labels` and the session start assign only ready Issues whose milestone is in the list (`no area` stands for no milestone). The others stay `ready` and are named in one line; review, decisions and steps cover every area, so the Coach keeps the watch on. `huddle doctor` and `huddle status` show the setting (Issue #436).
+
 ### Fixed
 
 - Every Coach or Both turn asks the waiting decisions and pending steps in that same turn, whatever the first request is, including one that turns the watch off or declines it. The `huddle-watch` paths «always», «off» and «status» now read `queue --json` and ask, the session-start context no longer says to answer nothing until asked for a waiting decision, and a turn that leaves a decision waiting ends with «Pending decisions: #n, #m» (Issue #437).
