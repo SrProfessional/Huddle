@@ -45,9 +45,9 @@ node "<new folder>/bin/huddle" update --json
 (if the branch or folder already exists, reuse it: without `-b`). The person never changes branch, and the folder they were in is not
 touched. That command reads and writes only files (no login, no network). Read the JSON it prints:
 
-- **`status` is `updated`** and `pendingQuestions` is empty: it already did the work. Go to step 5.
+- **`status` is `updated`** and `pendingQuestions` is empty: it already did the work. Ask any `offers` entry (step 4), then go to step 5.
 - **`status` is `questions`** (exit code 3): it changed **nothing**. Go to step 4.
-- **`status` is `up-to-date`**: nothing changed. Say so, ask for nothing, make no branch or PR, and leave the worktree.
+- **`status` is `up-to-date`**: nothing changed. Say so, ask for nothing, make no branch or PR, and leave the worktree; only a waiting `offers` entry is still asked (step 4).
 
 If it fails, show its message (for example «there is no huddle.json here») and stop.
 
@@ -59,6 +59,7 @@ answered. One message, in the Player's language, one line per question: its `ask
 
 Then run `node "<new folder>/bin/huddle" update --json --answer <key>=<value>` with one `--answer` for each question (a value is read as
 JSON when it is JSON: `true`, `3`, else text). It writes the answers and refreshes the repo. If it refuses a key, show why.
+In every path where `update --json` returned `offers` (`updated`, `questions` after the answers, `up-to-date`; Issue #457: Huddle's status line), each entry is asked once as a multiple choice with `AskUserQuestion` (its `ask`, the recommended option first), and nothing is written before the choice: `node "<new folder>/bin/huddle" update --accept <id>` writes it to the main checkout's per-machine, git-ignored `.claude/settings.local.json` (never `.claude/settings.json`, and no tracked file changes: nothing to commit), a no runs `node "<new folder>/bin/huddle" update --decline <id>` (remembered on this machine, not asked again); an existing status line is chained, never replaced.
 
 How the labels are kept is never asked: the sessions keep them right, with no cloud job and no CI minutes. When a cloud labels job
 file is left from an older version, a line of `notes` names it: delete it in this same PR, and on GitLab also delete the pipeline schedule

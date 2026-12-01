@@ -52,7 +52,7 @@ test('GitLab docs: token stays protected, MR pipelines skip, labels lag up to 10
 
 // --- every command in the docs exists in the CLI or the skills ---------------------------------------------------------------
 
-const CLI = ['labels', 'wait', 'take', 'asked', 'pending', 'queue', 'progress', 'areas', 'team', 'land', 'tested', 'release', 'clean', 'update', 'notice', 'hook', 'doctor', 'effort', 'next', 'capacity', 'status', 'language', 'usage', 'plan', 'prices', 'machine', 'pause', 'conflicts', 'steps'];
+const CLI = ['labels', 'wait', 'take', 'asked', 'pending', 'queue', 'progress', 'areas', 'team', 'land', 'tested', 'release', 'clean', 'update', 'notice', 'hook', 'doctor', 'effort', 'next', 'capacity', 'status', 'language', 'usage', 'plan', 'prices', 'machine', 'pause', 'conflicts', 'steps', 'resume'];
 const skills = readdirSync(path.join(root, 'skills')).filter((d) => existsSync(path.join(root, 'skills', d, 'SKILL.md')));
 
 /** The text inside code fences and inline code spans: where commands are written. */
@@ -115,4 +115,40 @@ test('every link inside the repo resolves (files and #anchors)', () => {
     }
   }
   assert.ok(checked > 5, 'too few links were checked');
+});
+
+// --- Issue #457: the README table parses, the status line offer is asked by the skills and kept per machine ----------------------------------
+
+test('the README resume row has no loose pipe inside its code span and its brackets match', () => {
+  const row = read('README.md').split('\n').find((l) => l.startsWith('| huddle `resume'));
+  assert.ok(row, 'the resume row is there');
+  const cells = row.replace(/\\\|/g, '').split('|').filter((c, i, a) => i > 0 && i < a.length - 1);
+  assert.equal(cells.length, 3, 'a row of three cells: command, who, what');
+  const spans = [...row.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  for (const s of spans) assert.equal((s.match(/\[/g) ?? []).length, (s.match(/\]/g) ?? []).length, s);
+  assert.match(row, /settings\.local\.json/);
+});
+
+test('/huddle-update and /huddle-setup ask each offer once as a multiple choice and write only after the choice, to settings.local.json', () => {
+  for (const f of ['skills/huddle-update/SKILL.md', 'skills/huddle-setup/SKILL.md']) {
+    const t = read(f);
+    assert.match(t, /offers/, f);
+    assert.match(t, /AskUserQuestion/, f);
+    assert.match(t, /update --accept <id>/, f);
+    assert.match(t, /update --decline <id>/, f);
+    assert.match(t, /settings\.local\.json/, f);
+    assert.ok(t.split('\n').length <= 110, `${f} stays short`);
+  }
+});
+
+test('the design (§17, §26) and the CHANGELOG record the per-machine offer', () => {
+  const d = read('docs/design.md');
+  const s17 = d.slice(d.indexOf('## 17. '), d.indexOf('## 18. '));
+  const s26 = d.slice(d.indexOf('## 26. '));
+  assert.match(s17, /Issue #457/);
+  assert.match(s17, /--accept/);
+  assert.match(s26, /Issue #457/);
+  assert.match(s26, /settings\.local\.json/);
+  const log = read('CHANGELOG.md');
+  assert.match(log.slice(log.indexOf('## [Unreleased]'), log.indexOf('## [1.')), /Issue #457/);
 });
