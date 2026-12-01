@@ -113,3 +113,14 @@ test('a separate Why paragraph does not mix into the What is blocked text', () =
   ]);
   assert.equal(only.why, 'Keys depend on it.');
 });
+
+// Issue #427: a bold options or alternatives heading ends the «What is blocked» section, whatever its punctuation.
+test('a bold Options or Alternatives heading ends the reason', () => {
+  const at = '2026-12-01T10:00:00Z';
+  for (const heading of ['**Options.**', '**Options:**', '**Alternatives.**', '**Alternatives:**', '- **Options.**']) {
+    const d = queue.decisionDetails([
+      { body: `❓ Decision for the Coach: Which one?\n\n**What is blocked.** The run is on hold.\n\n${heading}\n\nSome text.\n- A. Go.\n- B. Wait.`, createdAt: at },
+    ]);
+    assert.equal(d.why, 'The run is on hold.', heading);
+  }
+});
