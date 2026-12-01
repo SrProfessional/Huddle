@@ -58,3 +58,23 @@ test('the README lists huddle resume and the CHANGELOG records it under [Unrelea
   const log = raw('CHANGELOG.md');
   assert.match(section(log, '## [Unreleased]', '## [1.'), /Issue #453[\s\S]*`resume` command/);
 });
+
+test('Issue #455: the skills say the session reads the recorded reset, never sees the status line; the docs cover the opt-in status line', () => {
+  for (const f of ['skills/huddle-watch/SKILL.md', 'skills/huddle-play/SKILL.md']) {
+    const t = raw(f);
+    assert.match(t, /resume --statusline/);
+    assert.match(t, /the session never sees the status line itself/);
+    assert.doesNotMatch(t, /When this session sees its usage limit's next reset time \(the status line/);
+  }
+  const d = raw('docs/design.md');
+  assert.match(section(d, '## 19. ', '## 20. '), /never sees the status line itself[\s\S]*Issue #455/);
+  const s26 = section(d, '## 26. ');
+  assert.match(s26, /The opt-in status line \(Issue #455\)/);
+  assert.match(s26, /Huddle · limit resets <time> · resume <time>/);
+  assert.match(s26, /never overwrites a status line the person already has/);
+  assert.match(s26, /delete the `statusLine` key/);
+  const readme = raw('README.md');
+  assert.match(readme, /resume .*--statusline/);
+  assert.match(readme, /To remove it, delete the `statusLine` key/);
+  assert.match(section(raw('CHANGELOG.md'), '## [Unreleased]', '## [1.'), /resume --statusline[\s\S]*Issue #455/);
+});
