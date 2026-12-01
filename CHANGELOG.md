@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- The Coach's watch and the Player's `/huddle-play` resume by themselves after the Claude Code usage limit resets (Issue #453). The new `resume` command keeps the next reset time per machine (`--at` takes epoch seconds, an ISO date or the limit message; it is never guessed), and the skills schedule exactly one one-shot resume at reset + 1 minute, replacing it when the reset time changes. The resumed Coach restarts the watch and asks what waits; the Player restarts `/huddle-play`; a session with no role schedules nothing. `huddle status` and `huddle doctor` show «resume scheduled at <time> (limit resets at <time>)» or why there is none. Codex does not resume by itself (docs/design.md §25).
+
 ## [1.0.9] - 2026-11-30
 
 Every change merged after the `v1.0.8` tag (PRs #439, #441, #442, #444, #446, #447 and #449).

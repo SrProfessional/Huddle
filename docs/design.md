@@ -841,6 +841,8 @@ the most judgment).
 
 **Assignment and the watch (Issue #436).** The watch never needs to be turned off to control which areas get work: `assign_areas` in `huddle.json` limits the assignment of its labels pass (§22) while it keeps handling decisions, reviews and steps in every area.
 
+**Resuming the watch after the usage limit resets (Issue #453, §26).** When the creator's Claude Code usage limit runs out at night, a session stays paused and its watch goes stale until someone types. In Claude Code, a Coach or Both session that runs the watch therefore keeps one one-shot resume: `huddle resume --json` says what to do, the session creates the job with the session cron tool (`CronCreate`, not recurring) for reset + 1 minute and records it with `huddle resume --scheduled <job id>`. When the job fires the session types `/huddle-watch`: it restarts the watch and, as «Every Coach turn» says, asks what waits. The resume never chooses a role: a session with no role schedules nothing.
+
 ## 20. The version notice inside the skills: `huddle notice`
 
 Asked on 2026-11-11 (Issue #91). The SessionStart hook's «newer Huddle» notice (§17's update cache, Issue #65) is shown at most once every
@@ -1546,6 +1548,8 @@ Codex session live there, apart from Claude Code's: `huddle status` run from one
 
 **A request another session already took (Issue #239).** The session start line may be minutes old: with two sessions on one login (a Claude Code session and a Codex chat) the other one may have taken the request meanwhile. Before it asks «Do you want me to continue?», the session runs `huddle pending <n>` again; with nothing pending it says in one line that another session took it and goes on with the person's own request. `huddle take <n>` on a request already marked 👀 prints one line saying so and exits 1, instead of printing the prompt again.
 
+**No resume after the usage limit in Codex (Issue #453, §26).** The resume of §26 is Claude Code only. It relies on the session cron tool, which fires a prompt in an open, idle session; Codex has no such tool (its `codex queue` adds a message to a chat from another process, as the watch uses it, but nobody has measured whether Codex delivers it while the usage limit is exhausted). So a Codex session that hits its limit still waits for the person; `huddle resume` records the reset time and `huddle status` shows it, but the skills schedule nothing there. A follow-up could queue the resume with `codex queue` from a background process once that delivery is verified.
+
 ## 26. The dashboard
 
 The first dashboard data is local-only token accounting. `huddle usage [--json] [--since <YYYY-MM-DD>]` reads the Claude Code project
@@ -1633,3 +1637,13 @@ or tap, including days with zero Issues, and exposes that information to screen 
 Motion: header and summary cards enter in a stagger with numbers counting up, sections reveal on scroll, rows slide in, bars grow; the light, the pulse of the
 watch dot, the breathing savings card and the hover lift are CSS. Each element has one tween with explicit end values and its styles cleared at the end, and a
 3 s safety ends any unfinished tween. With `prefers-reduced-motion: reduce` no script moves anything and the page is complete.
+
+**Resuming after the usage limit resets (Issue #453).** A session that works when the limit runs out pauses until someone types, so the Coach's watch goes stale and PRs and decisions pile up overnight. Huddle keeps the next reset time and one scheduled resume per session.
+
+*Where the reset time can come from (researched 2026-12-01).* (1) The status line input of Claude Code carries `rate_limits.five_hour.resets_at` and `rate_limits.seven_day.resets_at` (epoch seconds) for subscription logins: the best source, but only a status line command receives it, and a plugin cannot install one (`hooks/hooks.json` has no status line), so it needs the person's own `statusLine` setting. (2) The limit message of the session itself, «resets 2am», which a session can read when it appears: it has no date or time zone, so Huddle takes the next 2:00 on this machine. (3) A hook payload does not carry it. (4) The transcripts Huddle's usage reads hold token counts, not the reset time, and an estimate from them would be a guess. So the reset time is **recorded, never guessed**: the session passes what it saw to `huddle resume --at <time>` (epoch seconds or milliseconds, an ISO date or the message text; a past or unreadable time is refused and changes nothing). While none is recorded, `huddle status` says «the reset time is unknown».
+
+*Where the resume comes from.* Claude Code's session cron tool (`CronCreate`) fires a prompt in the open session when it is idle, so it survives the limit being reached; it does not fire in a closed session. The one-shot job is created in the session, not by Huddle.
+
+*The command.* `huddle resume [--json] [--at <time>] [--scheduled <job>] [--clear]`: files only, no network and no login. The state is one file in the shared folder (`~/.huddle/huddle-resume.json`), per machine: the reset time with its source, and the one job each session scheduled (`{ for, job }`, keyed by tool and session). `lib/core/resume.mjs` holds the pure rules: the resume is at reset + 1 minute; `planResume` answers `schedule` (none yet), `keep` (already for this time), `replace` (the reset time changed: delete the job in `replace` first, so there is never more than one) or `none` with the reason (unknown reset time, reset already past, no Huddle role). The prompt is `/huddle-watch` for a Coach or Both session (it asks what waits, §19) and `/huddle-play` for a Player; it never names a role, and a session with no role schedules nothing. `huddle status` and `huddle doctor` show «resume scheduled at <time> (limit resets at <time>)», or «no resume scheduled: <why>».
+
+*The skills.* `huddle-watch` (§19) and `huddle-play` (§24) run `huddle resume --json` each turn or round and follow `action`. Codex: §25.

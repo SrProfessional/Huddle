@@ -2,7 +2,7 @@
 
 Read by `/huddle-play` when the Player gives no Issue number (Issue #164, docs/design.md §24). This session does not work on any Issue
 itself: it hands each one to a subagent with a clean context, waits for the reviews, and fills the Player's capacity again as work ends.
-So no Issue pays for another one's context. Every command below is `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle"` followed by the words shown.
+So no Issue pays for another one's context. Every command below is `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle"` followed by the words shown. This parent session also keeps the one resume after the usage limit (Issue #453): it follows «Resume after the usage limit» in SKILL.md, so at reset + 1 minute it types `/huddle-play` again and fills the capacity; the subagents schedule nothing.
 
 ## 1. What starts now
 

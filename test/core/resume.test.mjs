@@ -71,6 +71,7 @@ test('with a known reset and a role, the first plan is to schedule one resume at
   assert.equal(p.cron, '1 2 2 12 *');
   assert.match(p.prompt, /^\/huddle-watch/);
   assert.equal(p.replace, null);
+  assert.deepEqual(p.tools, { create: 'CronCreate', delete: 'CronDelete' });
 });
 
 test('once scheduled for that time it is kept; a new reset time replaces it and names the old job, never keeping two', () => {
