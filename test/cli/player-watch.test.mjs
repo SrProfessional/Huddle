@@ -323,6 +323,18 @@ test('#438: a Player watch that sees a newer installed version exits at its next
   assert.match(h.text(), /player watch: stopped: a newer Huddle is installed \(it ran 1\.0\.6, installed is 1\.0\.8\)/);
 });
 
+test('#445: a session on an older version than the installed one gets the reload line once, and the watch does not loop', async () => {
+  const h = mk({ rounds: 5 });
+  Object.assign(h.ctx, { pid: 101, isAlive: () => true, pluginRoot: '/plugin', latestInstalledVersion: () => '1.0.8', codexQueue: () => assert.fail('no round runs') });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.6' }));
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  h.out.length = 0;
+  assert.equal(await run(['next', '--wait'], h.ctx), 0);
+  const line = 'Huddle 1.0.8 is installed; this session still runs 1.0.6. Run /reload-plugins (Claude Code) or open a new Codex chat, then start the watch again.';
+  assert.equal(h.text().split(line).length - 1, 1, 'the reload line is said exactly once');
+  assert.equal(h.slept.length, 0, 'no round and no waiting: the loop ends at once');
+});
+
 test('#438: a running Player watch shows the version it runs in huddle status', async () => {
   let shown = '';
   const h = mk({ setup: () => {}, sleep: async () => { h.out.length = 0; await run(['status'], h.ctx); shown = h.text(); throw new Error('stop'); } });
