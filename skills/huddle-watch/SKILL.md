@@ -29,10 +29,12 @@ In every Coach or Both turn, whatever the first request is (`/huddle-watch alway
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --always` (a mark on this machine only, never in the repo: no PR, nobody else affected), then turn the
 watch on as in «On». Say that it will start again in sessions of this repo using Coach or Both on this machine until `/huddle-watch off`. When the
 session start says «the watch starts now, as you asked», do the same «On» steps before anything else. If the person declines the watch, still follow «Every Coach turn (Issue #437)» before the turn ends.
+The watch never needs to be turned off to control assignment: to get work from only some areas, set `assign_areas` in `huddle.json` (Issue #436, `/huddle-areas`).
 
 ## On (`/huddle-watch` or `/huddle-watch <interval>`)
 
 An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`), allowed 2 to 60 (the wait takes it in seconds: `5m` is `300`, the default is `120`).
+With `assign_areas` set, each round assigns only ready Issues of those areas and says which it left; review, decisions and steps cover every area.
 
 1. For a manual «On» request, if this session already runs the watch's background wait, the watch is already on: do **not** start a second one; say it is on and its
    interval, and stop.

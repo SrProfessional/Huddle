@@ -44,6 +44,12 @@ No areas yet: do steps 1 to 4 in order. Areas exist: do the check-up (step 5), a
    - Areas in `empty` (no Issue, remaining 0): ask whether to drop them (a milestone is closed or deleted by hand; Huddle never does it).
    Offer the fix for each finding and apply only the ones the Coach approves.
 
+## Choose which areas get work
+
+`assign_areas` in `huddle.json` (milestone titles, case ignored; `no area` for Issues with no milestone) limits what the watch, the labels pass
+and the session start assign by themselves: other ready Issues stay `ready`. To set or clear it, edit that key in `huddle.json` through a PR
+(never turn the watch off for this); absent or `[]` means every area. Review, decisions and steps still cover every area.
+
 ## After
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" progress` and show the result: it is what the team will see. Do not touch the «Huddle progress» Issue; the labels job

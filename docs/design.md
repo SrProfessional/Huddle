@@ -141,6 +141,9 @@ Replaces `docs/equipo/team.json`. No secrets ever go in it.
   (today's behaviour). Stored and validated only for now; see §21.
 - `labels_job`: optional; how the cloud labels job runs: `sessions` (the default when absent), `hourly` or `events`. Never asked:
   only written by hand. See §23.
+- `assign_areas`: optional (Issue #436); an array of milestone titles, matched case-insensitively. Only ready Issues of these areas are assigned by
+  themselves (by the watch, `huddle labels` and the session start); the others stay `ready`. An Issue with no milestone counts as `no area`: it is
+  assigned only when the list holds that exact text. Absent or `[]` means every area. See §22.
 - `labels`: optional renames. The defaults are the eight labels of §3, including `paused`.
 
 **On a branch with no `huddle.json` (Issue #179).** A branch made before Huddle was set up has no `huddle.json` (and no Huddle block in
@@ -832,6 +835,8 @@ the most judgment).
 
 **A step that waits for the person stays in front of them (Issue #340).** `huddle queue` adds a block «Steps only you can do» (and the key `steps` in `--json`, left out when none waits): one line «waits for you: step i of n of #N: <action>» for each open Issue of the Coach's login that has a step pending (the order of `huddle steps`), with «(asked <n> times, last at <time>)» and «holds #a, #b». The Stalled block of `huddle next` (Issue #302) puts the same words before any other reason of that Issue, also a paused one, and `huddle queue` and `huddle steps` keep the line in the shared folder so `huddle status` repeats it («waits for you: …») for an hour with no network call. The ask uses the record of Issue #335: `huddle asked <n>` accepts an Issue that has a step pending as well as a waiting decision (the record of one is not dropped by asking the other), so the Coach's session and the watch ask the current step again once per turn and per wake, with «asked at <time>, still waiting», until it is closed. **Only the dependent work is held:** the Issue that waits for the step and what depends on it by «Depends on» or shares an allowed file with it (`CHANGELOG.md` alone is no share, as for decisions) do not go on, and a review of that work shows `heldBy` with `heldFor: "step"` («held: waits for the step on #N»); reviews and merges of independent work go on.
 
+**Assignment and the watch (Issue #436).** The watch never needs to be turned off to control which areas get work: `assign_areas` in `huddle.json` limits the assignment of its labels pass (§22) while it keeps handling decisions, reviews and steps in every area.
+
 ## 20. The version notice inside the skills: `huddle notice`
 
 Asked on 2026-11-11 (Issue #91). The SessionStart hook's «newer Huddle» notice (§17's update cache, Issue #65) is shown at most once every
@@ -1052,6 +1057,12 @@ not read. The Issues are found with the same «Depends on» parser.
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
 `huddle.json`. For anyone else it prints «assignment skipped: only the Coach assigns» and goes on with the labels.
+
+**Only the chosen areas (Issue #436).** With `assign_areas` in `huddle.json`, the assignment step (the full pass, so also the watch's round and the
+session start's) skips the ready Issues whose milestone is not in the list (case ignored; `no area` stands for no milestone) and prints once
+«not assigned (outside assign_areas): #a, #b». They stay `ready` and unassigned. `labels --no-assign` and `labels --issue` are as before, and
+nothing else changes: review, decisions, steps and labels still cover every area. `huddle doctor` says «assign: only Content» (or «every area»),
+and `huddle status` shows it when set. The Coach changes it through a PR (`/huddle-areas`).
 
 **Scope.** A scoped pass reads and changes only Issues in scope. The full pass reconciles repo label definitions, and `huddle doctor`
 reports missing ones. When a scoped pass needs to apply `paused`, it creates that label if it is missing. With `--dry-run` it prints
