@@ -461,6 +461,18 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.10
+
+Preparation for the changes since v1.0.9 (see the `## [1.0.10]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.10`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| Automatic resume after the usage limit resets (#453) | | | |
+| The status line feeds the reset time (#455) | | | |
+| The status line offer is asked once per machine (#457) | | | |
+| The status line survives plugin updates (#459) | | | |
+
 ### Results 1.0.9
 
 Preparation for the changes since v1.0.8 (see the `## [1.0.9]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block

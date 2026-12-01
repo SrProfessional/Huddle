@@ -150,5 +150,5 @@ test('the design (§17, §26) and the CHANGELOG record the per-machine offer', (
   assert.match(s26, /Issue #457/);
   assert.match(s26, /settings\.local\.json/);
   const log = read('CHANGELOG.md');
-  assert.match(log.slice(log.indexOf('## [Unreleased]'), log.indexOf('## [1.')), /Issue #457/);
+  assert.match(log.slice(log.indexOf('## [Unreleased]'), log.indexOf('## [1.0.9]')), /Issue #457/);
 });
