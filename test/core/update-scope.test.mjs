@@ -75,3 +75,15 @@ test('installedPluginsPath: under CLAUDE_CONFIG_DIR when set, else ~/.claude', (
   assert.match(installedPluginsPath({ CLAUDE_CONFIG_DIR: '/cfg' }, '/home/ana').replaceAll('\\', '/'), /^\/cfg\/plugins\/installed_plugins\.json$/);
   assert.match(installedPluginsPath({}, '/home/ana').replaceAll('\\', '/'), /^\/home\/ana\/\.claude\/plugins\/installed_plugins\.json$/);
 });
+
+// Issue #457: the update skill asks the offers in every path where `update --json` returned them, not only after the questions.
+import { readFileSync as readSkill } from 'node:fs';
+test('the update skill asks the offers also when the status is up-to-date or updated, and keeps «nothing is written before the choice»', () => {
+  const t = readSkill(new URL('../../skills/huddle-update/SKILL.md', import.meta.url), 'utf8');
+  const step3 = t.slice(t.indexOf('- **`status` is `updated`**'), t.indexOf('## 4. Questions'));
+  assert.match(step3, /offers/);
+  assert.match(step3, /up-to-date[^\n]*`offers` entry is still asked/);
+  assert.match(t, /In every path where `update --json` returned `offers`/);
+  assert.match(t, /nothing is written before the choice/);
+  assert.match(t, /remembered on this machine, not asked again/);
+});

@@ -5,6 +5,20 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-01
+
+Every change merged after the `v1.0.9` tag (PRs #454, #456, #458 and #460).
+
+### Added
+
+- The Coach's watch and the Player's `/huddle-play` resume by themselves after the Claude Code usage limit resets (Issue #453). The new `resume` command keeps the next reset time per machine (`--at` takes epoch seconds, an ISO date or the limit message; it is never guessed), and the skills schedule exactly one one-shot resume at reset + 1 minute, replacing it when the reset time changes. The resumed Coach restarts the watch and asks what waits; the Player restarts `/huddle-play`; a session with no role schedules nothing. `huddle status` and `huddle doctor` show «resume scheduled at <time> (limit resets at <time>)» or why there is none. Codex does not resume by itself (docs/design.md §25).
+- The `resume --statusline` option feeds the usage-limit reset time to Huddle with nobody typing (Issue #455): an opt-in Claude Code status line command that records `rate_limits.five_hour.resets_at` on every refresh (no credentials, no network, never failing) and prints «Huddle · limit resets <time> · resume <time>». `update` offers the `statusLine` setting and sets nothing until the person chooses; an existing status line is chained, never replaced. `huddle-watch` and `huddle-play` now say the session reads the recorded time with `resume --json` instead of «seeing» the status line.
+
+### Fixed
+
+- The status line offer is now asked, and it works on every teammate's machine (Issue #457). `/huddle-update` and `/huddle-setup` ask each entry of `offers` once as a multiple choice (recommended: turn it on for this machine); only after the choice does `huddle update --accept <id>` write `statusLine` to the per-machine, git-ignored `.claude/settings.local.json` (never to the committed `.claude/settings.json`, whose absolute path would break on other machines) (of the main checkout, even when run from the update worktree, so an existing local status line is chained) and make sure git ignores that file through `.git/info/exclude`, never the tracked `.gitignore`. The update skill asks the offers in every path, including `up-to-date`. An existing status line, local or project, is chained, never replaced; `huddle update --decline <id>` remembers a no on this machine. The README `resume` row renders correctly and `resume` is in the docs test's command list.
+- The Huddle status line no longer breaks when a plugin update removes its version folder (Issue #459). `huddle update`, run by the new version, points the accepted status line in `.claude/settings.local.json` at itself, keeping the chained command and the other keys, and `huddle doctor` warns when the status line points to a folder that no longer exists, so the automatic resume after a usage reset keeps recording the reset time.
+
 ## [1.0.9] - 2026-11-30
 
 Every change merged after the `v1.0.8` tag (PRs #439, #441, #442, #444, #446, #447 and #449).
