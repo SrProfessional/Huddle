@@ -7,6 +7,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Added
 
+- `CHANGELOG.md` merges with git's union driver (`.gitattributes`), so two Issue PRs that each add an `[Unreleased]` line no longer conflict and cost a «merge staging» round. A duplicate or misplaced line is still checked in review (Issue #448).
 - `assign_areas` in `huddle.json`: the watch, `huddle labels` and the session start assign only ready Issues whose milestone is in the list (`no area` stands for no milestone). The others stay `ready` and are named in one line; review, decisions and steps cover every area, so the Coach keeps the watch on. `huddle doctor` and `huddle status` show the setting (Issue #436).
 
 ### Fixed
