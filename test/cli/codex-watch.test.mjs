@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { labelsFiles, run } from '../../lib/cli/run.mjs';
+import { latestInstalledVersion } from '../../lib/cli/main.mjs';
 import { CONFIG, harness } from './harness.mjs';
 
 const MANAGED = '## Depends on\n\n- None\n';
@@ -278,3 +279,72 @@ for (const cmd of ['queue', 'next']) {
     assert.ok(sent.length <= 1, 'the flag did not clear the unread record, so no second wake');
   });
 }
+
+// Issue #438: the Coach's Codex watch never keeps the watch with a closed chat or an old version.
+const NOW = Date.parse('2026-11-20T21:00:00Z');
+const GONE = 'failed to queue session message: thread/queue/add failed: no rollout found for thread id 01a21dcc-30';
+
+test('#438: the Coach watch stops and frees the watch when its Codex chat is gone, and huddle status says so', async () => {
+  const sent = [];
+  const h = mk({ setup: review, rounds: 5 });
+  h.ctx.pid = 101;
+  h.ctx.isAlive = () => true;
+  h.ctx.codexQueue = (thread) => { sent.push(thread); return { queued: false, resumed: false, error: GONE }; };
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx), 0);
+  assert.equal(sent.length, 1);
+  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).watchOwner), '');
+  h.out.length = 0;
+  await run(['status'], h.ctx);
+  assert.match(h.text(), /watch: .*its Codex chat is gone/);
+});
+
+test('#438: a new Coach session takes over, with no question, a Codex watch whose last delivery failed', async () => {
+  const h = mk({ setup: () => {}, rounds: 1 });
+  h.ctx.pid = 200;
+  h.ctx.isAlive = () => true;
+  const files = labelsFiles(h.ctx);
+  h.ctx.writeFile(files.watchOwner, JSON.stringify({ tool: 'codex', session: 'OLD', pid: 50, at: NOW - 60000, every: 300 }));
+  h.ctx.writeFile(files.watchBeat, JSON.stringify({ at: NOW - 60000, every: 300, lastError: 'could not queue the message into the Codex session (no rollout found); trying again next round', errorAt: NOW - 1000 }));
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx).catch(() => {});
+  assert.doesNotMatch(h.text(), /already runs/);
+  assert.equal(JSON.parse(h.ctx.readFile(files.watchOwner)).session, 'T9');
+});
+
+test('#438: a Coach watch that sees a newer installed version exits before its round and frees the watch', async () => {
+  const h = mk({ setup: review, rounds: 5 });
+  h.ctx.pid = 101;
+  h.ctx.isAlive = () => true;
+  Object.assign(h.ctx, { pluginRoot: '/plugin', latestInstalledVersion: () => '1.0.8', codexQueue: () => assert.fail('no round runs') });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.6' }));
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx), 0);
+  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).watchOwner), '');
+  h.out.length = 0;
+  await run(['status'], h.ctx);
+  assert.match(h.text(), /watch: .*a newer Huddle is installed \(it ran 1\.0\.6, installed is 1\.0\.8\)/);
+});
+
+test('#438: the newest installed version is read from the plugin cache next to the running one, and only there', () => {
+  const root = '/home/.codex/plugins/cache/huddle/huddle/1.0.6';
+  const versions = { '1.0.6': '1.0.6', '1.0.8': '1.0.8', '1.0.10': '1.0.10', junk: null };
+  const readdir = () => Object.keys(versions);
+  const read = (f) => { const v = versions[f.split('/').at(-3)]; if (!v) throw new Error('no file'); return JSON.stringify({ version: v }); };
+  assert.equal(latestInstalledVersion(root, { readdir, read }), '1.0.10');
+  assert.equal(latestInstalledVersion('/work/Huddle', { readdir, read }), null, 'a clone is never «old»');
+});
+
+test('#438: a Coach watch started in Codex records the version it runs, and huddle status names it', async () => {
+  const started = [];
+  const h = mk({ setup: () => {}, rounds: 1 });
+  Object.assign(h.ctx, { pid: 100, isAlive: () => true, pluginRoot: '/plugin', startDetached: (args) => { started.push(args); return 101; } });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.8' }));
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300', '--codex'], h.ctx), 0);
+  let shown = '';
+  h.ctx.pid = 101;
+  h.ctx.sleep = async () => { h.out.length = 0; await run(['status'], h.ctx); shown = h.text(); throw new Error('stop'); };
+  await run(started[0], h.ctx).catch(() => {});
+  assert.match(shown, /watch: on, in Codex, .*\(version 1\.0\.8\)/);
+});

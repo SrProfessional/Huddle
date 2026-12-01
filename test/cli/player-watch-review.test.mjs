@@ -305,7 +305,7 @@ test('a detached Codex watch keeps polling after a queued wake without resuming,
 test('a Codex watch retries failed queue delivery and hands off on a successful resume', async () => {
   let calls = 0;
   const failing = mk({ setup: assigned7, sleep: async () => { if (calls > 2) throw new Error('stop'); } });
-  failing.ctx.codexQueue = () => { calls += 1; return calls === 1 ? { queued: false, error: 'codex: thread not found' } : { queued: true, resumed: true }; };
+  failing.ctx.codexQueue = () => { calls += 1; return calls === 1 ? { queued: false, error: 'codex: temporary failure' } : { queued: true, resumed: true }; };
   assert.equal(await run(['role', 'player'], failing.ctx), 0);
   assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], failing.ctx), 0);
   assert.equal(calls, 2, 'retried once the queue failed');
