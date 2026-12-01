@@ -807,8 +807,10 @@ SessionStart hook (`huddle hook`) reads what waits with the same computation as 
 without the head commits), in parallel with its other reads and inside its time limit, and adds one visible line first, for example
 «Huddle: 4 things wait for the Coach: PRs to review #51, #52; a decision on #47; a bug report to triage #53. Type
 /huddle-review <pr>, or /huddle-watch to let this session check by itself.» (`MRs` and `!` on GitLab). Its `additionalContext` tells
-Claude to say it first, in the person's language, and to review, merge, answer or triage nothing until the person asks: the line only
-informs, because turning the watch on is the order to merge and that stays the Coach's explicit act. Nothing waiting, a Player's
+Claude to say it first, in the person's language, and to review, merge, answer or triage nothing until the person asks, because turning
+the watch on is the order to merge and that stays the Coach's explicit act. When a decision or a «🙋 Only you» step waits (also a step
+alone, Issue #440), the context says instead to ask each of them in the same turn, with context, as `/huddle-pending` does, and no
+longer says that the line «only informs»; with only reviews or triage waiting, the line only informs. Nothing waiting, a Player's
 login, no login or a failed read: the hook adds nothing. The login is read once for this line and the update notice.
 
 **What waiting costs.** A Player's waiting session (`huddle wait`) is a Node process on their computer that asks the platform every
