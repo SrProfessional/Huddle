@@ -1029,6 +1029,12 @@ before the release): that GitHub creates a `CROSS_REFERENCED_EVENT` for a PR int
 `related_merge_requests` lists an MR into a non-default branch and needs the «Closes #N» in the description; a self-managed GitLab with
 a custom closing pattern; the size of the milestones query with the PR bodies.
 
+**CHANGELOG merges as a union (Issue #448).** Every Issue adds a line under `## [Unreleased]`, so two PRs that land on
+staging close together used to conflict on `CHANGELOG.md` and cost a «merge staging» round. `.gitattributes` sets
+`CHANGELOG.md merge=union`: git keeps the lines of both sides and never reports a conflict there. The union merge keeps
+every entry but does not judge them, so a duplicate or misplaced line (an entry under the wrong heading) is still checked
+in review.
+
 ## 22. The labels of one Issue: `huddle labels --issue <n>`
 
 The full `huddle labels` reads the whole repo: every open Issue, their dependencies, the comments of each managed Issue and the list
