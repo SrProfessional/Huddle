@@ -141,9 +141,9 @@ Replaces `docs/equipo/team.json`. No secrets ever go in it.
   (today's behaviour). Stored and validated only for now; see §21.
 - `labels_job`: optional; how the cloud labels job runs: `sessions` (the default when absent), `hourly` or `events`. Never asked:
   only written by hand. See §23.
-- `assign_areas`: optional (Issue #436); an array of milestone titles, matched case-insensitively. Only ready Issues of these areas are assigned by
+- `assign_areas`: optional (Issue #436); an array of milestone titles, matched ignoring case and surrounding spaces (Issue #443). Only ready Issues of these areas are assigned by
   themselves (by the watch, `huddle labels` and the session start); the others stay `ready`. An Issue with no milestone counts as `no area`: it is
-  assigned only when the list holds that exact text. Absent or `[]` means every area. See §22.
+  assigned only when the list holds that exact text. Absent or `[]` means every area. `huddle doctor` warns about each entry that matches no milestone, open or closed (from one milestone listing): «assign_areas: "Contnet" matches no milestone». See §22.
 - `labels`: optional renames. The defaults are the eight labels of §3, including `paused`.
 
 **On a branch with no `huddle.json` (Issue #179).** A branch made before Huddle was set up has no `huddle.json` (and no Huddle block in
