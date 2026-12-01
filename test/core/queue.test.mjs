@@ -1,7 +1,9 @@
 // Issue #88, docs/design.md §19: what waits for the Coach. Pure: no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { waitingFor } from '../../lib/core/queue.mjs';
+import * as queue from '../../lib/core/queue.mjs';
+
+const { waitingFor } = queue;
 
 const MANAGED = '## Depends on\n\nNone.\n';
 const it = (number, extra = {}) => ({ number, title: `Issue ${number}`, body: MANAGED, labels: [], assignees: [], reviews: [], ...extra });
@@ -73,4 +75,29 @@ test('nothing waiting is an empty list', () => {
 
 test('the defaults are an empty set of PRs and no requests', () => {
   assert.deepEqual(waitingFor({ open: [it(1, { labels: ['needs decision'] })] }).map((x) => x.waits), ['decision']);
+});
+
+test('decision details come from the newest decision comment, excluding options from the reason', () => {
+  const comments = [
+    { body: '❓ Decision for the Coach: Should we use the new provider?\n\n## What is blocked\n\nPayment testing is on hold.\n\nThe staging keys depend on the choice.\n\n**Options:**\n- A. Use the sandbox.\n- B. Wait.\n\n**Recommendation:** Use the sandbox.', createdAt: '2026-11-29T10:00:00Z' },
+    { body: '❓ Decision for the Coach: Old question?', createdAt: '2026-11-28T10:00:00Z' },
+    { body: 'A newer ordinary comment', createdAt: '2026-11-30T10:00:00Z' },
+  ];
+  assert.deepEqual(queue.decisionDetails(comments), {
+    question: 'Should we use the new provider?',
+    why: 'Payment testing is on hold.\n\nThe staging keys depend on the choice.',
+    recommendation: 'Use the sandbox.',
+    at: '2026-11-29T10:00:00Z',
+  });
+});
+
+test('older decision comments can put the blocked work in the opening prose', () => {
+  assert.deepEqual(queue.decisionDetails([
+    { body: '❓ Decision for the Coach:\r\n\r\nThe recovery check needs the desktop app.\r\n\r\nWhich test should run first?\r\n\r\n- A. Test locally.\r\n- B. Wait for the remote host.\r\n\r\nRecommendation: Test locally.\r\n\r\nAlternative: Wait for the remote host.', createdAt: '2026-11-29T10:00:00Z' },
+  ]), {
+    question: 'Which test should run first?',
+    why: 'The recovery check needs the desktop app.',
+    recommendation: 'Test locally.',
+    at: '2026-11-29T10:00:00Z',
+  });
 });

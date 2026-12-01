@@ -40,11 +40,11 @@ First run /huddle-play <n>: it marks this request as taken (👀), so the Issue 
 ```
 ````
 
-In Claude Code and Codex, write every Issue/PR/MR body or comment to a temporary UTF-8 file first. Pass `--body-file <file>` to `gh`, use `glab api … -F 'body=@file'` for GitLab notes or `--description-file <file>` for GitLab descriptions, and never pass the text inline. Post a reopening reason as a separate comment after reopening. Right after posting a changes request, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" labels --issue <n>` (`n` the Issue): it puts `changes requested from Coach` on from the comment, and the take step in the prompt takes it off. Do not edit labels by hand.
+In Claude Code and Codex, write every Issue/PR/MR body or comment to a temporary UTF-8 file first. Pass `--body-file <file>` to `gh`, use `glab api … -F 'body=@file'` for GitLab notes or `--description-file <file>` for GitLab descriptions, and never pass the text inline. Use `huddle clean --temp-dir` for scratch files and `huddle clean --remove-temp-dir <path>` for that exact folder after use (§16). Post a reopening reason as a separate comment after reopening. Right after posting a changes request, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" labels --issue <n>` (`n` the Issue): it puts `changes requested from Coach` on from the comment, and the take step in the prompt takes it off. Do not edit labels by hand.
 
 ## Reviewing for the watch
 
-When the prompt says you review for `/huddle-watch` (a subagent, Issue #165): do the whole «Review» above, and «Changes needed» when something must change. When all is good, do **not** approve or merge: the watch merges one PR at a time. End with a short verdict: «ready to merge», «needs changes» (and what), or «stopped» (and why).
+In Codex, when several independent PRs wait, use one subagent per PR and review them in parallel (Issue #404), each told to review for `/huddle-watch`; merges still follow the shared-file and «Depends on» order, one at a time. When the prompt says you review for `/huddle-watch` (a subagent, Issue #165): do the whole «Review» above, and «Changes needed» when something must change. When all is good, do **not** approve or merge: the watch merges one PR at a time. End with a short verdict: «ready to merge», «needs changes» (and what), or «stopped» (and why).
 
 ## All good
 

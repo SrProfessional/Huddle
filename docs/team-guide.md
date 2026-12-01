@@ -311,9 +311,9 @@ Player's wait as any request). To check from any terminal that the watch and the
 
 ## Old worktrees clean themselves
 
-Every Issue's session works in a folder of its own, a git worktree in `.claude/worktrees/`. In a project with dependencies each
-folder carries its own `node_modules`, and finished ones used to stay forever until the disk was full. Now Huddle removes them.
-It works the same on Windows, macOS and Linux.
+Each Issue runs in a Git worktree. In a project with dependencies, each worktree can have its own `node_modules`.
+Huddle cleans finished worktrees under the main checkout's `.claude/worktrees/` on Windows, macOS and Linux. Worktrees outside `.claude/worktrees/`,
+including worktrees managed by Codex, are left for the tool that created them.
 
 **When.** Each time a session starts, in the background: it never slows the start down. You can also run it yourself:
 
@@ -326,7 +326,9 @@ The first only says what it would do. Each worktree gets a line: `removed <folde
 
 **What it removes.** Only a worktree under `.claude/worktrees/` that passes every check:
 
-- its work is merged into the default branch (`main` unless `huddle.json` says otherwise);
+- its HEAD is an ancestor of `origin/<staging_branch>` when `staging_branch` is set in `huddle.json`
+  (if that ref is missing, cleanup keeps all worktrees). Without a staging branch, Huddle checks
+  `origin/<default_branch>`, then `origin/HEAD`, then `origin/master`, and uses the first ref that exists.
 - nothing in it is uncommitted;
 - nobody touched it for 24 hours (a branch that was just created is also «merged», and must not go);
 - it is not locked, and it is not the folder the command runs in.
@@ -482,7 +484,7 @@ changed hook needs trust again, so repeat steps 3–5 in terminal Codex (not the
 
 ### Set up Huddle on a Mac with Codex
 
-Codex on macOS is adapted for Huddle but not yet tried live.
+The setup below for terminal Codex on macOS and the VS Code extension is adapted for Huddle but not yet tried live end to end. For the desktop app notification test, see [the verified macOS desktop connection](#verified-macos-desktop-connection).
 
 1. 🙋 **Install Homebrew.** If you need it, follow the installation and **Next steps** at [Homebrew](https://brew.sh/). Homebrew installs tools on your Mac.
    You should see: The installer finishes and tells you how to make `brew` available in Terminal (the app where you paste commands).
@@ -584,6 +586,22 @@ Codex on macOS is adapted for Huddle but not yet tried live.
 16. 🙋 **Start a new Codex chat.** In the repo, open a new Codex chat in VS Code or terminal Codex.
     You should see: Huddle introduces itself when the chat starts.
     If you see something else: If it does not, review the Huddle hook again in terminal Codex.
+
+### Use a configured local Codex connection for notifications
+
+If your Codex App Server already exposes a local endpoint that can reach the chat to notify, set `HUDDLE_CODEX_REMOTE` in the environment of the Huddle command that starts the watch or wait. Use `unix://` for Codex's default control socket, `unix:///absolute/path.sock` for a custom local socket, or a WebSocket URL on the literal loopback address `127.0.0.1` or `[::1]`, such as `ws://127.0.0.1:4500`. Leave the variable unset to keep the default connection.
+
+For an authenticated WebSocket, set `HUDDLE_CODEX_REMOTE_AUTH_TOKEN_ENV` to the **name** of the environment variable holding the token. The Codex CLI reads the token from that variable. Huddle passes the name and rejects invalid settings before invoking Codex. Start a new watch or wait after changing either variable so the new process inherits it.
+
+The endpoint must serve the existing target chat. Huddle does not start or configure an App Server. If Codex reports that a notice was queued but the chat could not resume, the watch keeps checking and the chat reads the notice when it next runs. See the [Codex App Server transport documentation](https://learn.chatgpt.com/docs/app-server#protocol) for endpoint support.
+
+#### Verified macOS desktop connection
+
+The test used ChatGPT Desktop **26.1120.50957** and Codex CLI and App Server **0.171.0-alpha.13.2**. An ordinary local Desktop setup queued notices but could not resume the chat because of an absent control socket.
+
+In the verified setup, Codex Desktop connected to an authorized loopback SSH host on the same Mac through [Settings → Connections → SSH](https://learn.chatgpt.com/docs/remote-connections#connect-to-an-ssh-host). That connection started the managed App Server and exposed its default Unix control socket on the Mac. The socket could read the same existing desktop chat by ID. Start the Player watch on that host with `HUDDLE_CODEX_REMOTE=unix://` in its environment after confirming the socket reaches the target chat.
+
+Closing a disposable Issue in a private GitHub sandbox made the Player watch send a completion notice to that existing chat. The notice started exactly one turn without a manual message and the chat displayed the expected next action. This result applies to the verified SSH-managed configuration. For a default Desktop installation, check whether a compatible endpoint exists before expecting automatic reactivation.
 
 ## Add or remove someone
 

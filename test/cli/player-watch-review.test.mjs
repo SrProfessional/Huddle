@@ -207,7 +207,7 @@ test('a closure check that fails is tried again next round, and the confirmed cl
   assert.equal(lookups, 2, 'tried again after the reset');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].t, 'P1');
-  assert.match(sent[0].m, /#60 is finished/);
+  assert.match(sent[0].m, /seen keys: done:#60\)/);
 });
 
 test('a claimed request (👀) is no longer offered to resume', async () => {
@@ -254,7 +254,7 @@ test('a finished Issue whose first delivery failed is told again, to the same th
   assert.equal(await run(['role', 'player'], h.ctx), 0);
   assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
   assert.equal(sent.length, 2);
-  assert.ok(sent.every((x) => x.t === 'P1' && /#60 is finished/.test(x.m)));
+  assert.ok(sent.every((x) => x.t === 'P1' && /seen keys: done:#60\)/.test(x.m)));
   assert.deepEqual(JSON.parse(h.text()).actionable.finished, [60]);
 });
 
@@ -297,7 +297,7 @@ test('a detached Codex watch keeps polling after a queued wake without resuming,
   assert.equal(await run(argv, child.ctx), 0);
   assert.equal(rounds, 4, 'the child polls again and only exits at explicit stop');
   assert.ok(status.every((line) => /player watch: on, last check .*queued; Codex could not resume the session/.test(line)));
-  assert.deepEqual(sent.map(({ thread, message }) => [thread, message.match(/seen keys: ([^)]+)/)?.[1]]), [['P1', 'resume:#7:700'], ['P1', 'done:#8']]);
+  assert.deepEqual(sent.map(({ thread, message }) => [thread, message.match(/seen keys: ([^)]+)/)?.[1]]), [['P1', 'resume:#7:700']], 'the second change waits: one unread wake per watch');
   assert.match(child.text(), /"stopped": ?true/);
   assert.equal(owner(launcher), null);
 });

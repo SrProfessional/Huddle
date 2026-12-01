@@ -118,3 +118,56 @@ test('the README\'s Codex section states the one-watch rule', () => {
   assert.match(m[1], /One watch per repo/);
   assert.match(m[1], /\$huddle-setup|\$huddle-watch/);
 });
+
+test('Codex parallel play keeps its turn and refills available work while subagents run', () => {
+  const parallel = raw('skills/huddle-play/parallel.md');
+  assert.match(parallel, /keep (?:the|this) turn active/i);
+  assert.match(parallel, /wait_agent/);
+  assert.match(parallel, /re-read .*next --json.*\n.*(?:capacity|available)/i);
+});
+
+// Issue #404, docs/design.md §18, §24 and §25: in Codex the Player fills its capacity in parallel and the Coach reviews in parallel.
+test('Codex Player: one subagent per start Issue, all launched together, the next one as soon as one ends (Issue #404)', () => {
+  const p = raw('skills/huddle-play/parallel.md').replace(/\s+/g, ' ');
+  assert.match(p, /In OpenAI Codex.*one subagent per Issue in `start`.*(?:in the same step|at the same time|together)/i);
+  assert.match(p, /never one after another/i);
+  assert.match(p, /as soon as one (?:subagent )?ends/i);
+  assert.match(p, /spawn_agent/);
+  assert.match(p, /followup_task|send_message/);
+});
+
+test('Codex Player: no silent sequential fallback when subagents cannot run in the background (Issue #404)', () => {
+  const p = raw('skills/huddle-play/parallel.md').replace(/\s+/g, ' ');
+  assert.match(p, /cannot run (?:Codex )?subagents in the background.*(?:say so|tell the Player).*evidence/i);
+  assert.match(p, /several Codex threads/i);
+  assert.match(p, /never (?:a )?silent(?:ly)? sequential/i);
+});
+
+test('the Codex Player rule is also in huddle-play SKILL.md (Issue #404)', () => {
+  const s = raw('skills/huddle-play/SKILL.md').replace(/\s+/g, ' ');
+  assert.match(s, /`\$huddle-play` with no number[^.]*one subagent per Issue[^.]*capacity[^.]*in parallel/i);
+});
+
+test('Codex Coach: the watch and /huddle-review review independent PRs in parallel, one subagent per PR, merges stay ordered (Issue #404)', () => {
+  const w = raw('skills/huddle-watch/SKILL.md').replace(/\s+/g, ' ');
+  assert.match(w, /In OpenAI Codex.*one subagent per PR.*(?:in the same step|at the same time|together)/i);
+  assert.match(w, /keep(?:s|ing)? the turn (?:open|active) while (?:the )?reviews run/i);
+  assert.match(w, /merge order of shared files and «Depends on»/);
+  assert.match(w, /one watch per repo/i);
+  const r = raw('skills/huddle-review/SKILL.md').replace(/\s+/g, ' ');
+  assert.match(r, /In Codex, when several independent PRs wait.*one subagent per PR.*in parallel/i);
+});
+
+test('design §18, §24 and §25, README and CHANGELOG record parallel work in Codex (Issue #404)', () => {
+  const d = raw('docs/design.md').replace(/\s+/g, ' ');
+  assert.match(d, /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
+  const sec = (from, to) => d.slice(d.indexOf(from), d.indexOf(to));
+  assert.match(sec('## 18.', '## 19.'), /Issue #404/);
+  assert.match(sec('## 24.', '## 25.'), /Issue #404.*§25|§25.*Issue #404/);
+  const s25 = sec('## 25.', '## 26.');
+  assert.match(s25, /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
+  assert.match(s25, /one subagent per PR/);
+  assert.doesNotMatch(sec('## 18.', '## 19.'), /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
+  assert.match(raw('README.md').replace(/\s+/g, ' '), /In Codex, `\$huddle-play` fills the Player's capacity in parallel/);
+  assert.match(raw('CHANGELOG.md').replace(/\s+/g, ' '), /\(Issue #404\)/);
+});

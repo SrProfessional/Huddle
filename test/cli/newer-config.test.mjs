@@ -5,7 +5,7 @@ import { run } from '../../lib/cli/run.mjs';
 import { harness, CONFIG, GITLAB_CONFIG } from './harness.mjs';
 
 const LINE = 'huddle.json was written by Huddle 9.9.9 and this session runs 0.9.5: it ignores future_key. Reload the plugin (/reload-plugins, or open a new session) to use the new version.';
-const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'needs decision', 'changes requested from Coach'];
+const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'paused', 'needs decision', 'changes requested from Coach'];
 
 /** A harness whose huddle.json has a key this Huddle does not know, and whose plugin.json says `installed`. */
 function mk(base, extra, installed = '0.9.5', opts = {}) {

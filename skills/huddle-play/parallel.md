@@ -8,15 +8,31 @@ So no Issue pays for another one's context. Every command below is `node "${CLAU
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --json`. Finish any pending main-checkout return in `returns` as section 7, step 7 describes, then read the schedule again after a release. Tell the Player, in their language, in a few lines: the capacity and the points in use, each Issue
 to **resume** (the Coach answered it and no session took it yet), each Issue that starts now (number, title, effort), and each one that
-waits with its reason. Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: go to step 5 and keep
-watching (Issue #248).
+waits with its reason. Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: handle any stalled flow
+below, then go to step 5 and keep watching (Issue #248).
 
 Say once, in plain words: «I work on these Issues in parallel, each with its own helper. Leave this session open: closing it stops them.
 If a helper needs your OK for a command, the question appears here. To use fewer at once: `huddle capacity <points>`.»
 
 ## 2. One subagent per Issue
 
+Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispose of the returned folder with `huddle clean --remove-temp-dir <path>` (§16).
+
 In OpenAI Codex, a subagent is a Codex subagent (Codex runs them by default); the rest is the same (Issue #213).
+
+**In OpenAI Codex, fill the capacity in parallel (Issue #404).** Start one subagent per Issue in `start`, up to the capacity, all in the same
+step: call `spawn_agent` once for each Issue one right after the other, without waiting for the first to finish, never one after another.
+Use `followup_task` or `send_message` to continue a subagent (step 4). As soon as one subagent ends, re-read `next --json` and start the
+next Issue that fits, without waiting for the others. If this Codex client cannot run subagents in the background (`spawn_agent` is not in
+the tool list, or it fails), tell the Player in one line, with the evidence (the tool list or the error), and use the closest supported way,
+several Codex threads (one per Issue, each running this same prompt); never a silent sequential fallback. Each Issue's worktree needs no
+dependency install: Huddle has no runtime dependencies, so a worktree is ready after `git worktree add` (measured in the PR of #404).
+
+**While Codex subagents work (Issue #402).** Keep this turn active until every subagent has finished or been explicitly interrupted.
+Wait for updates with `wait_agent` in bounded intervals while work runs. At each completion or wait timeout, re-read `next --json`
+and start or resume independent work when capacity allows. Count already-launched Issues that are still registering as active for
+this turn, so an Issue is delegated once and repeated polls do not oversubscribe the capacity. If there is no eligible work now,
+keep waiting for the live subagents. Rearm or confirm the Player watch after the round, before sending a final response.
 
 For each Issue in `start`, launch a subagent with the Agent tool, **in the background**, and keep its ID next to the Issue number. Its
 prompt, with `<n>` and the paths filled in:
@@ -51,7 +67,8 @@ When `used` is above `capacity` (a request came back), nothing new starts: wait 
   If SendMessage is not available here, or the subagent's ID is lost (a new session, an old wait that died), launch a new background
   subagent with that same message instead: it works in the Issue's existing worktree. When it ends, go back to step 3.
 - **An interrupted Issue** (`kind: "interrupted"`, no Coach request): continue it the same way, with the message «#<n> was interrupted: run `huddle take <n>`, then follow «Continue an Issue» of SKILL.md for #<n>: in its worktree run the tests, finish what the Issue asks and open the PR/MR». `take` marks this session as its worker, so no other session offers it.
-- **The Issue is finished** (its PR/MR was merged, or the Issue was closed): say so in one line and run `huddle next --json` again.
+- **The Issue is finished** (its PR/MR was merged, or the Issue was closed): say so in one line, run `huddle next --json` again,
+  and follow «After a completion wake» below before ending the turn.
 
 ## 5. Keep watching: the Player's watch (Issue #248)
 
@@ -63,7 +80,7 @@ Keep the watch if it is already running in this session. Otherwise start it with
 leave `--seen` out the first time. When it wakes: run `next --json` again (the queue is re-read live: never start from the old answer) and
 go on from step 1. It checks every 2 minutes. One per Player and repo: if it says it already runs in another session, say so in one line and
 stop. `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --wait-off` stops it. It needs this session open and the computer on.
-It waits with no tokens. If Codex queues a message without resuming the chat, the same watch keeps polling for new events.
+It waits with no tokens. In Codex, add `--keep-polling` to the detached command so it keeps checking after delivery, even when the message resumes the chat.
 
 **After you closed the chat or turned off the computer** (Issue #304): a new session simply runs `/huddle-play` again, with no question. A watch whose owner is gone (its process, its heartbeat, or a restart of the computer) is taken over by the new one without `--take-over`; only a live owner keeps it. The session start clears the stale wait markers of sessions that are gone, so no warning says «run /huddle-play n» for an Issue with nothing to resume (a Coach request that waits is still offered by `resume`). An Issue of this login that was in progress on this machine, with commits, and whose worker is gone shows in `resume` with `kind: "interrupted"` (and a `branch`); it is never offered when another machine claimed it, or it is paused, parked, in review or waiting for the Coach.
 
@@ -84,5 +101,32 @@ An Issue with `- Editor: <tool>` (or plain `- Editor`; `- Unity Editor` is the s
 Keep a short list for the Player: each Issue, its state (working, in review, waiting for you, stopped) and its PR/MR, and add what
 `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` says about the waits (each one's last check, so a wait that died shows). Show it when asked
 and after each change. After the last active Issue finishes, if no Issue is eligible, follow step 5 before closing the foreground round.
+
+### When the flow stalls
+
+Re-read `next --json` when woken for a stall. Start or resume authorized independent work in the same turn as capacity allows, and act on each current reason. Never end with «nothing to do» while work waits. For a creator-only choice, hand the Coach the Issue, area, held work, purpose and options with trade-offs, recommended first. With Both and the Coach login, follow the shared question rule to ask in the same turn. Keep monitoring existing workers and reviews.
+
+- **Coach decision.** Route the existing «❓ Decision for the Coach» to the Coach for `huddle-decide`. If the active worker finds a missing decision, have that worker write it once.
+- **Coach review.** Identify the PR/MR and confirm its Coach review wait, or take it through `huddle-review` when authorized in a Both role and unclaimed.
+- **Person step.** Check whether a session can do the step. When only the person can do it, route the current step to the Coach's `huddle-steps`. Do not repost it.
+- **Dependency or shared file.** Inspect the prerequisite or holder; delegate only if it is eligible, otherwise route the holder's blocker. Keep the dependent Issue waiting and apply capacity and file rules.
+- **Paused Issue.** Respect the pause. The board shows `paused` from the Coach's comment. When a live goal needs a choice, send a verified resume condition or the option to keep the pause to the Coach.
+- **Circular wait.** Identify the edge and recommend that the Coach pause the file holder or change a verified `Depends on`. Explain which Issues each option releases. Wait for the appropriate authorization.
+- **Unverified machine.** Check the current machine claim and use the existing handoff. Do not start a duplicate worker.
+
+After an answer or state change, read the schedule again and take eligible work without waiting for another creator message.
+
+### After a completion wake
+
+Refresh the Player queue and keep the monitor running as in step 5. Then check whether the completion belongs to an
+unfinished goal in this chat, such as verifying a release. An empty queue can still leave work on that goal.
+
+- Take the next authorized action within the chosen role, even if the Player queue is empty. If an external blocker
+  stops one part, continue with independent authorized work toward the same goal. If all remaining work depends on the
+  blocker, tell the person what needs to change before work can continue.
+- If the next action needs the creator's decision, ask in the same turn. Use the managed block's shared selector rule,
+  including Codex's asynchronous option when available. Give the recommended option and a meaningful alternative, and
+  wait for the answer before taking the dependent action.
+- For an idle watch or a completed goal, report the status without an extra question.
 
 `/huddle-play <n>` still works on one Issue in this session, as before.

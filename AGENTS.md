@@ -28,6 +28,19 @@ and report the result. If progress needs the person's authorization or decision,
 in their language with the recommended option and at least one alternative, each with its trade-off. Use Huddle's multiple-choice
 workflow below. Offer a relevant action outside the current request as a suggestion. Keep the next step specific to the goal and
 skip suggestions when the goal is complete.
+While work waits, do authorized independent work in the same turn and report the action taken or question asked. Never end with «nothing to do» while work waits.
+
+Before sending a final response, check what the creator's goal still needs. When the next action depends on the person's decision,
+ask that question in the same turn with the recommended action, an alternative, and what each choice changes.
+
+**Decision context.** For every Coach question about an Issue, state the Issue number and title, its area (milestone or «no area»),
+what is blocked or held (name the held work), and why the answer is needed now. Use the current fields from `huddle queue --json`
+when available. Before opening a selector or asking by text, put concise context in the chat. Explain what the person is
+trying to do, what they will see or be able to do, and why the decision is needed now. Explain technical terms in plain language
+and connect infrastructure choices to practical effects such as cost, risk, or delay. Use action labels with stable option
+identifiers. Put the recommendation first and explain why. For each option, say what it changes and what stays blocked if the
+decision is deferred. Include the Issue number when there is one. When recording a decision request for another Huddle session,
+include the same context and options so that the session can present the question without guessing.
 
 Use this selector order and pending-question rule for every Huddle question. It takes precedence over older skill instructions
 and session-start guidance on which tool to use, when to fall back to a numbered list, and how long to wait. Keep the workflow's
@@ -40,9 +53,25 @@ its numbered choices in the chat. Keep the turn active where supported and wait 
 interruption. Continue authorized independent work while the question is pending. Elapsed time alone does not end the turn and
 never counts as approval. Act on the recommendation only when the person chooses it.
 
-On resumption, reopen the selector with the saved question and choices when supported. Otherwise keep the same numbered choices
-available in the chat. For Issue decisions, keep the existing outstanding decision state and record the ask with `huddle asked <n>`
-where the workflow calls for it.
+In Codex, `request_user_input_async` opens the selector. Its acknowledgement does not resolve the question. Before opening an
+asynchronous selector, record the pending question and its numbered choices in a visible chat message. Use the same option
+identifiers in the selector and the chat record. Make a text reply unambiguous by giving the Issue number and option identifier
+when there is an Issue. Open one selector at a time and leave it in place while its choices are pending. In Codex, ask exactly one question per selector, even when several decisions are pending or one Issue has several parts. Record the received answer before opening the next
+selector. Confirm in the chat which Issue, question, and choice were saved. For Issue decisions, apply a complete decision or
+save a partial decision receipt as described in `huddle-decide`. Keep independent work going while waiting without replacing the
+selector. An unsubmitted selection in the Codex interface is not a received answer.
+
+When independent work is finished, use an available interruptible wait tool in short intervals, such as `clock.sleep` in Codex.
+After each wait, check for a reply and wait again while the choice is pending. Send a final response only after an answer,
+explicit deferral, or interruption. If the person reports that the selector disappeared and the client still supports it,
+reopen it with the same question and options. If the client cannot keep the selector available, use the visible chat record.
+Before applying a reply, verify that the decision is still current. If another session resolved it or the options changed,
+explain what happened and ask about the current decision when one remains.
+
+Recover recorded answers first and ask only the next unanswered question. Keep the same numbered choices available in the chat.
+For Issue decisions, keep the existing outstanding decision state and record the ask with `huddle asked <n>` where the workflow calls for it.
+In a Coach or Both session, «what is pending?», «¿qué pendientes hay?» or «qué decisiones faltan» runs `huddle-pending` on demand
+to read the current queue and ask again with context.
 
 ### Session role
 

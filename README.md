@@ -69,7 +69,7 @@ marketplace `SrProfessional/Huddle` in the **Marketplaces** tab, and install `hu
 ### In OpenAI Codex (Players and the Coach)
 
 Anyone may work in [OpenAI Codex](https://developers.openai.com/codex) instead of Claude Code. The Coach can work in Codex too: the watch, the
-reviews and the releases; only design work needs Claude Code. In Codex: same Issues, same rules (Huddle writes them
+reviews and the releases; only design work needs Claude Code. In Codex, `$huddle-play` fills the Player's capacity in parallel (one subagent per Issue) and the Coach's watch reviews independent PRs in parallel. In Codex: same Issues, same rules (Huddle writes them
 into `AGENTS.md` too), same `huddle` command. A set-up repo has `.codex/config.toml`, which declares Huddle for Codex in that repo: on a new
 machine, trust the project when Codex asks and run `codex plugin marketplace upgrade huddle` once in the repo. Without that file, install once, from a terminal (the VS Code extension of Codex
 brings its own `codex`; if `codex` is not found, see [the team guide](docs/team-guide.md#a-mixed-team-claude-code-and-codex)):
@@ -266,6 +266,7 @@ session cannot touch what customers use.
 | `/huddle-play <n>` | Player | Works on Issue `n`. An Issue with no branch is started; an Issue already started is continued after the Coach answered (a review or a decision): it takes the pending request and follows it, so you never copy the prompt by hand. |
 | `/huddle-review` | Coach | Reviews a PR or MR, then asks for changes or merges. |
 | `/huddle-decide` | Coach | Answers a «needs decision» question. |
+| `/huddle-pending` (`$huddle-pending` in Codex) | Coach or Both | Summarizes pending decisions and steps, then asks them one at a time with their Issue, area, held work and reason. You can also ask «what is pending?», «¿qué pendientes hay?» or «qué decisiones faltan». |
 | `/huddle-release` | Coach | With a staging branch: releases staging to production. Lists what is in staging, asks about each Issue without the «tested in staging» mark, runs the project's own clean check, opens the PR/MR from staging into the default branch and merges it (a merge commit) only on the Coach's word in the same chat. |
 | `/huddle-watch [interval\|always\|status\|off]` | Coach | Checks every few minutes (default 5) what waits for the Coach and runs `/huddle-review` on each PR/MR that waits. Turning it on is the order to review and merge. It never answers decisions or triages bugs. It stops with `off` or when Claude Code closes. It is turned on by hand in each session, because turning it on is the order to merge. It waits in the background like a Player's session (`huddle queue --wait`), so it uses no Claude tokens while nothing waits, and wakes the session only when something waits. Without it, the Coach's session start says what waits. `/huddle-watch always` keeps it on: it starts again in each of the Coach's sessions of that repo on that machine, until `off`. Several PRs/MRs are reviewed at once, each in a background subagent, within `review_capacity` effort points (default 5); merges stay one at a time, each checked again against the updated base. |
 | `/huddle-test` (`$huddle-test` in Codex) | Coach | With a staging branch: the `/huddle-test` skill guides the Coach through testing what is in staging, one Issue at a time, in an order it explains (what others depend on first, what a person sees or touches before internal changes, other tools last). It gives plain steps with «You should see:» and «If you see something else:», runs what it can itself, and marks an Issue «tested in staging» only when the Coach says it passed. |
@@ -276,11 +277,11 @@ session cannot touch what customers use.
 | `huddle labels --issue <n> [--started \| --needs-decision] [--dry-run]` | Coach, Players | The same for one Issue (and, when it is closed, the Issues that wait for it); only the Coach assigns. `--started` adds `in progress` and `--needs-decision` adds `needs decision` in the same run, so the old status comes off at once. |
 | `huddle wait <n>` | Session | Waits in the background for the Coach's request on Issue `n`. |
 | `huddle take <n>` | Session | Marks the pending request 👀 and prints its prompt. |
-| `huddle pending [n]` | Anyone | Lists the requests nobody has done yet. |
+| `huddle pending [n]` | Anyone | Lists pending Coach requests for the Player. The Coach uses `/huddle-pending` for decisions and steps. |
 | `huddle progress [--json]` | Anyone | Shows how far each area (milestone) has come, as a percentage, and the total. |
 | `huddle areas [list \| set \| assign \| check]` | Coach | The mechanics behind `/huddle-areas`: lists the areas, creates or updates a milestone, puts an Issue in an area, and reports what needs fixing. Every write prints its change first and has `--dry-run` (see [Define the areas](docs/team-guide.md#define-the-areas-with-huddle-areas)). |
 | `huddle team [add <login> [--anyway] \| remove <login>]` | Coach | Lists the team with ✔/✖ for «exists» and «can be assigned», or adds or removes an assignee in `huddle.json` (see [Add or remove someone](docs/team-guide.md#add-or-remove-someone)). |
-| `huddle clean [--dry-run] [--no-fetch]` | Anyone, the hook | Removes the worktrees of finished Issues (clean, merged into the default branch, or into the staging branch when there is one, untouched for 24 hours) with their `node_modules`, so they never fill the disk. Starts by itself when a session opens (see [Old worktrees clean themselves](docs/team-guide.md#old-worktrees-clean-themselves)). |
+| `huddle clean [--dry-run] [--no-fetch]` | Anyone, the hook | Removes finished Claude Code and Codex worktrees of this repo (clean, merged into its configured base and untouched for 24 hours) and this repo's marked Huddle temporary folders that have been untouched for 24 hours. Starts by itself when a session opens (see [Old worktrees clean themselves](docs/team-guide.md#old-worktrees-clean-themselves)). |
 | `huddle land <pr> [--check]` | Coach, `/huddle-review` | With a staging branch (`staging_branch` in `huddle.json`): after a PR/MR is merged into staging, closes the Issues its body names (`Closes #N`) as completed; `--check` only looks. Safe to run twice; it never reopens an Issue. |
 | `huddle tested <issue>` | Coach, `/huddle-release` | With a staging branch: after an Issue landed in staging (closed, its PR merged there), posts the comment `✅ Tested in staging` on it and adds the label `tested in staging`. The comment is the evidence, the label only shows it; a mark older than the Issue's last staging merge is invalid. |
 | `huddle release [--json]` | Anyone, `/huddle-release` | With a staging branch: lists what is in staging and not yet released (merged PRs whose merge commit is not in the default branch) with their Issues, which of them are tested, and two warnings (commits that belong to no listed Issue; the default branch ahead of staging). Read-only. |
@@ -303,8 +304,8 @@ It also includes five focused base skills, adapted from MIT-licensed Superpowers
 `/huddle-verify`, `/huddle-answer-review`, and the Coach-only `/huddle-brainstorm`. They preserve Huddle's Issue,
 worktree, evidence, and review rules; see [the attribution](skills/THIRD-PARTY.md).
 
-- Status labels that move on their own: ready, assigned, in progress, in review, blocked, needs decision, and changes
-  requested from Coach.
+- Status labels that move on their own: ready, assigned, in progress, in review, blocked, paused, needs decision, and
+  changes requested from Coach. The board shows `paused` when the Coach pauses an Issue and restores its usual status when work resumes.
 - A dependency check before a session starts: if an Issue it depends on is not merged yet, the session does not begin.
 - Progress by area: milestones are the areas, and `huddle progress`, a pinned «Huddle progress» Issue and one line when a
   session opens show each area's percentage and the total (see the [team guide](docs/team-guide.md#progress)).

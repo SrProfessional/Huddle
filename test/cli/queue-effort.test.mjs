@@ -6,13 +6,13 @@ import { run } from '../../lib/cli/run.mjs';
 import { harness, CONFIG } from './harness.mjs';
 import { loadConfig } from '../../lib/cli/config.mjs';
 
-const body = (effort) => `## Depends on\n\n- None\n\n${effort ? `## Effort\n\n${effort}\n\n` : ''}## Allowed files\n\n- \`a.mjs\`\n`;
+const body = (effort, file = 'a.mjs') => `## Depends on\n\n- None\n\n${effort ? `## Effort\n\n${effort}\n\n` : ''}## Allowed files\n\n- \`${file}\`\n`;
 const world = (w) => {
   w.issue({ number: 42, title: 'Big one', body: body('3'), assignees: ['ana'], reviews: [51] });
   w.review({ number: 51, head: 'aaa' });
   w.issue({ number: 43, title: 'No effort', body: body(null), assignees: ['ana'], reviews: [52] });
   w.review({ number: 52, head: 'bbb' });
-  w.issue({ number: 47, title: 'A question', body: body('1'), labels: ['needs decision'] });
+  w.issue({ number: 47, title: 'A question', body: body('1', 'decision.mjs'), labels: ['needs decision'] });
   w.comment(47, { id: 1, author: 'ana', body: '❓ Decision for the Coach: which?', createdAt: '2026-11-10T10:00:00Z' });
 };
 

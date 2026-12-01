@@ -158,3 +158,33 @@ test('normalizePath: separators, trailing slash, drive letter and case by platfo
   assert.equal(normalizePath('/home/Ana/App/', { platform: 'linux' }), '/home/Ana/App');
   assert.equal(normalizePath('/', { platform: 'linux' }), '/');
 });
+
+test('clean includes registered Codex worktrees and keeps unfinished or foreign paths', () => {
+  const codexRoot = '/home/ana/.codex/worktrees';
+  const codex = (name, extra) => wt(name, { path: `${codexRoot}/${name}/app`, ...extra });
+  const done = codex('done');
+  const dirty = codex('dirty');
+  const unmerged = codex('unmerged');
+  const locked = codex('locked', { locked: true });
+  const fresh = codex('fresh');
+  const here = codex('here');
+  const elsewhere = wt('foreign', { path: `${codexRoot}-other/foreign/app` });
+  const alias = codex('link');
+  const insideAlias = codex('link-within-root');
+  const outsideAlias = wt('alias-into-root', { path: '/elsewhere/link' });
+  const result = byPath(plan([done, dirty, unmerged, locked, fresh, here, elsewhere, alias, insideAlias, outsideAlias], {
+    codexRoot,
+    cwd: `${here.path}/subdir`,
+    canonical: (p) => new Map([[alias.path, '/elsewhere/app'], [insideAlias.path, done.path],
+      [outsideAlias.path, done.path]]).get(p) ?? p,
+    isClean: (p) => p !== dirty.path,
+    isMerged: (head) => head !== unmerged.head,
+    touchedAt: (p) => NOW - (p === fresh.path ? 1 : 48) * HOUR,
+  }));
+  assert.equal(result[done.path].remove, true);
+  for (const [worktree, reason] of [[dirty, /uncommitted/], [unmerged, /not merged/], [locked, /locked/],
+    [fresh, /24 hours/], [here, /current/], [elsewhere, /outside/], [alias, /outside/],
+    [insideAlias, /outside/], [outsideAlias, /outside/]]) {
+    assert.match(result[worktree.path].reason, reason);
+  }
+});

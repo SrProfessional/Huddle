@@ -32,13 +32,14 @@
     "labels": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional renames of the seven status labels.",
+      "description": "Optional renames of the eight status labels.",
       "properties": {
         "ready": { "type": "string", "minLength": 1 },
         "assigned": { "type": "string", "minLength": 1 },
         "progress": { "type": "string", "minLength": 1 },
         "review": { "type": "string", "minLength": 1 },
         "blocked": { "type": "string", "minLength": 1 },
+        "paused": { "type": "string", "minLength": 1 },
         "decision": { "type": "string", "minLength": 1 },
         "changes": { "type": "string", "minLength": 1 }
       }
