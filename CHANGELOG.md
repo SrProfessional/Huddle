@@ -5,6 +5,73 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-11-30
+
+Every change merged after the `v1.0.6` tag. The [1.0.6] entries for #356 (follow-up), #367 and #374 describe changes that first ship in 1.0.7: their PRs merged after the v1.0.6 tag.
+
+### Added
+
+- A busy Codex chat no longer fills with outdated Huddle wake messages. Each watch (Player and Coach) keeps a record per chat of the wake it
+  queued that the chat has not read, and queues no other until the chat reads the state (`huddle next` or `huddle queue`); the next change then
+  queues one. The wake text is a pointer to the current state, and `huddle-play` and `huddle-watch` end in one line when nothing is left (Issue #410).
+
+- Session-start cleanup includes finished Codex worktrees and old repository-owned Huddle temporary folders.
+  Dry runs report candidates and kept reasons (Issue #401).
+
+- The Issue board shows `paused` when the Coach pauses an Issue and restores its usual status on resume. Dependencies
+  of paused Issues and work waiting on them still follow the existing merge rules (Issue #400).
+
+- Issues and reviews run in parallel in Codex (Issue #404). `$huddle-play` with no number starts one subagent per ready Issue up to the capacity, in the same step, and refills it as soon as one ends; without background subagents it says so with evidence and uses several Codex threads. The Coach's watch and `$huddle-review` review independent PRs in parallel, one subagent per PR, keeping the merge order and the one-watch rule.
+
+- `/huddle-pending` (`$huddle-pending` in Codex) lists pending decisions and steps on demand and presents them one at a time
+  with the Issue, area, held work and reason. A Coach or Both session also recognizes «what is pending?» and «¿qué pendientes hay?» (Issue #356).
+
+- `huddle queue` gives each waiting decision and pending step its area, the work it holds, the question or action, the reason,
+  the recommendation when recorded, and its age. Both the text and JSON output reuse the Issue listing and comments on GitHub
+  and GitLab (Issue #399).
+
+- Codex Huddle selectors stay open while decisions are pending (Issue #356 follow-up, PR #366), and Codex's available selector is used for required decisions in staging tests, guided steps, reviews and role selection (Issue #367, PR #368).
+
+- A Player completion wake follows the conversation goal: the session takes the next authorized step or asks one concrete question (Issue #369, PR #370).
+
+- Huddle decisions stay clear and answerable during active turns, and an open selector is preserved (Issue #383, PR #384).
+
+- The Player queue shows the last machine that worked an Issue and offers a safe handoff that is verified before it goes on (Issue #385, PR #386).
+
+- A configured local Codex notification connection is accepted for Huddle's reactivation (Issue #373, PR #396), and the verified macOS Codex Desktop reactivation is documented (Issue #397, PR #398).
+
+- The Player capacity is 8 effort points (PR #411).
+
+### Changed
+
+- The release evidence and the worktree cleanup documentation are refreshed (Issue #379, PR #380), the live Unity handoff verification for 1.0.6 is recorded (PR #372), and the verified Codex fixes of 1.0.6 are documented (PR #377).
+
+- The published Huddle history is integrated back into staging (Issue #394, PR #395).
+
+### Fixed
+
+- An unrelated `huddle next` or `huddle queue` run from a Codex thread no longer clears the unread wake record (Issue #415). Only the first read of
+  `$huddle-play` or `$huddle-watch` starting from a wake (`--wake-read`) does, so the «one unread wake per watch» promise of #410 holds while the chat checks the board for other reasons.
+
+- `huddle queue --wait` and `huddle next --wait` accept `--wake-read` and ignore it, as the design says, instead of ending with a usage error (Issue #417).
+
+- A stalled Huddle turn now advances independent work, routes the blocker to the session that can act and asks the creator when
+  their choice is needed. Once the answer is recorded, eligible work resumes without another prompt (Issue #403).
+
+- Codex keeps the Coach's «always» watch and the detached Player watch running after they wake a chat. The Coach's next turn
+  recovers a stopped watch, status reports its last check and the reason it stopped, and parallel play keeps its turn open
+  and refills capacity while subagents work (Issue #402).
+
+- Staging validation resumes after a proposed correction is discarded (Issue #374, PR #375).
+
+- Explicit pauses are honored for parked drafts and board status (Issue #381, PR #392 and the pause commits before it), and started Issues are restored after a pause while dependency review holds are preserved.
+
+- The Coach is woken when a held review becomes actionable (Issue #387, PR #388).
+
+- The Coach watch state is shared across linked Git worktrees (Issue #389, PR #390).
+
+- Each submitted Coach answer is saved before the next Codex question opens (Issue #391, PR #393).
+
 ## [1.0.6] - 2026-11-24
 
 ### Added
@@ -39,39 +106,6 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 - `$huddle-test` continues the current staging test round when the Coach discards a correction (Issue #374).
   It refreshes the staging list, keeps approvals intact, and advances to the next eligible independent Issue or its decision prompt.
-
-### Staging changes since the published release
-
-- A busy Codex chat no longer fills with outdated Huddle wake messages. Each watch (Player and Coach) keeps a record per chat of the wake it
-  queued that the chat has not read, and queues no other until the chat reads the state (`huddle next` or `huddle queue`); the next change then
-  queues one. The wake text is a pointer to the current state, and `huddle-play` and `huddle-watch` end in one line when nothing is left (Issue #410).
-
-- An unrelated `huddle next` or `huddle queue` run from a Codex thread no longer clears the unread wake record (Issue #415). Only the first read of
-  `$huddle-play` or `$huddle-watch` starting from a wake (`--wake-read`) does, so the «one unread wake per watch» promise of #410 holds while the chat checks the board for other reasons.
-
-- `huddle queue --wait` and `huddle next --wait` accept `--wake-read` and ignore it, as the design says, instead of ending with a usage error (Issue #417).
-
-- Session-start cleanup includes finished Codex worktrees and old repository-owned Huddle temporary folders.
-  Dry runs report candidates and kept reasons (Issue #401).
-
-- The Issue board shows `paused` when the Coach pauses an Issue and restores its usual status on resume. Dependencies
-  of paused Issues and work waiting on them still follow the existing merge rules (Issue #400).
-
-- A stalled Huddle turn now advances independent work, routes the blocker to the session that can act and asks the creator when
-  their choice is needed. Once the answer is recorded, eligible work resumes without another prompt (Issue #403).
-
-- Codex keeps the Coach's «always» watch and the detached Player watch running after they wake a chat. The Coach's next turn
-  recovers a stopped watch, status reports its last check and the reason it stopped, and parallel play keeps its turn open
-  and refills capacity while subagents work (Issue #402).
-
-- Issues and reviews run in parallel in Codex (Issue #404). `$huddle-play` with no number starts one subagent per ready Issue up to the capacity, in the same step, and refills it as soon as one ends; without background subagents it says so with evidence and uses several Codex threads. The Coach's watch and `$huddle-review` review independent PRs in parallel, one subagent per PR, keeping the merge order and the one-watch rule.
-
-- `/huddle-pending` (`$huddle-pending` in Codex) lists pending decisions and steps on demand and presents them one at a time
-  with the Issue, area, held work and reason. A Coach or Both session also recognizes «what is pending?» and «¿qué pendientes hay?» (Issue #356).
-
-- `huddle queue` gives each waiting decision and pending step its area, the work it holds, the question or action, the reason,
-  the recommendation when recorded, and its age. Both the text and JSON output reuse the Issue listing and comments on GitHub
-  and GitLab (Issue #399).
 
 ## [1.0.5] - 2026-11-24
 

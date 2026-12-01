@@ -461,6 +461,20 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.7
+
+Preparation for the changes since v1.0.6 (see the `## [1.0.7]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.7`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| Pending decisions and steps on demand (`/huddle-pending`, #356, #399) | | | |
+| Paused Issues on the board and after a pause (#381, #400) | | | |
+| Codex watch, wake and parallel work (#402, #404, #410, #415, #417) | | | |
+| Codex cleanup of worktrees and Huddle temporary folders (#401) | | | |
+| Stalled turns, Coach answers and selectors (#366, #367, #383, #391, #403) | | | |
+| Player queue handoff and capacity 8 (#385, #411) | | | |
+
 ### Results 1.0.6
 
 Preparation for the changes since v1.0.5. The Coach marked the eleven Issues tested in staging, as recorded in
