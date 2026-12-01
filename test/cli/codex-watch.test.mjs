@@ -334,3 +334,17 @@ test('#438: the newest installed version is read from the plugin cache next to t
   assert.equal(latestInstalledVersion(root, { readdir, read }), '1.0.10');
   assert.equal(latestInstalledVersion('/work/Huddle', { readdir, read }), null, 'a clone is never «old»');
 });
+
+test('#438: a Coach watch started in Codex records the version it runs, and huddle status names it', async () => {
+  const started = [];
+  const h = mk({ setup: () => {}, rounds: 1 });
+  Object.assign(h.ctx, { pid: 100, isAlive: () => true, pluginRoot: '/plugin', startDetached: (args) => { started.push(args); return 101; } });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.8' }));
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300', '--codex'], h.ctx), 0);
+  let shown = '';
+  h.ctx.pid = 101;
+  h.ctx.sleep = async () => { h.out.length = 0; await run(['status'], h.ctx); shown = h.text(); throw new Error('stop'); };
+  await run(started[0], h.ctx).catch(() => {});
+  assert.match(shown, /watch: on, in Codex, .*\(version 1\.0\.8\)/);
+});
