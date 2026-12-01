@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Fixed
+
+- The `why` of a waiting decision in `huddle queue` holds only the «What is blocked» text, as plain text. A separate «Why:» paragraph is no longer mixed in and is used only when there is no «What is blocked» part (Issue #424).
+
 ## [1.0.7] - 2026-11-30
 
 Every change merged after the `v1.0.6` tag. The [1.0.6] entries for #356 (follow-up), #367 and #374 describe changes that first ship in 1.0.7: their PRs merged after the v1.0.6 tag.

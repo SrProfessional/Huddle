@@ -101,3 +101,15 @@ test('older decision comments can put the blocked work in the opening prose', ()
     at: '2026-11-29T10:00:00Z',
   });
 });
+
+test('a separate Why paragraph does not mix into the What is blocked text', () => {
+  const at = '2026-11-29T10:00:00Z';
+  const both = queue.decisionDetails([
+    { body: '❓ Decision for the Coach: Which one?\n\n**What is blocked.** The **sandbox** run is on hold.\n\n**Why:** Keys depend on it.\n\n**Options:**\n- A. Go.\n- B. Wait.', createdAt: at },
+  ]);
+  assert.equal(both.why, 'The sandbox run is on hold.');
+  const only = queue.decisionDetails([
+    { body: '❓ Decision for the Coach: Which one?\n\n**Why:** Keys depend on it.\n\n**Options:**\n- A. Go.', createdAt: at },
+  ]);
+  assert.equal(only.why, 'Keys depend on it.');
+});
