@@ -128,7 +128,7 @@ test('the versions are 1.0.8 and the CHANGELOG has an empty «Unreleased» secti
   assert.ok(!c.includes('### Staging changes since the published release'), 'the staging block moved into 1.0.8');
   const notes = c.slice(c.indexOf('## [1.0.8]'), c.indexOf('## [1.0.7]'));
   // Every PR merged since v1.0.7 is named by its Issue.
-  for (const issue of [424, 427]) assert.ok(notes.includes(`#${issue}`), `missing release notes for #${issue}`);
+  for (const issue of [424, 427, 431]) assert.ok(notes.includes(`#${issue}`), `missing release notes for #${issue}`);
   const notes107 = c.slice(c.indexOf('## [1.0.7]'), c.indexOf('## [1.0.6]'));
   for (const issue of [366, 367, 368, 369, 370, 372, 373, 374, 379, 381, 383, 385, 387, 389, 391, 394, 397, 399, 400, 401, 402, 403, 404, 410, 411, 415, 417]) {
     assert.ok(notes107.includes(`#${issue}`), `missing release notes for #${issue}`);

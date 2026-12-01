@@ -7,7 +7,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [1.0.8] - 2026-11-30
 
-Every change merged after the `v1.0.7` tag (PRs #426 and #428).
+Every change merged after the `v1.0.7` tag (PRs #426, #428 and #432).
 
 ### Fixed
 

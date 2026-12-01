@@ -468,7 +468,7 @@ after the smoke test above and before tagging `v1.0.8`.
 
 | Section | GitHub | GitLab | Notes |
 |---|---|---|---|
-| The queue's «why» in `/huddle-pending` (#424, #427) | | | |
+| The queue's «why» in `/huddle-pending` (#424, #427, #431) | | | |
 
 ### Results 1.0.7
 
