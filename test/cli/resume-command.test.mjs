@@ -298,3 +298,57 @@ test('the usage line lists --accept and --decline; both need an offer id', async
   assert.equal(await run(['update', '--accept'], r.h.ctx), 2);
   r.done();
 });
+
+// Issue #459: the status line command holds the path of one plugin version; a plugin update removes that folder. `huddle update` (run by the new version)
+// points it at itself, keeping the person's chained command, and `huddle doctor` warns when the path no longer exists.
+import { fileURLToPath } from 'node:url';
+const NEW_BIN = fileURLToPath(new URL('../../bin/huddle', import.meta.url));
+const OLD_BIN = '/gone/plugins/cache/huddle/huddle/1.0.8/bin/huddle';
+const ours = (bin) => `node "${bin}" resume --statusline`;
+const chained = (bin) => `input=$(cat); printf '%s' "$input" | ${ours(bin)} >/dev/null; printf '%s' "$input" | { my-line.sh; }`;
+const lineOf = (rd) => JSON.parse(rd(LOCAL)).statusLine;
+
+test('after a plugin update, `huddle update` points the status line at the new version and keeps the chained command and the other keys', async () => {
+  const { h, ready, rd, put, done } = offerRepo();
+  await ready;
+  put(LOCAL, JSON.stringify({ permissions: { allow: ['Bash(ls)'] }, statusLine: { type: 'command', padding: 1, command: chained(OLD_BIN) } }));
+  const r = await say(h, ['update', '--json']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(lineOf(rd).command, chained(NEW_BIN));
+  assert.equal(lineOf(rd).padding, 1);
+  assert.deepEqual(JSON.parse(rd(LOCAL)).permissions, { allow: ['Bash(ls)'] });
+  assert.deepEqual(JSON.parse(r.text).statusLineRefreshed, { from: [OLD_BIN], to: NEW_BIN });
+  const again = await say(h, ['update', '--json']);
+  assert.equal(JSON.parse(again.text).statusLineRefreshed, undefined, 'nothing to refresh the second time');
+  done();
+});
+
+test('the refresh also works for a plain Huddle status line, never touches a status line that is not Huddle\'s, and --check or --dry-run write nothing', async () => {
+  const { h, ready, rd, put, done } = offerRepo();
+  await ready;
+  put(LOCAL, JSON.stringify({ statusLine: { type: 'command', command: ours(OLD_BIN) } }));
+  await say(h, ['update', '--check']);
+  await say(h, ['update', '--dry-run']);
+  assert.equal(lineOf(rd).command, ours(OLD_BIN));
+  await say(h, ['update']);
+  assert.equal(lineOf(rd).command, ours(NEW_BIN));
+  put(LOCAL, JSON.stringify({ statusLine: { type: 'command', command: 'my-line.sh' } }));
+  await say(h, ['update']);
+  assert.equal(lineOf(rd).command, 'my-line.sh');
+  put(LOCAL, '{not json');
+  assert.equal((await say(h, ['update'])).code, 0, 'a broken settings file never fails the update');
+  assert.equal(rd(LOCAL), '{not json');
+  done();
+});
+
+test('huddle doctor warns when the status line points to a version folder that no longer exists, and is quiet otherwise', async () => {
+  const { h, ready, put, done } = offerRepo();
+  await ready;
+  assert.doesNotMatch((await say(h, ['doctor'])).text, /status line/);
+  put(LOCAL, JSON.stringify({ statusLine: { type: 'command', command: chained(OLD_BIN) } }));
+  const warn = (await say(h, ['doctor'])).text;
+  assert.match(warn, /⚠ status line: .*\/gone\/plugins\/cache\/huddle\/huddle\/1\.0\.8\/bin\/huddle.*no longer exists.*\/huddle-update/);
+  put(LOCAL, JSON.stringify({ statusLine: { type: 'command', command: chained(NEW_BIN) } }));
+  assert.match((await say(h, ['doctor'])).text, /✔ status line: .*exists/);
+  done();
+});
