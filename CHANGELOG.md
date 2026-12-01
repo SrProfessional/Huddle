@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Fixed
+
+- A Codex watch bound to a closed chat or to an older plugin version no longer keeps the watch and wakes nobody (Issue #438). The Coach's and the Player's Codex watches stop and free the watch when their chat is gone (or the same delivery error repeats) and when a newer Huddle is installed; a new session takes over, with no question, a watch whose last delivery failed; `huddle status` and `huddle doctor` show why a watch stopped and the version a running one uses.
+
 ## [1.0.8] - 2026-11-30
 
 Every change merged after the `v1.0.7` tag (PRs #426, #428 and #432).
