@@ -39,7 +39,11 @@ test('the Coach: one visible line with the count and the numbers, and the contex
   assert.match(j.systemMessage, /\/huddle-watch/);
   assert.equal(j.hookSpecificOutput.hookEventName, 'SessionStart');
   assert.match(j.hookSpecificOutput.additionalContext, /PRs to review #51, #52/);
-  assert.match(j.hookSpecificOutput.additionalContext, /nothing until/i);
+  assert.match(j.hookSpecificOutput.additionalContext, /Review, merge or triage nothing until/i);
+  // Issue #437: a waiting decision is asked in the same turn, whatever the first request is (even one that turns the watch off).
+  assert.match(j.hookSpecificOutput.additionalContext, /ask each waiting decision.*?same turn.*?whatever the first request/i);
+  assert.match(j.hookSpecificOutput.additionalContext, /huddle queue --json/);
+  assert.match(j.hookSpecificOutput.additionalContext, /Pending decisions: #n, #m/);
   assert.deepEqual(h.writes, []);
 });
 

@@ -112,7 +112,7 @@ test('a «Results 0.3.0» table with GitHub and GitLab columns covers the new pa
   assert.ok(!smoke.includes('11. Clean up'), '«Clean up» moved to 12');
 });
 
-test('the versions are 1.0.8 and the CHANGELOG has an empty «Unreleased» section above «1.0.8»', () => {
+test('the versions are 1.0.8 and the CHANGELOG has an «Unreleased» section (it may hold entries) above «1.0.8»', () => {
   for (const f of ['package.json', '.claude-plugin/plugin.json']) assert.equal(JSON.parse(readFileSync(path.join(root, f), 'utf8')).version, '1.0.8', f);
   const m = JSON.parse(readFileSync(path.join(root, '.claude-plugin/marketplace.json'), 'utf8'));
   assert.ok(m.plugins.every((p) => p.version === '1.0.8'));
@@ -120,8 +120,8 @@ test('the versions are 1.0.8 and the CHANGELOG has an empty «Unreleased» secti
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.0\] - \d{4}-\d{2}-\d{2}/);
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.8\] - \d{4}-\d{2}-\d{2}/);
   assert.ok(c.indexOf('## [Unreleased]') < c.indexOf('## [1.0.8]'));
-  assert.equal(c.slice(c.indexOf('## [Unreleased]') + '## [Unreleased]'.length, c.indexOf('## [1.0.8]')).trim(), '', '[Unreleased] is empty');
-  assert.equal(c.match(/^## \[(\d[^\]]*)\]/m)[1], '1.0.8', 'the newest released section is 1.0.8');
+  // Issue #437: [Unreleased] may hold entries; the newest released section must be the version in package.json (below).
+  assert.equal(c.match(/^## \[(\d[^\]]*)\]/m)[1], JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version, 'the newest released section is the version in package.json');
   assert.ok(c.indexOf('## [1.0.8]') < c.indexOf('## [1.0.7]'));
   assert.ok(c.indexOf('## [1.0.7]') < c.indexOf('## [1.0.6]'));
   assert.ok(c.indexOf('## [1.0.6]') < c.indexOf('## [1.0.5]'));
