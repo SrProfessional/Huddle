@@ -47,7 +47,7 @@ touched. That command reads and writes only files (no login, no network). Read t
 
 - **`status` is `updated`** and `pendingQuestions` is empty: it already did the work. Ask any `offers` entry (step 4), then go to step 5.
 - **`status` is `questions`** (exit code 3): it changed **nothing**. Go to step 4.
-- **`status` is `up-to-date`**: nothing changed. Say so, make no branch or PR, and leave the worktree, but still ask a waiting `offers` entry (step 4).
+- **`status` is `up-to-date`**: nothing changed. Say so, ask for nothing, make no branch or PR, and leave the worktree; only a waiting `offers` entry is still asked (step 4).
 
 If it fails, show its message (for example «there is no huddle.json here») and stop.
 

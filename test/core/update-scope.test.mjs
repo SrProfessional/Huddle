@@ -82,7 +82,7 @@ test('the update skill asks the offers also when the status is up-to-date or upd
   const t = readSkill(new URL('../../skills/huddle-update/SKILL.md', import.meta.url), 'utf8');
   const step3 = t.slice(t.indexOf('- **`status` is `updated`**'), t.indexOf('## 4. Questions'));
   assert.match(step3, /offers/);
-  assert.match(step3, /up-to-date[^\n]*(still|offers)/i);
+  assert.match(step3, /up-to-date[^\n]*`offers` entry is still asked/);
   assert.match(t, /In every path where `update --json` returned `offers`/);
   assert.match(t, /nothing is written before the choice/);
   assert.match(t, /remembered on this machine, not asked again/);

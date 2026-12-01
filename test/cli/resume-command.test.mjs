@@ -179,6 +179,7 @@ const LOCAL = '.claude/settings.local.json';
 // hermetic git: the machine's own global ignore file must not decide whether the file counts as ignored
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+process.env.XDG_CONFIG_HOME = mkdtempSync(path.join(tmpdir(), 'huddle-xdg-'));
 function offerRepo() {
   const dir = mkdtempSync(path.join(tmpdir(), 'huddle-offer-'));
   setup(dir, { platform: 'github', project: 'acme/app', ai_manager: 'boss', assignees: ['ana'], max_open_per_person: 2 });
