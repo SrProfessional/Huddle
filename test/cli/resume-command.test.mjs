@@ -112,3 +112,58 @@ test('bad arguments are refused', async () => {
     assert.equal((await say(h, args)).code, 2, args.join(' ')); // the usage line, as for every command
   }
 });
+
+// Issue #455: `huddle resume --statusline` reads the status line JSON on stdin.
+const sl = (five) => JSON.stringify({ session_id: 'S1', rate_limits: { five_hour: { resets_at: five / 1000 } } });
+const withStdin = (h, text) => { h.ctx.readStdin = () => text; };
+
+test('--statusline records the reset from the status line JSON, prints one line and the plan then schedules at reset + 1 minute', async () => {
+  const { h, ready } = mk();
+  await ready;
+  withStdin(h, sl(RESET));
+  const r = await say(h, ['resume', '--statusline']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.text.split('\n').length, 1);
+  assert.match(r.text, /^Huddle \u00b7 limit resets \d{4}-\d\d-\d\d \d\d:\d\d \u00b7 resume \d{4}-\d\d-\d\d \d\d:\d\d$/);
+  const plan = await json(h);
+  assert.equal(plan.resetAt, RESET);
+  assert.equal(plan.action, 'schedule');
+  assert.equal(plan.source, 'statusline');
+});
+
+test('--statusline keeps the scheduled jobs, and writes nothing when the reset did not change', async () => {
+  const { h, ready } = mk();
+  await ready;
+  withStdin(h, sl(RESET));
+  await say(h, ['resume', '--statusline']);
+  await run(['resume', '--scheduled', 'job1'], h.ctx);
+  const before = h.writes.length;
+  await say(h, ['resume', '--statusline']);
+  assert.equal(h.writes.length, before, 'no write for the same reset');
+  assert.equal((await json(h)).action, 'keep');
+  withStdin(h, sl(RESET + 3600000));
+  await say(h, ['resume', '--statusline']);
+  assert.equal((await json(h)).action, 'replace', 'a new reset time keeps the old job to delete');
+});
+
+test('--statusline with bad input prints a neutral line, exits 0 and changes nothing; no secret is printed', async () => {
+  const { h, ready } = mk();
+  await ready;
+  for (const bad of ['', 'garbage', JSON.stringify({ token: 'sk-secret-9', rate_limits: 5 })]) {
+    withStdin(h, bad);
+    const r = await say(h, ['resume', '--statusline']);
+    assert.equal(r.code, 0);
+    assert.equal(r.text, 'Huddle \u00b7 limit reset unknown');
+    assert.equal(r.err, '');
+    assert.doesNotMatch(r.text, /secret/);
+  }
+  h.ctx.readStdin = () => { throw new Error('no stdin'); };
+  assert.equal((await say(h, ['resume', '--statusline'])).code, 0);
+  assert.equal((await json(h)).resetAt, null);
+});
+
+test('--statusline takes no other argument', async () => {
+  const { h, ready } = mk();
+  await ready;
+  assert.notEqual((await say(h, ['resume', '--statusline', '--clear'])).code, 0);
+});

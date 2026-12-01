@@ -1,7 +1,7 @@
 // Issue #453: the next reset of the usage limit and the one-shot resume that follows it (docs/design.md §26). Pure functions, fakes only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RESUME_DELAY_MS, parseReset, resumeAtOf, cronOf, promptFor, setReset, setScheduled, planResume, resumeText } from '../../lib/core/resume.mjs';
+import { RESUME_DELAY_MS, clock, parseReset, resumeAtOf, cronOf, promptFor, setReset, setScheduled, planResume, resumeText, fromStatusLine, statusLineText, statusLineOffer } from '../../lib/core/resume.mjs';
 
 const local = (...p) => new Date(...p).getTime(); // local time: the tests do not depend on the machine's time zone
 const NOW = local(2026, 11, 1, 23, 30); // 2026-12-01 23:30
@@ -117,4 +117,60 @@ test('the status line says when the resume is scheduled and when the limit reset
   assert.match(resumeText(p), /^resume scheduled at \d{4}-\d\d-\d\d 02:01 \(limit resets at \d{4}-\d\d-\d\d 02:00\)$/);
   const waiting = planResume({ state: setReset(null, RESET, NOW, 'manual'), key: KEY, role: 'coach', now: NOW });
   assert.match(resumeText(waiting), /^no resume scheduled yet: .*limit resets at .* 02:00/);
+});
+
+// Issue #455: the status line input feeds the reset time; nothing else of it is kept.
+const SL = (five, seven) => JSON.stringify({ session_id: 'x', model: { id: 'm' }, rate_limits: { five_hour: { used_percentage: 40, resets_at: five }, ...(seven !== undefined && { seven_day: { used_percentage: 5, resets_at: seven } }) } });
+
+test('the status line input gives the five-hour reset (and the seven-day one) in ms, and a line with the resume time', () => {
+  const r = fromStatusLine(SL(RESET / 1000, RESET / 1000 + 86400), NOW);
+  assert.equal(r.resetAt, RESET);
+  assert.equal(r.weeklyResetAt, RESET + 86400000);
+  assert.equal(statusLineText(r.resetAt), `Huddle \u00b7 limit resets ${clock(RESET)} \u00b7 resume ${clock(RESET + 60000)}`);
+});
+
+test('a status line without a usable reset, or not JSON, gives a neutral line and records nothing', () => {
+  for (const bad of ['', 'not json', '[]', '{}', JSON.stringify({ rate_limits: {} }), SL(NOW / 1000 - 5), SL('soon'), 'null']) {
+    const r = fromStatusLine(bad, NOW);
+    assert.equal(r.resetAt, null, bad);
+    assert.equal(statusLineText(r.resetAt), 'Huddle \u00b7 limit reset unknown');
+  }
+});
+
+test('the status line never carries anything of the input but the reset times', () => {
+  const r = fromStatusLine(JSON.stringify({ token: 'sk-secret-123', rate_limits: { five_hour: { resets_at: RESET / 1000, api_key: 'sk-secret-123' } } }), NOW);
+  assert.doesNotMatch(JSON.stringify(r) + statusLineText(r.resetAt), /secret/);
+});
+
+test('the offer sets the status line when there is none, and chains (never overwrites) when there is one', () => {
+  const none = statusLineOffer(null, '/p/huddle');
+  assert.equal(none.recommended, 'set');
+  assert.deepEqual(none.setting, { statusLine: { type: 'command', command: 'node "/p/huddle" resume --statusline' } });
+  assert.ok(none.options.includes('skip'));
+  const mine = statusLineOffer({ statusLine: { type: 'command', command: 'my-status.sh' } }, '/p/huddle');
+  assert.equal(mine.recommended, 'chain');
+  assert.equal(mine.setting.statusLine.command.includes('my-status.sh'), true);
+  assert.match(mine.setting.statusLine.command, /resume --statusline >\/dev\/null/);
+  assert.equal(statusLineOffer({ statusLine: { type: 'command', command: 'node "/p/huddle" resume --statusline' } }, '/p/huddle'), null, 'already set: nothing to offer');
+});
+
+test('update reports the offer, never writes the settings, and the offer is no pending question', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { offers } = await import('../../lib/setup/update.mjs');
+  const { QUESTIONS } = await import('../../lib/setup/questions.mjs');
+  const dir = mkdtempSync(path.join(tmpdir(), 'huddle-offer-'));
+  try {
+    assert.equal(offers(dir)[0].recommended, 'set', 'no settings file: set');
+    mkdirSync(path.join(dir, '.claude'));
+    const file = path.join(dir, '.claude', 'settings.json');
+    const mine = JSON.stringify({ statusLine: { type: 'command', command: 'my-status.sh' }, other: 1 });
+    writeFileSync(file, mine);
+    assert.equal(offers(dir)[0].recommended, 'chain');
+    assert.equal(readFileSync(file, 'utf8'), mine, 'the person\'s setting is untouched');
+    writeFileSync(file, 'not json');
+    assert.equal(offers(dir)[0].recommended, 'set');
+    assert.ok(!QUESTIONS.some((q) => q.id === 'status-line'), 'an offer, not a huddle.json question');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
