@@ -119,7 +119,9 @@ test('the versions are 1.0.7 and the CHANGELOG has an «Unreleased» section abo
   const c = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   // Work merged after the release (for example the website, Issue #56) lives under «Unreleased» until the next one.
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.0\] - \d{4}-\d{2}-\d{2}/);
-  assert.match(c, /## \[Unreleased\]\r?\n\s*## \[1\.0\.7\] - \d{4}-\d{2}-\d{2}/);
+  assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.7\] - \d{4}-\d{2}-\d{2}/);
+  assert.ok(c.indexOf('## [Unreleased]') < c.indexOf('## [1.0.7]'));
+  assert.equal(c.match(/^## \[(\d[^\]]*)\]/m)[1], '1.0.7', 'the newest released section is 1.0.7');
   assert.ok(c.indexOf('## [1.0.7]') < c.indexOf('## [1.0.6]'));
   assert.ok(c.indexOf('## [1.0.6]') < c.indexOf('## [1.0.5]'));
   assert.ok(!c.includes('### Staging changes since the published release'), 'the staging block moved into 1.0.7');
