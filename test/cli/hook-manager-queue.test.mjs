@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
-import { harness } from './harness.mjs';
+import { stepsBody } from '../../lib/core/steps.mjs';
+import { fakeNow, harness } from './harness.mjs';
 
 const MANAGED = '## Depends on\n\nNone.\n';
 const WRITES = new Set(['setLabels', 'ensureLabels', 'assign', 'merge', 'postComment', 'editComment', 'markTaken', 'createIssue', 'updateIssue', 'closeIssue', 'pinIssue']);
@@ -78,4 +79,42 @@ test('a failing login or a failing read: the hook still exits 0 and adds nothing
   const broken = mk({ setup: world, wrap: (a) => ({ ...a, openReviews: async () => { throw new Error('502'); } }) });
   assert.equal(await run(['hook'], broken.ctx), 0);
   assert.doesNotMatch(broken.text(), /wait for the Coach/);
+});
+
+// Issue #440: a waiting step is asked in the same turn too, and the «only informs» wording goes when the person has something to answer.
+const step = { do: 'Open the Editor.', see: 'The project opens.', else: 'Send a screenshot.' };
+const withStep = (extra = () => {}) => mk({
+  setup: (w) => {
+    w.issue({ number: 117, body: MANAGED, labels: ['in progress'], assignees: ['SrProfessional'] });
+    w.comment(117, { id: 1, author: 'ana', createdAt: '2026-11-24T10:00:00Z', body: stepsBody({ reason: 'The person has the device.', steps: [step] }) });
+    extra(w);
+  },
+});
+const startContext = async (h) => {
+  h.ctx.sharedDir = '/shared';
+  h.ctx.now = fakeNow('2026-11-24T11:00:00Z');
+  assert.equal(await run(['hook'], h.ctx), 0);
+  return out(h).hookSpecificOutput.additionalContext;
+};
+
+test('only a pending step waits: the start text says to ask it in the same turn', async () => {
+  const context = await startContext(withStep());
+  assert.match(context, /Run \/huddle-steps/);
+  assert.match(context, /ask each waiting decision and each pending step.*?same turn/i);
+  assert.match(context, /huddle queue --json/);
+  assert.doesNotMatch(context, /only informs/i);
+  assert.doesNotMatch(context, /Pending decisions: #n, #m/);
+});
+
+test('a step with a review waiting: it asks the step in the same turn and does not say «only informs»', async () => {
+  const context = await startContext(withStep((w) => { w.issue({ number: 42, body: MANAGED, assignees: ['ana'], reviews: [51] }); w.review({ number: 51 }); }));
+  assert.match(context, /ask each waiting decision and each pending step.*?same turn/i);
+  assert.doesNotMatch(context, /only informs/i);
+});
+
+test('a decision waiting: the text asks in the same turn and has no «only informs» wording', async () => {
+  const h = mk({ setup: world });
+  await run(['hook'], h.ctx);
+  assert.match(out(h).hookSpecificOutput.additionalContext, /same turn/i);
+  assert.doesNotMatch(out(h).hookSpecificOutput.additionalContext, /only informs/i);
 });
