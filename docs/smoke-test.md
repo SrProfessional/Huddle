@@ -461,6 +461,18 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.9
+
+Preparation for the changes since v1.0.8 (see the `## [1.0.9]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.9`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| The Codex watch lets go of closed chats and old versions, and tells a stale session to reload (#438/#445) | | | |
+| The Coach asks waiting decisions and steps in every turn (#437/#440) | | | |
+| `assign_areas`: the watch assigns only the chosen areas (#436/#443) | | | |
+| CHANGELOG union merge (#448) | | | |
+
 ### Results 1.0.8
 
 Preparation for the changes since v1.0.7 (see the `## [1.0.8]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block

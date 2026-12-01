@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-11-30
+
+Every change merged after the `v1.0.8` tag (PRs #439, #441, #442, #444, #446, #447 and #449).
+
 ### Added
 
 - `CHANGELOG.md` merges with git's union driver (`.gitattributes`), so two Issue PRs that each add an `[Unreleased]` line no longer conflict and cost a «merge staging» round. A duplicate or misplaced line is still checked in review (Issue #448).
