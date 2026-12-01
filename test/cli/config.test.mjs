@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadConfig, labelNames } from '../../lib/cli/config.mjs';
+import { run } from '../../lib/cli/run.mjs';
+import { harness, CONFIG, GITLAB_CONFIG } from './harness.mjs';
 
 const read = (text) => () => text;
 const load = (obj) => loadConfig('/repo', read(typeof obj === 'string' ? obj : JSON.stringify(obj)));
@@ -59,4 +61,29 @@ test('assign_areas is an optional list of area titles, empty by default', () => 
   assert.throws(() => load({ ...base, assign_areas: 'Content' }), /"assign_areas" must be of type array/);
   assert.throws(() => load({ ...base, assign_areas: [''] }), /"assign_areas\[0\]" must not be empty/);
   assert.throws(() => load({ ...base, assign_areas: [3] }), /"assign_areas\[0\]" must be of type string/);
+});
+
+// Issue #443: `huddle doctor` warns about each assign_areas entry that matches no milestone, from one milestone listing.
+const doctorOn = async (areas, gitlab = false) => {
+  const h = harness({ gitlab, config: { ...(gitlab ? GITLAB_CONFIG : CONFIG), assign_areas: areas }, setup: (w) => { w.milestone({ title: 'Content', description: '' }); } });
+  await run(['doctor'], h.ctx);
+  return h;
+};
+for (const gitlab of [false, true]) {
+  test(`doctor warns about an assign_areas entry that matches no milestone (${gitlab ? 'gitlab' : 'github'})`, async () => {
+    const h = await doctorOn(['Content', 'Contnet'], gitlab);
+    assert.match(h.text(), /⚠ assign_areas: "Contnet" matches no milestone/);
+    assert.doesNotMatch(h.text(), /"Content" matches no milestone/);
+  });
+  test(`doctor stays quiet for entries that match, ignoring case, spaces and «no area» (${gitlab ? 'gitlab' : 'github'})`, async () => {
+    const h = await doctorOn([' content ', 'No Area'], gitlab);
+    assert.doesNotMatch(h.text(), /matches no milestone/);
+  });
+}
+test('doctor reads the milestone listing once, whatever the number of entries', async () => {
+  let listed = 0;
+  const h = harness({ config: { ...CONFIG, assign_areas: ['A', 'B', 'C'] }, wrap: (a) => ({ ...a, listMilestones: (...x) => { listed++; return a.listMilestones(...x); } }) });
+  await run(['doctor'], h.ctx);
+  assert.equal(listed, 1);
+  assert.equal((h.text().match(/matches no milestone/g) ?? []).length, 3);
 });

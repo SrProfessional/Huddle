@@ -45,3 +45,11 @@ test('assign_areas: an Issue with no milestone is assigned only when the list ha
   assert.equal(inAssignAreas({ milestone: null }, ['Content']), false);
   assert.equal(inAssignAreas({ milestone: null }, ['Content', 'No Area']), true);
 });
+
+test('assign_areas: spaces around a name or a milestone title never stop a match (Issue #443)', () => {
+  assert.equal(inAssignAreas({ milestone: 'Content' }, ['Content ']), true);
+  assert.equal(inAssignAreas({ milestone: 'Content' }, [' content']), true);
+  assert.equal(inAssignAreas({ milestone: ' Content ' }, ['Content']), true);
+  assert.equal(inAssignAreas({ milestone: null }, [' No Area ']), true);
+  assert.equal(inAssignAreas({ milestone: 'Docs' }, ['Content ']), false);
+});
