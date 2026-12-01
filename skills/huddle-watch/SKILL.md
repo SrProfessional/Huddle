@@ -14,21 +14,27 @@ stop with one clear line («/huddle-watch is for the Coach») and change nothing
 
 **Another session holds the watch** (Issue #222, in Claude Code and in Codex): «already runs» means its loop is alive: say so in one line and stop. «took … to review … and has not checked since» means that session may be stuck (closed, or out of quota): when the person ran `/huddle-watch` themselves, ask the person «Another session took <what> <when> and has not come back. Take over?» and pass `--take-over` only on yes (with `--codex` too in Codex); on no, stop. The «always» start at a session start never passes `--take-over`: it only names the other session.
 
-**After you closed the chat or turned off the computer** (Issue #304): a new session simply runs `/huddle-watch` and nothing else; the old watch's files do not block it. When the process that held the watch is gone, or its heartbeat is stale, or the computer started after the session that held it was reviewing, Huddle takes the watch over by itself: it says nothing, asks nothing and never needs `--take-over`. Only a live owner keeps the one watch per repo. The first round also rebuilds the `--seen` keys that were lost with the old session: a PR/MR whose newest `Reviewed head: <sha>` line by the Coach is its current head is not reviewed again, and one with a new push is. A decision or a triage that still waits is told once again, because it still waits.
+**After you closed the chat or turned off the computer** (Issue #304): a new session simply runs `/huddle-watch` and nothing else; the old watch's files do not block it. When the process that held the watch is gone, or its heartbeat is stale, or the computer started after the session that held it was reviewing, Huddle takes the watch over by itself: it says nothing, asks nothing and never needs `--take-over`. Only a live owner keeps the one watch per repo. The first round also rebuilds the `--seen` keys that were lost with the old session: a PR/MR whose newest `Reviewed head: <sha>` line by the Coach is its current head is not reviewed again, and one with a new push is. A decision or a triage that still waits is told once again, because it still waits. A Codex watch also never keeps the watch with a closed chat or an old plugin (Issue #438): when its Codex chat is gone («no rollout found», «thread not found», or the same delivery error twice in a row) it stops, frees the watch and `huddle status` says «stopped: its Codex chat is gone»; when a newer plugin version is installed next to the one it runs, it stops at its next round («stopped: a newer Huddle is installed»), and a running watch shows its version. A new session takes over, with no question, a watch whose last delivery failed; a live owner whose delivery works is still respected. When a watch's output says `stopped` with `reason` `old-version`, the session runs an older Huddle than the installed one (a plugin update without a reload; Issue #445): say its `message` to the person once, in their language, and do not start the watch again in that session until it was reloaded (`/reload-plugins`, or a new Codex chat).
 
 The watch waits in the background with a small Node process (`queue --wait`), as a Player's session waits for its review: it uses
 **no Claude tokens while nothing waits**, and wakes this session only when something new waits. Nothing turns it on by itself, unless
 the Coach chose `/huddle-watch always`: then each of their sessions of this repo using Coach or Both, on this machine, starts it (the session start says so).
 
+## Every Coach turn (Issue #437)
+
+In every Coach or Both turn, whatever the first request is (`/huddle-watch always`, `/huddle-watch off`, `/huddle-watch status`, or anything else), read `queue --json` (run it as `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json`) before the turn ends and, in that same turn, ask each waiting decision and each pending step with context, as «Asking the person» below and `/huddle-pending` say, recording each ask with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" asked <n>`. Do it after what the person asked for (a refused or turned-off watch included), never instead of it. Turning the watch on or off never turns off asking. A turn that ends while a decision waits ends with «Pending decisions: #n, #m».
+
 ## Always (`/huddle-watch always`)
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --always` (a mark on this machine only, never in the repo: no PR, nobody else affected), then turn the
 watch on as in «On». Say that it will start again in sessions of this repo using Coach or Both on this machine until `/huddle-watch off`. When the
-session start says «the watch starts now, as you asked», do the same «On» steps before anything else.
+session start says «the watch starts now, as you asked», do the same «On» steps before anything else. If the person declines the watch, still follow «Every Coach turn (Issue #437)» before the turn ends.
+The watch never needs to be turned off to control assignment: to get work from only some areas, set `assign_areas` in `huddle.json` (Issue #436, `/huddle-areas`).
 
 ## On (`/huddle-watch` or `/huddle-watch <interval>`)
 
 An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`), allowed 2 to 60 (the wait takes it in seconds: `5m` is `300`, the default is `120`).
+With `assign_areas` set, each round assigns only ready Issues of those areas and says which it left; review, decisions and steps cover every area.
 
 1. For a manual «On» request, if this session already runs the watch's background wait, the watch is already on: do **not** start a second one; say it is on and its
    interval, and stop.
@@ -42,7 +48,7 @@ An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`
    for a decision or a triage already said. With no keys, leave `--seen` out.
 5. **When a one-time wait ends:** it prints `{ "waiting": [...] }` with only the new items: handle them («Each item»), then start the wait again
    (step 4) with the keys updated. It prints `{ "stopped": true }` after `/huddle-watch off`: say the watch is off and start nothing.
-   A wait that fails (the login, the network) ends with one line; say it once and start it again.
+   A wait that fails (the login, the network) ends with one line; say it once and start it again. Whatever you found, «Every Coach turn (Issue #437)» applies.
 
 ## The labels pass
 
@@ -74,16 +80,10 @@ anything. Docs/design.md §19 and §22.
 ## Off (`/huddle-watch off`) and status (`/huddle-watch status`)
 
 - **Off:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait-off` (the wait stops at its next round, even if this session lost its ID), stop
-  the background command too when its ID is known, and say it is off. Off also forgets «always»: it will not start again by itself. Nothing running: say so.
+  the background command too when its ID is known, and say it is off. Off also forgets «always»: it will not start again by itself. Nothing running: say so. Then follow «Every Coach turn (Issue #437)».
 - **What waits:** when someone asks what waits or what is in review, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue` first and answer from it; never answer from memory.
-- **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check and, if stopped, the reason recorded or inferred from its owner and heartbeat), whether «always» is set, and the Players' waits on this machine.
+- **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check and, if stopped, the reason recorded or inferred from its owner and heartbeat), whether «always» is set, and the Players' waits on this machine. Then follow «Every Coach turn (Issue #437)».
 
 ## Who does each step
 
-Before you hand a step to the person, check whether you can do it yourself with the tools and logins you have (`gh`, `glab`,
-and the repo's own tools). If you can, do it and report what you did. Only a step that needs something you cannot have goes to them: a second
-person's account, a payment, a secret, a phone or another device, a legal or business decision, a paid action they must
-approve, or a permission that was denied. Write that step as numbered «🙋 Only you» steps for someone with no technical
-background (docs/design.md §13): one action per step, a copy block for what is pasted, «You should see:» and «If you see
-something else:». Your closing message says what you did yourself, and its next step is either a step you will take or those
-🙋 steps. If a permission is denied or a credential is missing, stop and ask; never look for another way.
+Before you hand a step to the person, check whether you can do it yourself with the tools and logins you have (`gh`, `glab`, and the repo's own tools). If you can, do it and report what you did. Only a step that needs something you cannot have goes to them: a second person's account, a payment, a secret, a phone or another device, a legal or business decision, a paid action they must approve, or a permission that was denied. Write that step as numbered «🙋 Only you» steps for someone with no technical background (docs/design.md §13): one action per step, a copy block for what is pasted, «You should see:» and «If you see something else:». Your closing message says what you did yourself, and its next step is either a step you will take or those 🙋 steps. If a permission is denied or a credential is missing, stop and ask; never look for another way.

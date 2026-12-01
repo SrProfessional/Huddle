@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codexQueue } from '../../lib/cli/main.mjs';
-import { run } from '../../lib/cli/run.mjs';
+import { labelsFiles, run } from '../../lib/cli/run.mjs';
 import { harness } from './harness.mjs';
 
 const body = (effort, files) => `## Depends on\n\n- None\n\n## Effort\n\n${effort}\n\n## Allowed files\n\n${files.map((f) => `- \`${f}\``).join('\n')}\n`;
@@ -261,4 +261,86 @@ test('an unrelated huddle next from the Codex thread keeps the unread Player wak
   await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx);
   assert.equal(round, 6);
   assert.equal(sent.length, 2, 'one wake kept unread through the unrelated next (rounds 1 to 5), one after the skill start');
+});
+
+// Issue #438: a watch bound to a closed chat or to an older plugin version never keeps the watch.
+const NOW = Date.parse('2026-11-21T12:00:00Z');
+const GONE = 'failed to queue session message: thread/queue/add failed: failed to read thread: invalid thread-store request: no rollout found for thread id 01a21dcc-30';
+const FAILED_BEAT = { at: NOW - 60000, every: 120, lastError: 'could not queue the message into the Codex session (no rollout found for thread id x); trying again next round', errorAt: NOW - 1000 };
+
+test('#438: the Player watch stops and frees the watch when its Codex chat is gone, and huddle status says so', async () => {
+  const sent = [];
+  const h = mk({ rounds: 5 });
+  Object.assign(h.ctx, { pid: 101, isAlive: () => true, codexQueue: (thread, message) => { sent.push(thread); return { queued: false, resumed: false, error: GONE }; } });
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
+  assert.equal(sent.length, 1, 'one failed delivery to a gone thread ends it');
+  assert.equal(h.slept.length, 0);
+  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).playerOwner), '', 'the watch is free');
+  h.out.length = 0;
+  await run(['status'], h.ctx);
+  assert.match(h.text(), /player watch: stopped: its Codex chat is gone/);
+});
+
+test('#438: the same delivery error twice in a row also stops the watch', async () => {
+  const sent = [];
+  const h = mk({ rounds: 5 });
+  Object.assign(h.ctx, { pid: 101, isAlive: () => true, codexQueue: (thread) => { sent.push(thread); return { queued: false, resumed: false, error: 'codex queue ended with 1' }; } });
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
+  assert.equal(sent.length, 2);
+  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).playerOwner), '');
+});
+
+test('#438: a new session takes over, with no question, a Player watch whose last delivery failed; a healthy owner is still respected', async () => {
+  const a = mk({ setup: () => {} });
+  Object.assign(a.ctx, { pid: 100, isAlive: () => true });
+  const files = labelsFiles(a.ctx);
+  a.ctx.writeFile(files.playerOwner, JSON.stringify({ run: 'r1', pid: 100, at: NOW - 60000, tool: 'codex', session: 'P1' }));
+  a.ctx.writeFile(files.playerBeat, JSON.stringify(FAILED_BEAT));
+  const b = mk({ setup: () => {}, session: { tool: 'codex', id: 'P2' } });
+  Object.assign(b.ctx, { pid: 200, isAlive: () => true, startDetached: () => 201, readFile: a.ctx.readFile, writeFile: a.ctx.writeFile });
+  assert.equal(await run(['role', 'player'], b.ctx), 0);
+  assert.equal(await run(['next', '--wait', '--codex'], b.ctx), 0);
+  assert.equal(JSON.parse(a.ctx.readFile(files.playerOwner)).session, 'P2');
+  const c = mk({ setup: () => {}, session: { tool: 'codex', id: 'P3' } });
+  Object.assign(c.ctx, { pid: 300, isAlive: () => true, startDetached: () => 301, readFile: a.ctx.readFile, writeFile: a.ctx.writeFile });
+  assert.equal(await run(['role', 'player'], c.ctx), 0);
+  assert.equal(await run(['next', '--wait', '--codex'], c.ctx), 1, 'the new owner beats fine: it holds the watch');
+  assert.match(c.text(), /already runs in Codex \(another session\)/);
+});
+
+test('#438: a Player watch that sees a newer installed version exits at its next round, frees the watch and status names the versions', async () => {
+  const h = mk({ rounds: 5 });
+  Object.assign(h.ctx, { pid: 101, isAlive: () => true, pluginRoot: '/plugin', latestInstalledVersion: () => '1.0.8', codexQueue: () => assert.fail('no round runs') });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.6' }));
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
+  assert.equal(h.slept.length, 0);
+  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).playerOwner), '');
+  h.out.length = 0;
+  await run(['status'], h.ctx);
+  assert.match(h.text(), /player watch: stopped: a newer Huddle is installed \(it ran 1\.0\.6, installed is 1\.0\.8\)/);
+});
+
+test('#445: a session on an older version than the installed one gets the reload line once, and the watch does not loop', async () => {
+  const h = mk({ rounds: 5 });
+  Object.assign(h.ctx, { pid: 101, isAlive: () => true, pluginRoot: '/plugin', latestInstalledVersion: () => '1.0.8', codexQueue: () => assert.fail('no round runs') });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.6' }));
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  h.out.length = 0;
+  assert.equal(await run(['next', '--wait'], h.ctx), 0);
+  const line = 'Huddle 1.0.8 is installed; this session still runs 1.0.6. Run /reload-plugins (Claude Code) or open a new Codex chat, then start the watch again.';
+  assert.equal(h.text().split(line).length - 1, 1, 'the reload line is said exactly once');
+  assert.equal(h.slept.length, 0, 'no round and no waiting: the loop ends at once');
+});
+
+test('#438: a running Player watch shows the version it runs in huddle status', async () => {
+  let shown = '';
+  const h = mk({ setup: () => {}, sleep: async () => { h.out.length = 0; await run(['status'], h.ctx); shown = h.text(); throw new Error('stop'); } });
+  Object.assign(h.ctx, { pluginRoot: '/plugin' });
+  h.ctx.writeFile('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.8' }));
+  assert.equal(await run(['role', 'player'], h.ctx), 0);
+  await run(['next', '--wait'], h.ctx).catch(() => {});
+  assert.match(shown, /player watch: on, last check .*\(version 1\.0\.8\)/);
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
-import { harness } from './harness.mjs';
+import { harness, CONFIG, GITLAB_CONFIG } from './harness.mjs';
 
 // Issue #113: `huddle labels --issue <n>` reads and changes one Issue (and, when it is closed, the Issues that wait for it).
 const dep = (...ns) => `## Goal\n\nx\n\n## Depends on\n\n${ns.length ? ns.map((n) => `- #${n}`).join('\n') : '- None'}\n`;
@@ -150,3 +150,60 @@ for (const gitlab of [false, true]) {
     assert.match(h.errText(), /no such host/);
   });
 }
+
+// Issue #436: `assign_areas` limits the assignment step to the chosen areas; the rest stays ready and is named in one line.
+for (const gitlab of [false, true]) {
+  const withAreas = (areas) => ({ ...(gitlab ? GITLAB_CONFIG : CONFIG), ...(areas && { assign_areas: areas }) });
+  const areaWorld = (w) => {
+    w.issue({ number: 1, body: dep(), milestone: 'Content' });
+    w.issue({ number: 2, body: dep(), milestone: 'Docs' });
+    w.issue({ number: 3, body: dep() });
+  };
+  const assignedAfter = async (areas) => {
+    const h = harness({ gitlab, config: withAreas(areas), setup: areaWorld });
+    assert.equal(await run(['labels'], h.ctx), 0);
+    return { h, assigned: [1, 2, 3].filter((n) => h.world.assigneesOf(n).length > 0) };
+  };
+
+  test(`assign_areas [Content] assigns only that area and names the rest once (${gitlab ? 'gitlab' : 'github'})`, async () => {
+    const { h, assigned } = await assignedAfter(['content']);
+    assert.deepEqual(assigned, [1]);
+    assert.deepEqual(h.world.labelsOf(2), ['ready']);
+    assert.deepEqual(h.world.labelsOf(3), ['ready']);
+    assert.equal(h.text().split('\n').filter((l) => l.startsWith('not assigned (outside assign_areas): #2, #3')).length, 1);
+  });
+
+  test(`assign_areas with «no area» also assigns the Issues with no milestone (${gitlab ? 'gitlab' : 'github'})`, async () => {
+    const { h, assigned } = await assignedAfter(['Content', 'no area']);
+    assert.deepEqual(assigned, [1, 3]);
+    assert.match(h.text(), /not assigned \(outside assign_areas\): #2\b/);
+  });
+
+  test(`an empty or absent assign_areas assigns every area and prints no such line (${gitlab ? 'gitlab' : 'github'})`, async () => {
+    for (const areas of [[], undefined]) {
+      const { h, assigned } = await assignedAfter(areas);
+      assert.deepEqual(assigned, [1, 2, 3]);
+      assert.doesNotMatch(h.text(), /outside assign_areas/);
+    }
+  });
+
+  test(`the watch round and --no-assign: assign_areas changes nothing else (${gitlab ? 'gitlab' : 'github'})`, async () => {
+    const h = harness({ gitlab, config: withAreas(['Content']), setup: areaWorld });
+    assert.equal(await run(['labels', '--no-assign'], h.ctx), 0);
+    assert.deepEqual([1, 2, 3].filter((n) => h.world.assigneesOf(n).length > 0), []);
+    assert.doesNotMatch(h.text(), /outside assign_areas/);
+    assert.deepEqual(h.world.labelsOf(2), ['ready']);
+  });
+}
+
+test('doctor and status show assign_areas (Issue #436)', async () => {
+  const h = harness({ config: { ...CONFIG, assign_areas: ['Content'] } });
+  await run(['doctor'], h.ctx);
+  assert.match(h.text(), /assign: only Content/);
+  const s = harness({ config: { ...CONFIG, assign_areas: ['Content'] } });
+  assert.equal(await run(['status'], s.ctx), 0);
+  assert.match(s.text(), /assign: only Content/);
+  const none = harness();
+  await run(['doctor'], none.ctx);
+  assert.match(none.text(), /assign: every area/);
+});

@@ -10,7 +10,7 @@ request (a merge request on GitLab) and waits for the review on its own.
 The Coach and each Player may use either tool, at the same time: the sessions talk only through GitHub or GitLab. It
 works with GitHub and GitLab, including self-managed GitLab. **Website:** <https://srprofessional.github.io/Huddle/>.
 
-> **Status:** this checkout is Huddle 1.0.8. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
+> **Status:** this checkout is Huddle 1.0.9. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
 > for the downloadable version and the [changelog](CHANGELOG.md) for changes. The design is in [docs/design.md](docs/design.md).
 
 **Docs:** [roles](docs/roles.md) · [first day](docs/first-day.md) · [team guide](docs/team-guide.md) ·
@@ -273,7 +273,7 @@ session cannot touch what customers use.
 | `/huddle-dashboard` (`$huddle-dashboard` in Codex), which runs the `dashboard [--no-open]` command of the CLI | Anyone | Writes a private dashboard of this repo to `.huddle/dashboard/index.html` and opens it in the browser: Issues closed, tokens and what they would cost by API against the plans, cost per Issue and per effort point, pace (Issues closed per day, time from start to merge, review rounds), progress by area, who does what now and the releases, with a 7 days / 30 days / all filter. It stays on your machine; `.huddle/` is ignored by git. |
 | `/huddle-team` | Coach | Adds or removes a Player through a PR/MR and prints the message for the new person. |
 | `/huddle-areas` | Coach | Helps define the project's areas (milestones): proposes them, puts Issues in them, estimates what is missing and checks them later. |
-| `huddle labels [--dry-run]` | Coach, CI | Assigns ready Issues and keeps the status labels up to date. |
+| `huddle labels [--dry-run]` | Coach, CI | Assigns ready Issues and keeps the status labels up to date. With `assign_areas` in `huddle.json` (milestone titles, `no area` for Issues with no milestone) it assigns only ready Issues of those areas, so the watch can stay on while only some areas get work. |
 | `huddle labels --issue <n> [--started \| --needs-decision] [--dry-run]` | Coach, Players | The same for one Issue (and, when it is closed, the Issues that wait for it); only the Coach assigns. `--started` adds `in progress` and `--needs-decision` adds `needs decision` in the same run, so the old status comes off at once. |
 | `huddle wait <n>` | Session | Waits in the background for the Coach's request on Issue `n`. |
 | `huddle take <n>` | Session | Marks the pending request 👀 and prints its prompt. |

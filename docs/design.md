@@ -141,6 +141,9 @@ Replaces `docs/equipo/team.json`. No secrets ever go in it.
   (today's behaviour). Stored and validated only for now; see §21.
 - `labels_job`: optional; how the cloud labels job runs: `sessions` (the default when absent), `hourly` or `events`. Never asked:
   only written by hand. See §23.
+- `assign_areas`: optional (Issue #436); an array of milestone titles, matched ignoring case and surrounding spaces (Issue #443). Only ready Issues of these areas are assigned by
+  themselves (by the watch, `huddle labels` and the session start); the others stay `ready`. An Issue with no milestone counts as `no area`: it is
+  assigned only when the list holds that exact text. Absent or `[]` means every area. `huddle doctor` warns about each entry that matches no milestone, open or closed (from one milestone listing): «assign_areas: "Contnet" matches no milestone». See §22.
 - `labels`: optional renames. The defaults are the eight labels of §3, including `paused`.
 
 **On a branch with no `huddle.json` (Issue #179).** A branch made before Huddle was set up has no `huddle.json` (and no Huddle block in
@@ -681,6 +684,16 @@ holds only what depends on it: `holds` (its `--json` key, a list of Issue number
 Coach's session neither merges nor answers it while the decision waits. Reviews and merges of independent work go on. `queue` itself
 still writes nothing; only `asked` writes this one file.
 
+**Every Coach turn asks what waits, whatever the first request is (Issue #437).** Seen on 2026-12-01 in a Codex Coach session: #365 and #371 had
+`needs decision`, the first message was `$huddle-watch always`, the person declined the watch and the turn ended without asking either decision.
+Root cause: the «ask again at the start of each Coach turn» rule lived only under «Each item» of `huddle-watch`, which is reached through the «On»
+path (step 3, `queue --json`); the «always» (declined), «off» and «status» paths never read the queue. The Coach's session-start context
+(`managerStart`) also said to «answer ... nothing until they ask», which pushed the other way. Now `huddle-watch` has a section «Every Coach turn»
+that all its paths point to, `huddle-pending` repeats it, the managed block (§17) says it for every Coach or Both turn, and the session-start context
+for a waiting decision tells the session to read `huddle queue --json`, ask each waiting decision and pending step in the same turn (also one that
+turns the watch off), record each ask with `huddle asked <n>`, and end a turn that leaves a decision waiting with «Pending decisions: #n, #m».
+Turning the watch off turns off the watch, never the asking. The same hook serves Claude Code and Codex (§25).
+
 **`huddle queue [--json]`.** Read-only: it never writes a label, a comment or a file. The pure function
 `waitingFor({ open, openPrs, requests })` in `lib/core/queue.mjs` (`requests`: Issue number to `requestState`, as `plan` takes it) returns
 the items sorted by Issue number. Text output:
@@ -794,8 +807,10 @@ SessionStart hook (`huddle hook`) reads what waits with the same computation as 
 without the head commits), in parallel with its other reads and inside its time limit, and adds one visible line first, for example
 «Huddle: 4 things wait for the Coach: PRs to review #51, #52; a decision on #47; a bug report to triage #53. Type
 /huddle-review <pr>, or /huddle-watch to let this session check by itself.» (`MRs` and `!` on GitLab). Its `additionalContext` tells
-Claude to say it first, in the person's language, and to review, merge, answer or triage nothing until the person asks: the line only
-informs, because turning the watch on is the order to merge and that stays the Coach's explicit act. Nothing waiting, a Player's
+Claude to say it first, in the person's language, and to review, merge, answer or triage nothing until the person asks, because turning
+the watch on is the order to merge and that stays the Coach's explicit act. When a decision or a «🙋 Only you» step waits (also a step
+alone, Issue #440), the context says instead to ask each of them in the same turn, with context, as `/huddle-pending` does, and no
+longer says that the line «only informs»; with only reviews or triage waiting, the line only informs. Nothing waiting, a Player's
 login, no login or a failed read: the hook adds nothing. The login is read once for this line and the update notice.
 
 **What waiting costs.** A Player's waiting session (`huddle wait`) is a Node process on their computer that asks the platform every
@@ -814,6 +829,8 @@ right before pushing, after merging the base; the counts it reports are that las
 
 **A new session after a closed chat or a restart (Issue #304).** The watch lives in a session, so closing the chat or turning the computer off leaves its files behind: an owner record, a heartbeat, wait markers. None of them blocks a new session. The owner record carries the `pid` of the loop and the time of the claim; a new `queue --wait` takes the watch over, with no question and no `--take-over`, when the owner is dead: its process is gone while it was running, or the machine started after its claim (`ctx.bootTime`, the time of the last boot: a restart also ends the session that held the watch to review, which the loop's pid cannot show). A live owner on this machine keeps the one watch; an owner that took a PR to review and whose machine did not restart still asks for `--take-over` (its session may be reviewing, and no process says otherwise). The session start (`hook`) removes the wait markers whose process is gone, whose last round is older than the last boot, or that are stale with no pid, so `huddle status` stops warning «run /huddle-play n» for an Issue with nothing to resume; a Coach request that waits is still offered by the same start, because it is read from the Issue, not from the marker. The first round of a new watch has lost its `--seen` keys: for reviews it rebuilds them from the platform: a PR/MR whose newest `Reviewed head: <sha>` line, in a comment by the Coach's login, is its current head (a short sha counts) is not told again, and one with a new push is. A decision or a triage that still waits is asked again: it still waits. A plain `queue` read is unchanged. Known limit: the boot time is `now - os.uptime()`; a machine whose uptime does not count sleep may read its boot as later than it was and treat sessions from before a long sleep as gone.
 
+**A watch bound to a closed chat or an old plugin (Issue #438).** The owner check above reads only the pid, the boot and a fresh beat, and a delivery that fails forever still beats, so a Codex watch whose chat was deleted kept the one watch of the repo and woke nobody; a loop started before a plugin update also kept running the old code. Now the loop ends and frees the owner record in three cases, for the Coach's watch (`queue --wait --codex`) and the Player's (`next --wait --codex`): the delivery error says the thread is gone (`no rollout found`, `thread not found`, `invalid thread-store request`) or is the same twice in a row; or a newer plugin version is installed beside the running one (`ctx.latestInstalledVersion`: the sibling folders of the plugin cache, never a clone), checked before each round. It leaves `stopReason` (`chat-gone`, `old-version`, with both versions) in its beat, which `huddle status` and `huddle doctor` read as «stopped: its Codex chat is gone» or «stopped: a newer Huddle is installed (it ran A, installed is B)». The owner record carries `version`, shown for a running watch. A new session takes over with no question an owner whose beat shows a failed delivery (`could not queue the message into the Codex session`, newer than its last good beat), even when its pid lives (the evidence: a 1.0.6 loop kept a fresh beat for a gone thread); a live owner whose delivery works is still respected. **A session that was not reloaded (Issue #445).** The older-version exit is also the one a Claude Code session hits after `claude plugin update` without a reload: it still runs the old skills, so each watch it starts stops at once. The stop's output carries `message`, one line for the session: «Huddle <new> is installed; this session still runs <old>. Run /reload-plugins (Claude Code) or open a new Codex chat, then start the watch again.» `huddle-play` and `huddle-watch` say that line to the person once and do not start the watch again until the session was reloaded.
+
 **Every decision for the person is a multiple choice (Issue #321, asked by the Coach on 2026-11-24).** The Players' «❓ Decision for the Coach» comments and the Coach session's own questions were read as paragraphs and got lost, so Players stayed stopped for days. Each skill that asks the Coach (`/huddle-decide`, `/huddle-watch`, `/huddle-review`, `/huddle-release`, `/huddle-test`) says the same rule. A decision for the person is asked with the `AskUserQuestion` tool: up to 4 related questions in one call, each with 2 to 4 concrete options (a label plus its trade-off in one line), the recommended one first and marked «(Recommended)», never a yes/no wrapped in prose; the automatic «Other» stays. In OpenAI Codex the session uses Codex's own structured-question tool (`request_user_input`, with options and an «Other» answer) when it has it (it may exist only in Plan mode, so the tool list is checked at run time); with no such tool it writes the same question as a numbered list, the recommended option first, ending with «Other: tell me what you prefer» and the Issue numbers. `/huddle-decide` turns the newest «❓ Decision for the Coach:» comment into that question, keeping the Player's option letters or numbers in the labels. A question is never lost in either tool: a pending decision stays visible in `huddle queue` and in the «Stalled» block of `huddle next` (Issue #302) until answered, a Coach session that starts or wakes with decisions waiting asks them again once per session before anything else, and a message that asked and got no answer ends with «Pending decisions: #n, #m». A technical or process choice with a clear best answer is still taken by the Coach's session and said in one line; only how a real question to the person is shown changes.
 
 **Not here:** triaging bugs on its own, desktop or phone notifications, a cloud routine that runs with the
@@ -821,6 +838,8 @@ computer off, starting the watch when a session opens, a cheaper model for the r
 the most judgment).
 
 **A step that waits for the person stays in front of them (Issue #340).** `huddle queue` adds a block «Steps only you can do» (and the key `steps` in `--json`, left out when none waits): one line «waits for you: step i of n of #N: <action>» for each open Issue of the Coach's login that has a step pending (the order of `huddle steps`), with «(asked <n> times, last at <time>)» and «holds #a, #b». The Stalled block of `huddle next` (Issue #302) puts the same words before any other reason of that Issue, also a paused one, and `huddle queue` and `huddle steps` keep the line in the shared folder so `huddle status` repeats it («waits for you: …») for an hour with no network call. The ask uses the record of Issue #335: `huddle asked <n>` accepts an Issue that has a step pending as well as a waiting decision (the record of one is not dropped by asking the other), so the Coach's session and the watch ask the current step again once per turn and per wake, with «asked at <time>, still waiting», until it is closed. **Only the dependent work is held:** the Issue that waits for the step and what depends on it by «Depends on» or shares an allowed file with it (`CHANGELOG.md` alone is no share, as for decisions) do not go on, and a review of that work shows `heldBy` with `heldFor: "step"` («held: waits for the step on #N»); reviews and merges of independent work go on.
+
+**Assignment and the watch (Issue #436).** The watch never needs to be turned off to control which areas get work: `assign_areas` in `huddle.json` limits the assignment of its labels pass (§22) while it keeps handling decisions, reviews and steps in every area.
 
 ## 20. The version notice inside the skills: `huddle notice`
 
@@ -1012,6 +1031,12 @@ before the release): that GitHub creates a `CROSS_REFERENCED_EVENT` for a PR int
 `related_merge_requests` lists an MR into a non-default branch and needs the «Closes #N» in the description; a self-managed GitLab with
 a custom closing pattern; the size of the milestones query with the PR bodies.
 
+**CHANGELOG merges as a union (Issue #448).** Every Issue adds a line under `## [Unreleased]`, so two PRs that land on
+staging close together used to conflict on `CHANGELOG.md` and cost a «merge staging» round. `.gitattributes` sets
+`CHANGELOG.md merge=union`: git keeps the lines of both sides and never reports a conflict there. The union merge keeps
+every entry but does not judge them, so a duplicate or misplaced line (an entry under the wrong heading) is still checked
+in review.
+
 ## 22. The labels of one Issue: `huddle labels --issue <n>`
 
 The full `huddle labels` reads the whole repo: every open Issue, their dependencies, the comments of each managed Issue and the list
@@ -1042,6 +1067,12 @@ not read. The Issues are found with the same «Depends on» parser.
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
 `huddle.json`. For anyone else it prints «assignment skipped: only the Coach assigns» and goes on with the labels.
+
+**Only the chosen areas (Issue #436).** With `assign_areas` in `huddle.json`, the assignment step (the full pass, so also the watch's round and the
+session start's) skips the ready Issues whose milestone is not in the list (case ignored; `no area` stands for no milestone) and prints once
+«not assigned (outside assign_areas): #a, #b». They stay `ready` and unassigned. `labels --no-assign` and `labels --issue` are as before, and
+nothing else changes: review, decisions, steps and labels still cover every area. `huddle doctor` says «assign: only Content» (or «every area»),
+and `huddle status` shows it when set. The Coach changes it through a PR (`/huddle-areas`).
 
 **Scope.** A scoped pass reads and changes only Issues in scope. The full pass reconciles repo label definitions, and `huddle doctor`
 reports missing ones. When a scoped pass needs to apply `paused`, it creates that label if it is missing. With `--dry-run` it prints
@@ -1448,6 +1479,8 @@ next to a tool's update cache is still read, as the old ids are (#185), so an «
 already runs in <tool> (another session), last check <ago>: this session does not start a second one.» while the owner's heartbeat is
 fresh, or while the owner reviews: when the watch returns items it keeps the watch for 45 minutes, since the loop ends while its session
 reviews. The owning session may restart a stopped watch. `queue --wait-off` from an authorized Coach session frees it, and `huddle status` names the tool.
+
+**A Codex watch never outlives its chat or its plugin (Issue #438).** The Codex watches (Coach and Player) stop and free the watch when their thread is gone or a newer plugin is installed, and a new `$huddle-play` or `$huddle-watch` in another thread takes over, with no question, a watch whose last delivery failed. See §19 for the rules and how `huddle status` shows them. A watch that stops as older tells its session to reload (`message` in its output, Issue #445), and the session does not restart it before that.
 
 **The watch in Codex (Issues #212 and #402).** `queue --wait <s> [--seen <keys>] --codex` starts a detached process and returns.
 The launcher claims one run under a per-repo lock, records its PID, and gives the child the run it must still own before it polls
