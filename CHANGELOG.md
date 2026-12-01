@@ -40,7 +40,7 @@ Every change merged after the `v1.0.6` tag. The [1.0.6] entries for #356 (follow
 
 - A configured local Codex notification connection is accepted for Huddle's reactivation (Issue #373, PR #396), and the verified macOS Codex Desktop reactivation is documented (Issue #397, PR #398).
 
-- The Player capacity is 8 effort points (PR #411).
+- The Huddle repository's own `huddle.json` sets `capacity` to 8 effort points (PR #411). The default for other repositories stays 5.
 
 ### Changed
 
