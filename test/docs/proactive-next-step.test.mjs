@@ -165,3 +165,30 @@ test('a stalled turn keeps independent work moving and reaches a concrete action
     }
   }
 });
+
+// Issue #437: turning the watch off (or any other first request) never turns off asking what waits.
+test('every Coach turn reads the queue and asks what waits, on every path of huddle-watch', () => {
+  const watch = words(skill('huddle-watch'));
+  const turn = watch.match(/## Every Coach turn \(Issue #437\)(.*?)(?= ## )/)?.[1] ?? '';
+  assert.match(turn, /whatever the first request/i);
+  assert.match(turn, /`queue --json`|queue --json/);
+  assert.match(turn, /same turn/i);
+  assert.match(turn, /huddle-pending/);
+  assert.match(turn, /asked <n>/);
+  assert.match(turn, /Pending decisions: #n, #m/);
+  assert.match(turn, /turning the watch (?:on or )?off never turns off asking/i);
+  for (const path of ['Always (`/huddle-watch always`)', 'On (`/huddle-watch` or `/huddle-watch <interval>`)', 'Off (`/huddle-watch off`) and status (`/huddle-watch status`)']) {
+    const body = watch.split(`## ${path}`)[1]?.split(' ## ')[0] ?? '';
+    assert.match(body, /Every Coach turn \(Issue #437\)/, path);
+  }
+  assert.match(words(skill('huddle-pending')), /every Coach turn.*?whatever the first request/i);
+});
+
+test('the managed block asks waiting decisions and steps in every Coach or Both turn, also when the first request turns the watch off', () => {
+  const ask = section('The Coach\'s session asks questions as a multiple choice, and asks again');
+  assert.match(ask, /every Coach or Both turn, whatever the first request is, including one that turns the watch off/i);
+  assert.match(ask, /huddle queue --json/);
+  assert.match(ask, /Pending decisions: #n, #m/);
+  assert.equal(managed('CLAUDE.md'), block);
+  assert.equal(managed('AGENTS.md'), block);
+});

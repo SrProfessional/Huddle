@@ -20,11 +20,15 @@ The watch waits in the background with a small Node process (`queue --wait`), as
 **no Claude tokens while nothing waits**, and wakes this session only when something new waits. Nothing turns it on by itself, unless
 the Coach chose `/huddle-watch always`: then each of their sessions of this repo using Coach or Both, on this machine, starts it (the session start says so).
 
+## Every Coach turn (Issue #437)
+
+In every Coach or Both turn, whatever the first request is (`/huddle-watch always`, `/huddle-watch off`, `/huddle-watch status`, or anything else), read `queue --json` (run it as `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json`) before the turn ends and, in that same turn, ask each waiting decision and each pending step with context, as «Asking the person» below and `/huddle-pending` say, recording each ask with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" asked <n>`. Do it after what the person asked for (a refused or turned-off watch included), never instead of it. Turning the watch on or off never turns off asking. A turn that ends while a decision waits ends with «Pending decisions: #n, #m».
+
 ## Always (`/huddle-watch always`)
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --always` (a mark on this machine only, never in the repo: no PR, nobody else affected), then turn the
 watch on as in «On». Say that it will start again in sessions of this repo using Coach or Both on this machine until `/huddle-watch off`. When the
-session start says «the watch starts now, as you asked», do the same «On» steps before anything else.
+session start says «the watch starts now, as you asked», do the same «On» steps before anything else. If the person declines the watch, still follow «Every Coach turn (Issue #437)» before the turn ends.
 
 ## On (`/huddle-watch` or `/huddle-watch <interval>`)
 
@@ -43,6 +47,7 @@ An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`
 5. **When a one-time wait ends:** it prints `{ "waiting": [...] }` with only the new items: handle them («Each item»), then start the wait again
    (step 4) with the keys updated. It prints `{ "stopped": true }` after `/huddle-watch off`: say the watch is off and start nothing.
    A wait that fails (the login, the network) ends with one line; say it once and start it again.
+6. Whatever step 3 found, «Every Coach turn (Issue #437)» above applies: the decisions and steps that wait are asked in this turn.
 
 ## The labels pass
 
@@ -77,6 +82,7 @@ anything. Docs/design.md §19 and §22.
   the background command too when its ID is known, and say it is off. Off also forgets «always»: it will not start again by itself. Nothing running: say so.
 - **What waits:** when someone asks what waits or what is in review, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue` first and answer from it; never answer from memory.
 - **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check and, if stopped, the reason recorded or inferred from its owner and heartbeat), whether «always» is set, and the Players' waits on this machine.
+- **After off or status (Issue #437):** follow «Every Coach turn (Issue #437)»: read `queue --json` and ask every waiting decision and step in the same turn. Off turns off the watch, never the asking.
 
 ## Who does each step
 
