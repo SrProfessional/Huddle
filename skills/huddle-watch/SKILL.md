@@ -46,8 +46,7 @@ An interval is like `5m`: default 2 minutes (always, no setting in `huddle.json`
    for a decision or a triage already said. With no keys, leave `--seen` out.
 5. **When a one-time wait ends:** it prints `{ "waiting": [...] }` with only the new items: handle them («Each item»), then start the wait again
    (step 4) with the keys updated. It prints `{ "stopped": true }` after `/huddle-watch off`: say the watch is off and start nothing.
-   A wait that fails (the login, the network) ends with one line; say it once and start it again.
-6. Whatever step 3 found, «Every Coach turn (Issue #437)» above applies: the decisions and steps that wait are asked in this turn.
+   A wait that fails (the login, the network) ends with one line; say it once and start it again. Whatever you found, «Every Coach turn (Issue #437)» applies.
 
 ## The labels pass
 
@@ -79,17 +78,10 @@ anything. Docs/design.md §19 and §22.
 ## Off (`/huddle-watch off`) and status (`/huddle-watch status`)
 
 - **Off:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait-off` (the wait stops at its next round, even if this session lost its ID), stop
-  the background command too when its ID is known, and say it is off. Off also forgets «always»: it will not start again by itself. Nothing running: say so.
+  the background command too when its ID is known, and say it is off. Off also forgets «always»: it will not start again by itself. Nothing running: say so. Then follow «Every Coach turn (Issue #437)».
 - **What waits:** when someone asks what waits or what is in review, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue` first and answer from it; never answer from memory.
-- **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check and, if stopped, the reason recorded or inferred from its owner and heartbeat), whether «always» is set, and the Players' waits on this machine.
-- **After off or status (Issue #437):** follow «Every Coach turn (Issue #437)»: read `queue --json` and ask every waiting decision and step in the same turn. Off turns off the watch, never the asking.
+- **Status:** run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` and say what it prints: whether the watch is alive (its last check and, if stopped, the reason recorded or inferred from its owner and heartbeat), whether «always» is set, and the Players' waits on this machine. Then follow «Every Coach turn (Issue #437)».
 
 ## Who does each step
 
-Before you hand a step to the person, check whether you can do it yourself with the tools and logins you have (`gh`, `glab`,
-and the repo's own tools). If you can, do it and report what you did. Only a step that needs something you cannot have goes to them: a second
-person's account, a payment, a secret, a phone or another device, a legal or business decision, a paid action they must
-approve, or a permission that was denied. Write that step as numbered «🙋 Only you» steps for someone with no technical
-background (docs/design.md §13): one action per step, a copy block for what is pasted, «You should see:» and «If you see
-something else:». Your closing message says what you did yourself, and its next step is either a step you will take or those
-🙋 steps. If a permission is denied or a credential is missing, stop and ask; never look for another way.
+Before you hand a step to the person, check whether you can do it yourself with the tools and logins you have (`gh`, `glab`, and the repo's own tools). If you can, do it and report what you did. Only a step that needs something you cannot have goes to them: a second person's account, a payment, a secret, a phone or another device, a legal or business decision, a paid action they must approve, or a permission that was denied. Write that step as numbered «🙋 Only you» steps for someone with no technical background (docs/design.md §13): one action per step, a copy block for what is pasted, «You should see:» and «If you see something else:». Your closing message says what you did yourself, and its next step is either a step you will take or those 🙋 steps. If a permission is denied or a credential is missing, stop and ask; never look for another way.
