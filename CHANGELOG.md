@@ -13,6 +13,7 @@ Every change merged after the `v1.0.7` tag (PRs #426 and #428).
 
 - The `why` of a waiting decision in `huddle queue` holds only the «What is blocked» text, as plain text. A separate «Why:» paragraph is no longer mixed in and is used only when there is no «What is blocked» part (Issue #424).
 - A bold «Options.» or «Alternatives:» heading ends the «What is blocked» text of a waiting decision, so its `why` no longer ends with the heading word (Issue #427).
+- Any bold «Word.» or «Word:» paragraph ends the «What is blocked» text of a waiting decision, and when there is no Recommendation line, `recommendation` is the option marked «(Recommended)», up to its «Trade-off» (Issue #431).
 
 ## [1.0.7] - 2026-11-30
 
