@@ -807,8 +807,10 @@ SessionStart hook (`huddle hook`) reads what waits with the same computation as 
 without the head commits), in parallel with its other reads and inside its time limit, and adds one visible line first, for example
 «Huddle: 4 things wait for the Coach: PRs to review #51, #52; a decision on #47; a bug report to triage #53. Type
 /huddle-review <pr>, or /huddle-watch to let this session check by itself.» (`MRs` and `!` on GitLab). Its `additionalContext` tells
-Claude to say it first, in the person's language, and to review, merge, answer or triage nothing until the person asks: the line only
-informs, because turning the watch on is the order to merge and that stays the Coach's explicit act. Nothing waiting, a Player's
+Claude to say it first, in the person's language, and to review, merge, answer or triage nothing until the person asks, because turning
+the watch on is the order to merge and that stays the Coach's explicit act. When a decision or a «🙋 Only you» step waits (also a step
+alone, Issue #440), the context says instead to ask each of them in the same turn, with context, as `/huddle-pending` does, and no
+longer says that the line «only informs»; with only reviews or triage waiting, the line only informs. Nothing waiting, a Player's
 login, no login or a failed read: the hook adds nothing. The login is read once for this line and the update notice.
 
 **What waiting costs.** A Player's waiting session (`huddle wait`) is a Node process on their computer that asks the platform every
@@ -1028,6 +1030,12 @@ filled on GitLab for a merged MR.
 before the release): that GitHub creates a `CROSS_REFERENCED_EVENT` for a PR into a non-default base; that GitLab's
 `related_merge_requests` lists an MR into a non-default branch and needs the «Closes #N» in the description; a self-managed GitLab with
 a custom closing pattern; the size of the milestones query with the PR bodies.
+
+**CHANGELOG merges as a union (Issue #448).** Every Issue adds a line under `## [Unreleased]`, so two PRs that land on
+staging close together used to conflict on `CHANGELOG.md` and cost a «merge staging» round. `.gitattributes` sets
+`CHANGELOG.md merge=union`: git keeps the lines of both sides and never reports a conflict there. The union merge keeps
+every entry but does not judge them, so a duplicate or misplaced line (an entry under the wrong heading) is still checked
+in review.
 
 ## 22. The labels of one Issue: `huddle labels --issue <n>`
 
