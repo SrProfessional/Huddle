@@ -461,6 +461,15 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.8
+
+Preparation for the changes since v1.0.7 (see the `## [1.0.8]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.8`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| The queue's «why» in `/huddle-pending` (#424, #427, #431) | | | |
+
 ### Results 1.0.7
 
 Preparation for the changes since v1.0.6 (see the `## [1.0.7]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block

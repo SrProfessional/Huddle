@@ -710,7 +710,7 @@ gets the same «not configured» error as the other commands.
 **Context for waiting decisions and steps (Issue #399).** Each decision in `waiting` and each pending entry in `steps` includes its
 `issue` number, `title`, `milestone` title or `null`, and `heldWork` as `[{ issue, title }]` in the same order as the existing `holds` Issue
 numbers. Both entries give the `question` (the action for a step), `why`, `recommendation`, and `ageMs`. For a decision these come from
-the newest «❓ Decision for the Coach» comment: a «Question» field or the question in its opening, the «What is blocked» field or the
+the newest «❓ Decision for the Coach» comment: a «Question» field or the question in its opening, the «What is blocked» field (plain text, without markdown emphasis; a separate «Why:» paragraph is not mixed into it and is used only when there is no «What is blocked» part) or the
 opening explanation, the recommendation if recorded, and how long ago the comment was posted. For a step, `question` and `why`
 mirror `do` and `reason`, `recommendation` is `null`, and the age starts when its step list was posted. Unavailable fields are `null`.
 The text output gives the same context below each item's summary, with age in days, hours, minutes, or seconds. Titles and milestone
