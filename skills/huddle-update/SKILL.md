@@ -59,6 +59,7 @@ answered. One message, in the Player's language, one line per question: its `ask
 
 Then run `node "<new folder>/bin/huddle" update --json --answer <key>=<value>` with one `--answer` for each question (a value is read as
 JSON when it is JSON: `true`, `3`, else text). It writes the answers and refreshes the repo. If it refuses a key, show why.
+Each entry of `offers` in that JSON (Issue #457: Huddle's status line) is asked once as a multiple choice with `AskUserQuestion` (its `ask`, the recommended option first), and nothing is written before the choice: `node "<new folder>/bin/huddle" update --accept <id>` writes it to the per-machine, git-ignored `.claude/settings.local.json` (never `.claude/settings.json`; commit the `.gitignore` line it adds), a no runs `node "<new folder>/bin/huddle" update --decline <id>` (remembered on this machine); an existing status line is chained, never replaced.
 
 How the labels are kept is never asked: the sessions keep them right, with no cloud job and no CI minutes. When a cloud labels job
 file is left from an older version, a line of `notes` names it: delete it in this same PR, and on GitLab also delete the pipeline schedule

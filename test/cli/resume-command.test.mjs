@@ -167,3 +167,105 @@ test('--statusline takes no other argument', async () => {
   await ready;
   assert.notEqual((await say(h, ['resume', '--statusline', '--clear'])).code, 0);
 });
+
+// --- Issue #457: the status line offer is asked, kept per machine and written only after a choice ----------------------------------------
+import { mkdtempSync, readFileSync as readReal, rmSync, writeFileSync as writeReal, existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setup } from '../../lib/setup/index.mjs';
+
+const LOCAL = '.claude/settings.local.json';
+function offerRepo() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'huddle-offer-'));
+  setup(dir, { platform: 'github', project: 'acme/app', ai_manager: 'boss', assignees: ['ana'], max_open_per_person: 2 });
+  const { h, ready } = mk({ role: 'player' });
+  h.ctx.root = dir;
+  const rd = (f) => (existsSync(path.join(dir, f)) ? readReal(path.join(dir, f), 'utf8') : null);
+  const put = (f, text) => { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeReal(path.join(dir, f), text); };
+  return { h, ready, dir, rd, put, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+const offersOf = async (h) => { const r = await say(h, ['update', '--json']); return JSON.parse(r.text).offers; };
+
+test('the offer targets the per-machine settings.local.json, recommends set and writes nothing', async () => {
+  const { h, ready, dir, rd, done } = offerRepo();
+  await ready;
+  const before = rd('.claude/settings.json');
+  const [o] = await offersOf(h);
+  assert.equal(o.id, 'status-line');
+  assert.equal(o.file, LOCAL);
+  assert.equal(o.recommended, 'set');
+  assert.equal(rd(LOCAL), null, 'nothing is written without a choice');
+  assert.equal(rd('.claude/settings.json'), before, 'the committed project file is untouched');
+  done();
+});
+
+test('an existing status line, local or project, is chained and never replaced; a project line that is Huddle\'s own is not trusted on this machine', async () => {
+  for (const [file, where] of [[LOCAL, 'local'], ['.claude/settings.json', 'project']]) {
+    const { h, ready, put, done } = offerRepo();
+    await ready;
+    put(file, JSON.stringify({ statusLine: { type: 'command', command: 'my-line.sh' } }));
+    const [o] = await offersOf(h);
+    assert.equal(o.recommended, 'chain', where);
+    assert.equal(o.file, LOCAL, where);
+    assert.match(o.setting.statusLine.command, /my-line\.sh/, where);
+    done();
+  }
+  const { h, ready, put, done } = offerRepo();
+  await ready;
+  put('.claude/settings.json', JSON.stringify({ statusLine: { type: 'command', command: 'node "/someone/else/bin/huddle" resume --statusline' } }));
+  const [o] = await offersOf(h);
+  assert.equal(o.recommended, 'set', 'the teammate path is broken here: offer this machine its own');
+  done();
+});
+
+test('--accept writes statusLine to settings.local.json (keeping its other keys), ignores the file in git and leaves the project file alone', async () => {
+  const { h, ready, rd, put, done } = offerRepo();
+  await ready;
+  put(LOCAL, JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }));
+  const project = rd('.claude/settings.json');
+  const r = await say(h, ['update', '--accept', 'status-line']);
+  assert.equal(r.code, 0, r.err);
+  const written = JSON.parse(rd(LOCAL));
+  assert.deepEqual(written.permissions, { allow: ['Bash(ls)'] });
+  assert.match(written.statusLine.command, /resume --statusline/);
+  assert.match(rd('.gitignore'), /^\.claude\/settings\.local\.json$/m);
+  assert.equal(rd('.claude/settings.json'), project);
+  assert.deepEqual(await offersOf(h), [], 'set: nothing left to offer');
+  done();
+});
+
+test('--accept keeps a .gitignore that already ignores the file byte for byte, and refuses an unknown offer', async () => {
+  const { h, ready, rd, put, done } = offerRepo();
+  await ready;
+  put('.gitignore', 'a\n.claude/settings.local.json\n');
+  assert.equal((await say(h, ['update', '--accept', 'status-line'])).code, 0);
+  assert.equal(rd('.gitignore'), 'a\n.claude/settings.local.json\n');
+  assert.notEqual((await say(h, ['update', '--accept', 'nope'])).code, 0);
+  done();
+});
+
+test('--decline is remembered on this machine only: the offer is not asked again, and nothing is written in the repo', async () => {
+  const { h, ready, rd, dir, done } = offerRepo();
+  await ready;
+  const r = await say(h, ['update', '--decline', 'status-line']);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(await offersOf(h), []);
+  assert.equal(rd(LOCAL), null);
+  assert.match(h.ctx.readFile('/home/.huddle/huddle-offers.json'), /status-line/, 'the memory is in the shared folder');
+  // another machine (another shared folder) is asked again
+  const other = mk({ role: 'player' });
+  await other.ready;
+  other.h.ctx.root = dir;
+  assert.equal((await offersOf(other.h)).length, 1);
+  done();
+});
+
+test('the usage line lists --accept and --decline; both need an offer id', async () => {
+  const h = harness();
+  assert.equal(await run([], h.ctx), 2);
+  assert.match(h.errText(), /update \[--check\] \[--dry-run\] \[--json\] \[--answer key=value\.\.\.\] \[--accept <offer> \| --decline <offer>\]/);
+  const r = offerRepo();
+  await r.ready;
+  assert.equal(await run(['update', '--accept'], r.h.ctx), 2);
+  r.done();
+});
