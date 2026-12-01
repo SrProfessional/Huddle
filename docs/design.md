@@ -681,6 +681,16 @@ holds only what depends on it: `holds` (its `--json` key, a list of Issue number
 Coach's session neither merges nor answers it while the decision waits. Reviews and merges of independent work go on. `queue` itself
 still writes nothing; only `asked` writes this one file.
 
+**Every Coach turn asks what waits, whatever the first request is (Issue #437).** Seen on 2026-12-01 in a Codex Coach session: #365 and #371 had
+`needs decision`, the first message was `$huddle-watch always`, the person declined the watch and the turn ended without asking either decision.
+Root cause: the «ask again at the start of each Coach turn» rule lived only under «Each item» of `huddle-watch`, which is reached through the «On»
+path (step 3, `queue --json`); the «always» (declined), «off» and «status» paths never read the queue. The Coach's session-start context
+(`managerStart`) also said to «answer ... nothing until they ask», which pushed the other way. Now `huddle-watch` has a section «Every Coach turn»
+that all its paths point to, `huddle-pending` repeats it, the managed block (§17) says it for every Coach or Both turn, and the session-start context
+for a waiting decision tells the session to read `huddle queue --json`, ask each waiting decision and pending step in the same turn (also one that
+turns the watch off), record each ask with `huddle asked <n>`, and end a turn that leaves a decision waiting with «Pending decisions: #n, #m».
+Turning the watch off turns off the watch, never the asking. The same hook serves Claude Code and Codex (§25).
+
 **`huddle queue [--json]`.** Read-only: it never writes a label, a comment or a file. The pure function
 `waitingFor({ open, openPrs, requests })` in `lib/core/queue.mjs` (`requests`: Issue number to `requestState`, as `plan` takes it) returns
 the items sorted by Issue number. Text output:

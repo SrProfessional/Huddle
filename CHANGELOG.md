@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Fixed
+
+- Every Coach or Both turn asks the waiting decisions and pending steps in that same turn, whatever the first request is, including one that turns the watch off or declines it. The `huddle-watch` paths «always», «off» and «status» now read `queue --json` and ask, the session-start context no longer says to answer nothing until asked for a waiting decision, and a turn that leaves a decision waiting ends with «Pending decisions: #n, #m» (Issue #437).
+
 ## [1.0.8] - 2026-11-30
 
 Every change merged after the `v1.0.7` tag (PRs #426, #428 and #432).
