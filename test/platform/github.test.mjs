@@ -14,6 +14,15 @@ const create = ({ staging } = {}) => {
 
 contract({ name: 'github', create });
 
+test('[github] unassign takes one login off and keeps the others; a login that is not assigned changes nothing', async () => {
+  const { adapter, world } = create();
+  world.issue({ number: 1, assignees: ['ana', 'luis'] });
+  await adapter.unassign(1, 'luis');
+  assert.deepEqual(world.assigneesOf(1), ['ana']);
+  await adapter.unassign(1, 'luis');
+  assert.deepEqual(world.assigneesOf(1), ['ana']);
+});
+
 // What a fixed run sends today, one entry per call: the first arguments and a hash of everything (arguments, input, environment).
 // With no staging branch (absent or ''), a change to any call, or an extra one, fails this test (Issue #111).
 const GOLDEN_CALLS = [

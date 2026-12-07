@@ -1431,7 +1431,7 @@ says to open `/huddle-bug`, as `/huddle-test` does. A list that ends with `none`
 | `dead-dependency` | Edits only the Issue's «Depends on»: it takes out the entries that are not Issues or were closed without a merged PR/MR, or with `=<n>` replaces them with Issue `n` (it must be an Issue). The rest of the body is kept byte for byte. |
 | `circle` | Pauses the Issue the finding names (`huddle pause`), through the same comment as `huddle pause`; an Issue already paused is left as it is. `huddle pause <n> --off` undoes it. |
 | `gone-holder` | Ends the worker mark of the session that no longer answers, so another session may take the Issue. No branch and no commit is touched. |
-| `bad-assignee` | Taking an assignee off, or reassigning, needs an adapter call the platform adapters do not have yet (they only add an assignee), so the command refuses with one line and changes nothing. |
+| `bad-assignee` | Takes off every assignee that is not in `assignees` of `huddle.json` (the platform adapters' `unassign(n, login)`; the people who are in the team stay). With `=<login>` it also gives the Issue to that login, which must be in `assignees`; any other login is refused and nothing changes. Once fixed, the finding is gone, so running it again changes nothing. |
 
 The Coach's skill `/huddle-unstick` (`$huddle-unstick` in Codex, `skills/huddle-unstick/SKILL.md`) runs the diagnosis, applies the safe fixes with `--fix`, asks each finding that needs a word as a multiple choice (the Issue number and title, its area, what is held, the recommended fix first, what each option changes and what stays blocked) and applies the chosen ones with `--apply`.
 
