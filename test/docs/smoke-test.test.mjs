@@ -112,14 +112,16 @@ test('a «Results 0.3.0» table with GitHub and GitLab columns covers the new pa
   assert.ok(!smoke.includes('11. Clean up'), '«Clean up» moved to 12');
 });
 
-test('the versions are 1.0.11 and the CHANGELOG has an «Unreleased» section (it may hold entries) above «1.0.11»', () => {
-  for (const f of ['package.json', '.claude-plugin/plugin.json']) assert.equal(JSON.parse(readFileSync(path.join(root, f), 'utf8')).version, '1.0.11', f);
+test('the versions are 1.0.12 and the CHANGELOG has an «Unreleased» section (it may hold entries) above «1.0.12»', () => {
+  for (const f of ['package.json', '.claude-plugin/plugin.json']) assert.equal(JSON.parse(readFileSync(path.join(root, f), 'utf8')).version, '1.0.12', f);
   const m = JSON.parse(readFileSync(path.join(root, '.claude-plugin/marketplace.json'), 'utf8'));
-  assert.ok(m.plugins.every((p) => p.version === '1.0.11'));
+  assert.ok(m.plugins.every((p) => p.version === '1.0.12'));
   const c = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.0\] - \d{4}-\d{2}-\d{2}/);
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.11\] - \d{4}-\d{2}-\d{2}/);
-  assert.ok(c.indexOf('## [Unreleased]') < c.indexOf('## [1.0.11]'));
+  assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.12\] - \d{4}-\d{2}-\d{2}/);
+  assert.ok(c.indexOf('## [Unreleased]') < c.indexOf('## [1.0.12]'));
+  assert.ok(c.indexOf('## [1.0.12]') < c.indexOf('## [1.0.11]'));
   assert.ok(c.indexOf('## [1.0.11]') < c.indexOf('## [1.0.10]'));
   assert.ok(c.indexOf('## [1.0.10]') < c.indexOf('## [1.0.9]'));
   // Issue #437: [Unreleased] may hold entries; the newest released section must be the version in package.json (below).
@@ -132,6 +134,15 @@ test('the versions are 1.0.11 and the CHANGELOG has an «Unreleased» section (i
   const notes = c.slice(c.indexOf('## [1.0.8]'), c.indexOf('## [1.0.7]'));
   // Every PR merged since v1.0.7 is named by its Issue.
   for (const issue of [424, 427, 431]) assert.ok(notes.includes(`#${issue}`), `missing release notes for #${issue}`);
+  const notes1012 = c.slice(c.indexOf('## [1.0.12]'), c.indexOf('## [1.0.11]'));
+  for (const issue of [484, 485, 486, 488, 491, 494, 496]) assert.ok(notes1012.includes(`#${issue}`), `missing release notes for #${issue}`);
+  for (const pr of [487, 489, 490, 492, 493, 495, 497]) assert.ok(notes1012.includes(`#${pr}`), `the 1.0.12 header names PR #${pr}`);
+  assert.match(smoke, /^### Results 1\.0\.12$/m);
+  assert.ok(smoke.indexOf('### Results 1.0.12') < smoke.indexOf('### Results 1.0.11'));
+  const pending1012 = smoke.slice(smoke.indexOf('### Results 1.0.12'), smoke.indexOf('### Results 1.0.11'));
+  assert.match(pending1012, /\| Section \| GitHub \| GitLab \| Notes \|/);
+  for (const row of ['#484', '#485', '#486', '#488', '#491', '#494']) assert.ok(pending1012.includes(row), `the 1.0.12 block names ${row}`);
+  assert.ok(!/✔|✅|\[x\]/i.test(pending1012), 'the 1.0.12 results block has no box ticked before the Coach runs the smoke test');
   const notes1011 = c.slice(c.indexOf('## [1.0.11]'), c.indexOf('## [1.0.10]'));
   for (const issue of [464, 465, 466, 467, 468, 470, 471, 478]) assert.ok(notes1011.includes(`#${issue}`), `missing release notes for #${issue}`);
   for (const pr of [469, 472, 473, 474, 475, 476, 477, 479]) assert.ok(notes1011.includes(`#${pr}`), `the 1.0.11 header names PR #${pr}`);
@@ -165,7 +176,7 @@ test('the versions are 1.0.11 and the CHANGELOG has an «Unreleased» section (i
   assert.ok(!/✔|✅|\[x\]/i.test(pending), 'the 1.0.9 results block has no box ticked before the Coach runs the smoke test');
   assert.match(smoke, /^### Results 1\.0\.8$/m);
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /^> \*\*Status:\*\* this checkout is Huddle 1\.0\.11\./m);
+  assert.match(readme, /^> \*\*Status:\*\* this checkout is Huddle 1\.0\.12\./m);
   assert.match(readme, /\[latest published release\]\(https:\/\/github\.com\/SrProfessional\/Huddle\/releases\/latest\)/);
 assert.ok(c.indexOf('## [1.0.5]') < c.indexOf('## [1.0.4]'));
   assert.ok(c.indexOf('## [1.0.4]') < c.indexOf('## [1.0.3]'));
