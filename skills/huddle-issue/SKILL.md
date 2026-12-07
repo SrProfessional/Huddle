@@ -26,6 +26,7 @@ In Claude Code and Codex, write every Issue/PR/MR body or comment to a temporary
      `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" effort --suggest <file>`: write its `effort` in the «Effort» section and show its `reasons`; the
      Coach may change it. With `split: true`, propose splitting the Issue into parts with «Depends on» between them, before creating it.
    - **Branch:** a short name, created from an up-to-date <staging> (the default branch when there is no staging): read `staging_branch` in `huddle.json`, and write its name in place of «<staging>». With one set, the PR/MR targets it and Huddle closes the Issue when it is merged there.
+   - **Required model:** ask «Does this Issue need a specific AI model?» (a multiple choice: no, any model will do; or the model names). Write the answer as the optional `## Required model` section, one `- <model name>` per line, and `- None` when any model will do; several lines mean any one of them is fine. The Issue gets its read-only `model: …` labels at the next `labels` run (docs/design.md §22), so never add a label by hand.
    - **Prompt for Claude Code:** a text block the Player pastes as is. It must say: read the Issue and the named
      documents; check «Depends on» first; create the branch in its own worktree; TDD; the allowed files only; the tests to
      report with their counts; the closing message; «What was NOT done».

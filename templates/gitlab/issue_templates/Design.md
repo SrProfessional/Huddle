@@ -24,6 +24,12 @@
 <!-- The text the designer pastes into a new Claude Code session. Say that changes are asked for in the chat, never by hand on the canvas. -->
 ```
 
+## Required model
+
+<!-- Optional. The AI model this task needs, one «- <model name>» per line (for example «- Opus 5.5»). Several lines mean any one of them is fine. Write «- None» when any model will do. Huddle shows each line as a read-only «model: <name>» label. -->
+
+- None
+
 ## Allowed files
 
 <!-- Always design/<issue number>-<slug>/ and nothing else. A design Issue never changes code. -->

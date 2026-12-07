@@ -23,3 +23,23 @@ test('the README lists the model labels and the CHANGELOG has an Unreleased entr
   assert.match(unreleased, /Issue #466/);
   assert.match(unreleased, /model: <name>/);
 });
+
+test('the huddle-issue skill asks which AI model the Issue needs and how the answer is written (Issue #467)', () => {
+  const s = raw('skills/huddle-issue/SKILL.md');
+  assert.match(s, /Does this Issue need a specific AI model\?/);
+  assert.match(s, /## Required model/);
+  assert.match(s, /one `- <model name>` per line/);
+  assert.match(s, /`- None`/);
+  assert.match(s, /several (lines|models) mean any one/);
+  assert.match(s, /`model: …` labels/);
+});
+
+test('design §22, the README and the CHANGELOG say the templates and /huddle-issue write the section (Issue #467)', () => {
+  const t = raw('docs/design.md');
+  const s22 = t.slice(t.indexOf('## 22. The labels of one Issue'), t.indexOf('## 23.'));
+  assert.match(s22, /Issue #467/);
+  assert.match(s22, /templates[^.]*\/huddle-issue/);
+  assert.match(raw('README.md'), /Issue templates[^|]*`\/huddle-issue`[^|]*`## Required model`|`\/huddle-issue`[^|]*asks[^|]*AI model/);
+  const c = raw('CHANGELOG.md');
+  assert.match(c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.10]')), /Issue #467/);
+});

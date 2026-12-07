@@ -165,3 +165,39 @@ test('GitHub Design template has front matter with the design label', () => {
 test('GitLab Design template puts the design label with a quick action (Issue templates have no front matter)', () => {
   assert.match(read('gitlab/issue_templates/Design.md'), /^\/label ~design$/m);
 });
+
+// --- The required model (Issue #467, docs/design.md §22) ---
+import { requiredModels } from '../../lib/core/models.mjs';
+const MODEL_TEMPLATES = [
+  'github/ISSUE_TEMPLATE/task.md', 'github/ISSUE_TEMPLATE/design.md', 'gitlab/issue_templates/Task.md', 'gitlab/issue_templates/Design.md',
+];
+const modelSection = (text) => /^## Required model[ \t]*\n[\s\S]*?(?=^## |(?![\s\S]))/m.exec(text.replace(/\r\n/g, '\n'))?.[0];
+
+for (const file of MODEL_TEMPLATES) {
+  test(`${file} carries the optional «Required model» section, before «Allowed files»`, () => {
+    const text = read(file);
+    const s = modelSection(text);
+    assert.ok(s, `${file} lacks "## Required model"`);
+    assert.match(s, /Optional/);
+    assert.match(s, /- <model name>/);
+    assert.match(s, /- None/);
+    assert.match(s, /any one of them/);
+    assert.ok(text.indexOf('## Required model') < text.indexOf('## Allowed files'), 'it sits before «Allowed files»');
+    assert.equal(text.split('## Required model').length, 2, 'once');
+  });
+
+  test(`the parser reads what ${file} writes: no model by default, the lines once filled`, () => {
+    const text = read(file);
+    assert.deepEqual(requiredModels(text), []);
+    assert.deepEqual(requiredModels(text.replace(modelSection(text), modelSection(text).replace(/^- None$/m, '- Opus 5.5\n- Sonnet 5.5'))), ['Opus 5.5', 'Sonnet 5.5']);
+  });
+}
+
+test('the four templates and the repo own copies word the section the same way', () => {
+  const sections = MODEL_TEMPLATES.map((f) => modelSection(read(f)).trimEnd());
+  for (const s of sections) assert.equal(s, sections[0]);
+  for (const f of ['task.md', 'design.md']) {
+    const own = readFileSync(fileURLToPath(new URL(`../../.github/ISSUE_TEMPLATE/${f}`, import.meta.url)), 'utf8');
+    assert.equal(modelSection(own)?.trimEnd(), sections[0], `.github/ISSUE_TEMPLATE/${f}`);
+  }
+});

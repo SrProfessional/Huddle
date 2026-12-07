@@ -1082,8 +1082,7 @@ scoped) gives an open, managed Issue one label `model: <name>` per line and take
 which model to select and a hand edit does not last. The `model: ` prefix identifies these labels, never a fixed list, so a new model needs no code
 change; the rule is pure (`lib/core/models.mjs`). Only `model: …` labels change: the status labels, `design`, `bug` and custom labels stay as they are, and a
 closed Issue is not visited. A missing label is created like the status labels (a fixed neutral colour, the same on GitHub and GitLab). `huddle next`
-says «needs model: A | B» after an Issue that has them (and lists them as `models` in `--json`). Writing the section in the templates and in
-`/huddle-issue`, and stopping `/huddle-play` on a model mismatch, are separate Issues.
+says «needs model: A | B» after an Issue that has them (and lists them as `models` in `--json`). The Task and Design templates of both platforms carry the optional section (`- None` by default) and `/huddle-issue` asks «Does this Issue need a specific AI model?» and writes the answer there (Issue #467). Stopping `/huddle-play` on a model mismatch is a separate Issue.
 
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
