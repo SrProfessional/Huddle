@@ -65,3 +65,17 @@ test('bad arguments are exit 2 and the usage line names the command', async () =
     assert.match(h.errText(), /harness <issue> \[--session "<name>"\]/);
   }
 });
+
+// Issue #491: an interrupted Issue offered under `resume` carries what it requires too.
+test('an interrupted resume entry of next --json carries the required harnesses and models', async () => {
+  const T0 = Date.parse('2026-11-22T12:00:00Z');
+  const setup = (w) => w.issue({ number: 21, assignees: ['ana'], labels: ['in progress'], body: '## Depends on\n\n- None\n\n## Branch\n\n`h21-work`\n\n## Required model\n\n- Opus 5.5\n\n## Required harness\n\n- Codex\n' });
+  const h = harness({ setup, wrap: (a) => ({ ...a, me: async () => 'ana' }) });
+  const git = (args) => (args[0] === 'rev-list' ? '3\n' : args[0] === 'log' ? `${(T0 - 2 * 60 * 60 * 1000) / 1000}\n` : '');
+  Object.assign(h.ctx, { sharedDir: '/home/.huddle', session: { tool: 'claude', id: 'S2' }, now: () => T0, git });
+  assert.equal(await run(['next', '--json'], h.ctx), 0);
+  const [entry] = JSON.parse(h.text()).resume;
+  assert.equal(entry.kind, 'interrupted');
+  assert.deepEqual(entry.harnesses, ['Codex']);
+  assert.deepEqual(entry.models, ['Opus 5.5']);
+});

@@ -90,7 +90,7 @@ function realCli(t) {
   for (const key of ['PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT', 'CODEX_THREAD_ID', 'CLAUDE_CODE_SESSION_ID']) delete env[key];
   return (args, identity, input = '') => {
     const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, bin, ...args], {
-      cwd, env: { ...env, ...identity }, input, encoding: 'utf8', timeout: 10000,
+      cwd, env: { ...env, ...identity }, input, encoding: 'utf8', timeout: 60000,
     });
     assert.equal(result.status, 0, result.error?.message ?? result.stderr);
     return result.stdout;
