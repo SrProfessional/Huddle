@@ -77,3 +77,25 @@ for (const gitlab of [false, true]) {
     assert.match(words.text(), /#9 Answered \(needs model: Opus 5\.5 \| Sonnet 5\.5\) \(needs harness: Codex\)/);
   });
 }
+
+// Issue #494: a line that cannot be read is explained, instead of reading like a model mismatch.
+const UNREADABLE = [['a comma', 'Opus 5.5, Sonnet 5.5'], ['too long a name', 'x'.repeat(44)], ['a double quote', 'Opus "5.5"']];
+
+for (const gitlab of [false, true]) {
+  for (const [what, bad] of UNREADABLE) {
+    test(`[${gitlab ? 'gitlab' : 'github'}] ${what} exits 1 with one explaining line, even when another line matches`, async () => {
+      for (const args of [['models', '5'], ['models', '5', '--session', 'Sonnet 5.5']]) {
+        const h = harness({ gitlab, setup: (w) => w.issue({ number: 5, body: body(`- ${bad}\n- Sonnet 5.5`) }) });
+        assert.equal(await run(args, h.ctx), 1, args.join(' '));
+        assert.equal(h.text(), `#5 cannot read «${bad}» under «Required model»: write one name per line (no comma or double quote, at most 43 characters)`);
+      }
+    });
+  }
+}
+
+test('several unreadable lines are named in the one line', async () => {
+  const h = harness({ setup: (w) => w.issue({ number: 5, body: body('- A, B\n- "C"') }) });
+  assert.equal(await run(['models', '5'], h.ctx), 1);
+  assert.equal(h.text().split('\n').length, 1);
+  assert.match(h.text(), /«A, B», «"C"»/);
+});

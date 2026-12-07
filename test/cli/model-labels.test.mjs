@@ -99,7 +99,7 @@ for (const gitlab of [false, true]) {
   const long = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
   const fits = 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy';
 
-  for (const [what, bad] of [['too long a name', long], ['a name with a comma', 'Opus 5.5, Astra 6.2']]) {
+  for (const [what, bad] of [['too long a name', long], ['a name with a comma', 'Opus 5.5, Astra 6.2'], ['a name with a double quote', 'Opus "5.5"']]) {
     test(`[${kind}] ${what} is skipped with one line, and the rest of the pass completes`, async () => {
       const h = harness({
         gitlab,
@@ -114,7 +114,7 @@ for (const gitlab of [false, true]) {
       assert.deepEqual(others(h, 2), [`model: ${fits}`], 'a label of exactly 50 characters is made');
       const lines = h.out.filter((l) => l.includes(bad));
       assert.equal(lines.length, 1);
-      assert.match(lines[0], /^#1 skipped/);
+      assert.match(lines[0], /^#1 skipped, cannot be a label \(a comma, a double quote, or over 50 characters\)/);
     });
   }
 

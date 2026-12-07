@@ -66,3 +66,9 @@ test('a name with a comma, or one that makes a label longer than 50 characters, 
   assert.deepEqual(modelLabelChange(body, []), { add: [`model: ${fits}`], remove: [] });
   assert.deepEqual(unlabelableModels(sec('- Opus 5.5')), []);
 });
+
+test('a name with a double quote cannot be a label either (Issue #494)', () => {
+  const body = sec('- Opus "5.5"\n- Sonnet 5.5');
+  assert.deepEqual(unlabelableModels(body), ['Opus "5.5"']);
+  assert.deepEqual(modelLabelChange(body, []), { add: ['model: Sonnet 5.5'], remove: [] });
+});

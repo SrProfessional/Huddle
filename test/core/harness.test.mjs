@@ -81,3 +81,9 @@ test('a name with a comma, or one that makes a label longer than 50 characters, 
   assert.deepEqual(harnessLabelChange(body, []), { add: [`harness: ${fits}`], remove: [] });
   assert.deepEqual(unlabelableHarnesses('## Required harness\n\n- Codex\n'), []);
 });
+
+test('a name with a double quote cannot be a label either (Issue #494)', () => {
+  const body = '## Required harness\n\n- "Codex"\n- Claude Code\n';
+  assert.deepEqual(unlabelableHarnesses(body), ['"Codex"']);
+  assert.deepEqual(harnessLabelChange(body, []), { add: ['harness: Claude Code'], remove: [] });
+});
