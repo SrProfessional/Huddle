@@ -148,10 +148,35 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(writes(h), []);
   });
 
-  test(`${on}: --apply bad-assignee does not edit the Issue: the platform adapters cannot take an assignee off yet`, async () => {
+  test(`${on}: --apply bad-assignee takes the assignee that is not in the team off, with one comment and the scoped labels`, async () => {
     const h = harness({ gitlab, setup: stuck });
-    assert.equal(await run(['unstick', '8', '--apply', 'bad-assignee'], h.ctx), 1);
-    assert.match(h.errText() + h.text(), /cannot take an assignee off/);
+    assert.equal(await run(['unstick', '8', '--apply', 'bad-assignee'], h.ctx), 0);
+    assert.deepEqual(h.world.assigneesOf(8), []);
+    assert.match(h.text(), /#8 bad-assignee: /);
+    assert.equal(unstuck(h, 8).length, 1);
+    assert.match(unstuck(h, 8)[0], /took mallory off/);
+    // the scoped labels ran: the Issue has no assignee now, so «assigned» is gone
+    assert.ok(!h.world.labelsOf(8).includes('assigned'));
+    // twice changes nothing
+    h.out.length = 0;
+    assert.equal(await run(['unstick', '8', '--apply', 'bad-assignee'], h.ctx), 0);
+    assert.match(h.text(), /#8 has no current bad-assignee finding; nothing changed/);
+    assert.equal(unstuck(h, 8).length, 1);
+  });
+
+  test(`${on}: --apply bad-assignee=<login> reassigns to a login of the team and keeps a good assignee`, async () => {
+    const h = harness({ gitlab, setup: (w) => { stuck(w); w.issue({ number: 10, title: 'Two people', body: body('- None', 'f10.mjs'), assignees: ['ana', 'mallory'], labels: ['assigned'] }); } });
+    assert.equal(await run(['unstick', '8', '--apply', 'bad-assignee=ana'], h.ctx), 0);
+    assert.deepEqual(h.world.assigneesOf(8), ['ana']);
+    assert.match(unstuck(h, 8)[0], /gave it to ana/);
+    assert.equal(await run(['unstick', '10', '--apply', 'bad-assignee'], h.ctx), 0);
+    assert.deepEqual(h.world.assigneesOf(10), ['ana']);
+  });
+
+  test(`${on}: --apply bad-assignee=<login> refuses a login that is not in assignees, and changes nothing`, async () => {
+    const h = harness({ gitlab, setup: stuck });
+    assert.equal(await run(['unstick', '8', '--apply', 'bad-assignee=eve'], h.ctx), 1);
+    assert.match(h.errText() + h.text(), /eve is not in the team/);
     assert.deepEqual(h.world.assigneesOf(8), ['mallory']);
     assert.deepEqual(unstuck(h, 8), []);
   });
@@ -170,6 +195,7 @@ for (const gitlab of [false, true]) {
     await run(['unstick', '--fix'], h.ctx);
     await run(['unstick', '5', '--apply', 'dead-dependency'], h.ctx);
     await run(['unstick', '6', '--apply', 'circle'], h.ctx);
+    await run(['unstick', '8', '--apply', 'bad-assignee'], h.ctx);
     const text = JSON.stringify(h.calls().map((c) => [c.args, c.input ?? '']));
     assert.doesNotMatch(text, /pr","merge|merge_requests\/\d+\/merge|\bmerge\b.*--merge|"state(_event)?":"?(closed|close)|--delete-branch|DELETE|\bclose\b|\breopen\b/);
     assert.deepEqual(h.world.merged(), []);

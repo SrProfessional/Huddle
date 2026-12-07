@@ -198,6 +198,7 @@ export function fakeGithub({ project = PROJECT } = {}) {
       for (const l of values(args, '--add-label')) if (!it.labels.includes(l)) it.labels.push(l);
       for (const l of values(args, '--remove-label')) it.labels = it.labels.filter((x) => x !== l);
       for (const u of values(args, '--add-assignee')) if (!it.assignees.includes(u)) it.assignees.push(u);
+      for (const u of values(args, '--remove-assignee')) it.assignees = it.assignees.filter((x) => x !== u);
       for (const t of values(args, '--milestone')) {
         // Like the real `gh issue edit --milestone`: it finds the title only among the open milestones.
         if (milestones.get(t)?.state !== 'OPEN') throw new Error(`gh ${args.join(' ')} failed: could not add to milestone '${t}': 'not found'`);
