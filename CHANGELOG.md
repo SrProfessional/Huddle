@@ -8,6 +8,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Added
 
 - A third role, the Planner, starts as configuration (Issue #464): the optional `planners` list in `huddle.json` (logins, empty by default, written by hand like `testers`), the `isPlanner` helper (true for the Coach and for a listed login), and a `planners` line in `huddle doctor` that names each login and warns about one that is not a collaborator. A Planner-only login is still refused by every Coach-only command. The commands that let a Planner create and assign Issues come in the next Issue.
+- `huddle assign <issue> [<login>]` lets the Coach or a Planner give a ready Issue to a Player right away (Issue #465): with no login it picks the Player with the fewest open Issues, an explicit assignment ignores `assign_areas`, and it refuses with one line for a login not in `assignees`, a closed, assigned, paused, waiting or not ready Issue, a Player at `max_open_per_person`, or a login that is neither Coach nor Planner. `/huddle-issue` is now for the Coach or a Planner; the full `labels` pass still assigns only in the Coach's session.
 
 ## [1.0.10] - 2026-12-01
 

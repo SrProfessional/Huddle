@@ -31,3 +31,24 @@ test('the README names the field and the CHANGELOG lists it under [Unreleased]',
   assert.match(unreleased, /Planner/);
   assert.match(unreleased, /#464/);
 });
+
+// Issue #465: `huddle assign` and who may use /huddle-issue.
+test('the huddle-issue skill says who may use it and how a Planner assigns', () => {
+  const t = read('skills/huddle-issue/SKILL.md');
+  assert.match(t, /or a Planner \(a login of `planners`/);
+  assert.match(t, /`isPlanner`/);
+  assert.match(t, /bin\/huddle" assign <n>/);
+  assert.match(t, /Planner's own OK/);
+  assert.match(t, /never creates an area/);
+  assert.match(t, /full pass assigns only in the\s+Coach's session/);
+});
+
+test('design.md section 22, the README and the CHANGELOG name huddle assign', () => {
+  const d = read('docs/design.md');
+  const s22 = d.slice(d.indexOf('## 22.'), d.indexOf('## 23.'));
+  assert.match(s22, /`huddle assign <issue> \[<login>\]`/);
+  assert.match(s22, /only the Coach or a Planner assigns/);
+  assert.match(read('README.md'), /`huddle assign <issue> \[<login>\]`/);
+  const log = read('CHANGELOG.md');
+  assert.match(log.slice(log.indexOf('## [Unreleased]'), log.indexOf('## [1.0.10]')), /huddle assign/);
+});
