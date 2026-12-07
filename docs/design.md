@@ -1086,6 +1086,15 @@ change; the rule is pure (`lib/core/models.mjs`). Only `model: …` labels chang
 closed Issue is not visited. A missing label is created like the status labels (a fixed neutral colour, the same on GitHub and GitLab). `huddle next`
 says «needs model: A | B» after an Issue that has them (and lists them as `models` in `--json`). The Task and Design templates of both platforms carry the optional section (`- None` by default) and `/huddle-issue` asks «Does this Issue need a specific AI model?» and writes the answer there (Issue #467). Stopping `/huddle-play` on a model mismatch is a separate Issue.
 
+**The harness labels (Issue #484).** Some Issues can only be built with a certain coding harness (for example Claude Code or Codex). The Issue says which
+under `## Required harness`: one `- <harness name>` per line, several lines meaning any one of them is fine, and `- None`, an empty section or no section
+meaning any harness will do. Every pass (full or scoped) gives an open, managed Issue one label `harness: <name>` per line and takes off every
+`harness: …` label that no line asks for, so the board shows where to open the work and a hand edit does not last. The `harness: ` prefix identifies these labels,
+never a fixed list; the rule is pure (`lib/core/harness.mjs`). Names that differ only in case are one harness, because GitHub label names
+ignore case. Only `harness: …` labels change: every other label, `model: …` included, stays as it is, and a closed Issue is not visited. A missing label
+is created like a model label (the same neutral colour). `huddle next` says «needs harness: A | B» after an Issue that has them, next to «needs model: …»
+when it has both (and lists them as `harnesses` in `--json`). The Issue templates, `/huddle-issue` and a stop in `/huddle-play` are separate Issues.
+
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
 `huddle.json`. For anyone else it prints «assignment skipped: only the Coach assigns» and goes on with the labels.
