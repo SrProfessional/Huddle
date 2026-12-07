@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- The coding harness an Issue requires shows as read-only labels (Issue #484): `huddle labels` gives an open Issue one `harness: <name>` label per line of its `## Required harness` section and takes off any `harness: …` label that no line asks for, so a hand edit does not last. `- None`, an empty section or no section means no label, and no other label is touched. `huddle next` says «needs harness: A | B» for such an Issue, next to «needs model: …» when it has both.
+
 ## [1.0.11] - 2026-12-06
 
 Every change merged after the `v1.0.10` tag (PRs #469, #472, #473, #474, #475, #476, #477 and #479).
