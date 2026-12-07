@@ -30,6 +30,12 @@
 
 - None
 
+## Required harness
+
+<!-- Optional. The coding harness this task needs, one «- <harness name>» per line («- Claude Code» or «- Codex»). Several lines mean any one of them is fine. Write «- None» when any harness will do. Huddle shows each line as a read-only «harness: <name>» label. -->
+
+- None
+
 ## Allowed files
 
 <!-- Always design/<issue number>-<slug>/ and nothing else. A design Issue never changes code. -->

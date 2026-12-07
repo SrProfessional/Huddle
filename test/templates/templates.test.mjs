@@ -201,3 +201,39 @@ test('the four templates and the repo own copies word the section the same way',
     assert.equal(modelSection(own)?.trimEnd(), sections[0], `.github/ISSUE_TEMPLATE/${f}`);
   }
 });
+
+// --- The required harness (Issue #485, docs/design.md §22) ---
+import { requiredHarnesses } from '../../lib/core/harness.mjs';
+const harnessSection = (text) => /^## Required harness[ \t]*\n[\s\S]*?(?=^## |(?![\s\S]))/m.exec(text.replace(/\r\n/g, '\n'))?.[0];
+
+for (const file of MODEL_TEMPLATES) {
+  test(`${file} carries the optional «Required harness» section, right after «Required model»`, () => {
+    const text = read(file);
+    const s = harnessSection(text);
+    assert.ok(s, `${file} lacks "## Required harness"`);
+    assert.match(s, /Optional/);
+    assert.match(s, /- <harness name>/);
+    assert.match(s, /- None/);
+    assert.match(s, /any one of them/);
+    assert.deepEqual(text.replace(/\r\n/g, '\n').match(/^## .*$/gm).filter((h) => /^## (Required (model|harness)|Allowed files)/.test(h)),
+      ['## Required model', '## Required harness', '## Allowed files']);
+    assert.equal(text.split('## Required harness').length, 2, 'once');
+  });
+
+  test(`the parser reads what ${file} writes: no harness by default, the lines once filled`, () => {
+    const text = read(file).replace(/\r\n/g, '\n');
+    assert.deepEqual(requiredHarnesses(text), []);
+    const filled = harnessSection(text).replace(/^- None$/m, '- Claude Code\n- Codex');
+    assert.deepEqual(requiredHarnesses(text.replace(harnessSection(text), filled)), ['Claude Code', 'Codex']);
+  });
+}
+
+test('the four templates and the repo own copies word the harness section the same way', () => {
+  const sections = MODEL_TEMPLATES.map((f) => harnessSection(read(f))?.trimEnd());
+  assert.ok(sections[0]);
+  for (const s of sections) assert.equal(s, sections[0]);
+  for (const f of ['task.md', 'design.md']) {
+    const own = readFileSync(fileURLToPath(new URL(`../../.github/ISSUE_TEMPLATE/${f}`, import.meta.url)), 'utf8');
+    assert.equal(harnessSection(own)?.trimEnd(), sections[0], `.github/ISSUE_TEMPLATE/${f}`);
+  }
+});
