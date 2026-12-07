@@ -79,3 +79,52 @@ for (const gitlab of [false, true]) {
     assert.equal(start.find((s) => s.issue === 9)?.models, undefined);
   });
 }
+
+// Issue #488: a line that cannot be a label name is skipped. The fakes accept any name, so GitHub's two rules are modelled here: at most 50
+// characters, and `gh` splits `--add-label` at commas. The GitLab fake already splits at commas.
+const strict = (gitlab) => (a) => (gitlab ? a : {
+  ...a,
+  ensureLabels: async (labels) => {
+    for (const l of labels) if (l.name.length > 50) throw new Error('Validation Failed: name is too long (maximum is 50 characters) (HTTP 422)');
+    return a.ensureLabels(labels);
+  },
+  setLabels: async (n, add, remove) => {
+    for (const l of add) if (l.includes(',')) throw new Error(`could not add label: '${l.split(',')[1]}' not found`);
+    return a.setLabels(n, add, remove);
+  },
+});
+
+for (const gitlab of [false, true]) {
+  const kind = gitlab ? 'gitlab' : 'github';
+  const long = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const fits = 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy';
+
+  for (const [what, bad] of [['too long a name', long], ['a name with a comma', 'Opus 5.5, Astra 6.2']]) {
+    test(`[${kind}] ${what} is skipped with one line, and the rest of the pass completes`, async () => {
+      const h = harness({
+        gitlab,
+        setup: (w) => {
+          w.issue({ number: 1, title: 'Bad line', body: body(`- ${bad}\n- Opus 5.5`), labels: ['ready'] });
+          w.issue({ number: 2, title: 'Later', body: body(`- ${fits}`), labels: ['ready'] });
+        },
+        wrap: strict(gitlab),
+      });
+      assert.equal(await run(['labels'], h.ctx), 0);
+      assert.deepEqual(others(h, 1), ['model: Opus 5.5']);
+      assert.deepEqual(others(h, 2), [`model: ${fits}`], 'a label of exactly 50 characters is made');
+      const lines = h.out.filter((l) => l.includes(bad));
+      assert.equal(lines.length, 1);
+      assert.match(lines[0], /^#1 skipped/);
+    });
+  }
+
+  test(`[${kind}] a scoped and a dry run say what they skipped`, async () => {
+    const h = harness({ gitlab, setup: (w) => w.issue({ number: 3, body: body('- Opus 5.5, Astra 6.2'), labels: ['ready'] }), wrap: strict(gitlab) });
+    assert.equal(await run(['labels', '--issue', '3'], h.ctx), 0);
+    assert.match(h.text(), /#3 skipped.*«Opus 5.5, Astra 6.2»/);
+    h.out.length = 0;
+    assert.equal(await run(['labels', '--dry-run'], h.ctx), 0);
+    assert.match(h.text(), /#3 skipped.*«Opus 5.5, Astra 6.2»/);
+    assert.deepEqual(others(h, 3), []);
+  });
+}

@@ -1,7 +1,7 @@
 // Issue #484: the harness an Issue requires, read from its text (the pure part).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requiredHarnesses, harnessLabels, harnessLabelChange, needsHarnessText, isHarnessLabel, harnessMatches } from '../../lib/core/harness.mjs';
+import { requiredHarnesses, unlabelableHarnesses, harnessLabels, harnessLabelChange, needsHarnessText, isHarnessLabel, harnessMatches } from '../../lib/core/harness.mjs';
 
 const sec = (s) => `## Goal\n\nx\n\n## Required harness\n\n${s}\n\n## Effort\n\n1\n`;
 
@@ -71,4 +71,13 @@ test('harnessMatches: a name that is neither matches only the same name', () => 
   assert.ok(!harnessMatches(['Fake Tool'], 'claude'));
   assert.ok(!harnessMatches(['Fake Tool'], 'fake-tool'));
   assert.ok(!harnessMatches(['Claude'  + ' Desktop'], 'claude'));
+});
+
+test('a name with a comma, or one that makes a label longer than 50 characters, gets no label and is listed (Issue #488)', () => {
+  const long = 'x'.repeat(42);
+  const fits = 'y'.repeat(41);
+  const body = `## Required harness\n\n- Claude Code, Codex\n- ${long}\n- ${fits}\n`;
+  assert.deepEqual(unlabelableHarnesses(body), ['Claude Code, Codex', long]);
+  assert.deepEqual(harnessLabelChange(body, []), { add: [`harness: ${fits}`], remove: [] });
+  assert.deepEqual(unlabelableHarnesses('## Required harness\n\n- Codex\n'), []);
 });

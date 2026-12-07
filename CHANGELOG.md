@@ -11,6 +11,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - The Issue templates and `/huddle-issue` ask for the required harness (Issue #485): the Task and Design templates of GitHub and GitLab carry an optional `## Required harness` section (`- <harness name>` per line, `- None` by default), and `/huddle-issue` asks «Does this Issue need a specific harness (Claude Code or Codex)?» and writes the answer there, several harnesses meaning any one of them. The new Issue gets its `harness: …` labels at the next labels run.
 - `/huddle-play` stops when the session's harness is not one the Issue requires (Issue #486): the new `huddle harness <issue> [--session "<name>"]` prints the required harnesses and exits 0 when the harness running it (detected, or the `--session` name) is one of them, or the Issue requires none, and 1 with one line otherwise («Claude Code», «claude-code» and «claude» are one harness, «Codex», «OpenAI Codex» and «codex» another; a list is any-of). The skill runs it next to the model check, also in the parallel flow, adds no label and no branch on a mismatch, and says both stops in one message when both checks fail.
 
+### Fixed
+
+- A badly written line under `## Required model` or `## Required harness` no longer breaks the labels pass (Issue #488): a name with a comma, or one that makes the label longer than 50 characters, gets no label, `huddle labels` prints one line naming the Issue and the text it skipped, and every other Issue and label is still updated.
+
 ## [1.0.11] - 2026-12-06
 
 Every change merged after the `v1.0.10` tag (PRs #469, #472, #473, #474, #475, #476, #477 and #479).
