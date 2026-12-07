@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
-import { harness } from './harness.mjs';
+import { harness, request } from './harness.mjs';
 
 const body = (model) => `## Goal\n\nx\n\n${model === null ? '' : `## Required model\n\n${model}\n\n`}## Depends on\n\n- None\n`;
 const world = (w) => {
@@ -46,3 +46,34 @@ test('bad arguments are exit 2', async () => {
     assert.equal(await run(args, h.ctx), 2, args.join(' '));
   }
 });
+
+// Issue #491: a resumed Issue is checked like a new one, so its `resume` entry carries what it requires.
+const resumed = (extra) => (w) => {
+  w.issue({ number: 9, title: 'Answered', body: `## Depends on\n\n- None\n${extra}`, assignees: ['ana'], labels: ['in progress'] });
+  w.comment(9, request(1));
+};
+const asAna = (gitlab, extra) => harness({ gitlab, setup: resumed(extra), wrap: (a) => ({ ...a, me: async () => 'ana' }) });
+const BOTH = '\n## Required model\n\n- Opus 5.5\n- Sonnet 5.5\n\n## Required harness\n\n- Codex\n';
+
+for (const gitlab of [false, true]) {
+  const name = gitlab ? 'gitlab' : 'github';
+  test(`[${name}] a resume entry of next --json carries the required models and harnesses`, async () => {
+    const h = asAna(gitlab, BOTH);
+    assert.equal(await run(['next', '--json'], h.ctx), 0);
+    const [entry] = JSON.parse(h.text()).resume;
+    assert.equal(entry.kind, 'request');
+    assert.deepEqual(entry.models, ['Opus 5.5', 'Sonnet 5.5']);
+    assert.deepEqual(entry.harnesses, ['Codex']);
+  });
+
+  test(`[${name}] a resume entry with no requirement has neither field, and next says in words what one requires`, async () => {
+    const none = asAna(gitlab, '');
+    await run(['next', '--json'], none.ctx);
+    const [entry] = JSON.parse(none.text()).resume;
+    assert.equal(entry.issue, 9);
+    assert.ok(!('models' in entry) && !('harnesses' in entry));
+    const words = asAna(gitlab, BOTH);
+    await run(['next'], words.ctx);
+    assert.match(words.text(), /#9 Answered \(needs model: Opus 5\.5 \| Sonnet 5\.5\) \(needs harness: Codex\)/);
+  });
+}
