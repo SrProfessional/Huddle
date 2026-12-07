@@ -65,3 +65,9 @@ test('design §18, the README and the CHANGELOG describe `huddle models` (Issue 
   const c = raw('CHANGELOG.md');
   assert.match(c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.10]')), /Issue #468/);
 });
+
+test('design §22 names the three reasons a requirement name gets no label (Issue #496)', () => {
+  const t = raw('docs/design.md');
+  const s22 = t.slice(t.indexOf('## 22. The labels of one Issue'), t.indexOf('## 23.'));
+  assert.match(s22, /label would have a comma, a double quote or more than 50 characters gets no label/);
+});
