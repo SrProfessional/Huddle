@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requiredModels, modelLabels, modelLabelChange, needsModelText, isModelLabel, modelMatches } from '../../lib/core/models.mjs';
+import { requiredModels, unlabelableModels, modelLabels, modelLabelChange, needsModelText, isModelLabel, modelMatches } from '../../lib/core/models.mjs';
 
 const sec = (s) => `## Goal\n\nx\n\n## Required model\n\n${s}\n\n## Effort\n\n1\n`;
 
@@ -56,4 +56,13 @@ test('modelMatches is any-of, and no requirement always matches', () => {
   assert.equal(modelMatches([], 'anything'), true);
   assert.equal(modelMatches([], ''), true);
   assert.equal(modelMatches(['Opus 5.5'], ''), false);
+});
+
+test('a name with a comma, or one that makes a label longer than 50 characters, gets no label and is listed (Issue #488)', () => {
+  const long = 'x'.repeat(44);
+  const fits = 'y'.repeat(43);
+  const body = sec(`- Opus 5.5, Astra 6.2\n- ${long}\n- ${fits}`);
+  assert.deepEqual(unlabelableModels(body), ['Opus 5.5, Astra 6.2', long]);
+  assert.deepEqual(modelLabelChange(body, []), { add: [`model: ${fits}`], remove: [] });
+  assert.deepEqual(unlabelableModels(sec('- Opus 5.5')), []);
 });

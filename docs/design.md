@@ -1085,7 +1085,7 @@ line, several lines meaning any one of them is fine, and `- None`, an empty sect
 scoped) gives an open, managed Issue one label `model: <name>` per line and takes off every `model: …` label that no line asks for, so the board shows
 which model to select and a hand edit does not last. The `model: ` prefix identifies these labels, never a fixed list, so a new model needs no code
 change; the rule is pure (`lib/core/models.mjs`). Only `model: …` labels change: the status labels, `design`, `bug` and custom labels stay as they are, and a
-closed Issue is not visited. A missing label is created like the status labels (a fixed neutral colour, the same on GitHub and GitLab). `huddle next`
+closed Issue is not visited. A missing label is created like the status labels (a fixed neutral colour, the same on GitHub and GitLab). A line of this section or of «Required harness» whose label would have a comma or more than 50 characters gets no label: the pass prints one line per Issue with the text it skipped and goes on (Issue #488). `huddle next`
 says «needs model: A | B» after an Issue that has them (and lists them as `models` in `--json`). The Task and Design templates of both platforms carry the optional section (`- None` by default) and `/huddle-issue` asks «Does this Issue need a specific AI model?» and writes the answer there (Issue #467). Stopping `/huddle-play` on a model mismatch is a separate Issue.
 
 **The harness labels (Issue #484).** Some Issues can only be built with a certain coding harness (for example Claude Code or Codex). The Issue says which
