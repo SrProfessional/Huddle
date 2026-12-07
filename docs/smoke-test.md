@@ -461,6 +461,17 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.11
+
+Preparation for the changes since v1.0.10 (see the `## [1.0.11]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.11`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| Planner role and `huddle assign` (#464, #465) | | | |
+| Model labels, templates and the play stop (#466, #467, #468) | | | |
+| `huddle unstick` diagnosis, fixes and assignee fix (#470, #471, #478) | | | |
+
 ### Results 1.0.10
 
 Preparation for the changes since v1.0.9 (see the `## [1.0.10]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
