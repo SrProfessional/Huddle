@@ -95,3 +95,37 @@ test('every finding has id, issue, cause, fix and safe, and they are sorted by I
   assert.deepEqual(found.map((f) => f.issue), [2, 2, 20]);
   for (const f of found) assert.deepEqual(Object.keys(f).sort(), ['cause', 'fix', 'id', 'issue', 'safe']);
 });
+
+// --- Issue #471: applying the fixes ---------------------------------------------------------------------------------------------------
+
+import { TAKES_VALUE, editDepends, fixComment, parseApply } from '../../lib/core/unstick.mjs';
+
+test('parseApply reads «<id>» and «<id>=<value>», and refuses an unknown id or a value for a finding that takes none', () => {
+  assert.deepEqual(parseApply('labels'), { id: 'labels', value: null });
+  assert.deepEqual(parseApply('dead-dependency=12'), { id: 'dead-dependency', value: '12' });
+  assert.deepEqual(parseApply('bad-assignee=ana'), { id: 'bad-assignee', value: 'ana' });
+  assert.deepEqual(parseApply('bad-assignee='), { id: 'bad-assignee', value: null });
+  assert.equal(parseApply('nope'), null);
+  assert.equal(parseApply('labels=3'), null);
+  assert.equal(parseApply('toString'), null);
+  assert.deepEqual([...TAKES_VALUE].sort(), ['bad-assignee', 'dead-dependency']);
+});
+
+test('editDepends changes only «Depends on»: it removes, replaces and says None when nothing is left', () => {
+  const b = '## Goal\n\nx #5\n\n## Depends on\n\n- #5\n- #6, #7\n\n## Effort\n\n3\n';
+  assert.equal(editDepends(b, { remove: [5] }), '## Goal\n\nx #5\n\n## Depends on\n\n- #6, #7\n\n## Effort\n\n3\n');
+  assert.equal(editDepends(b, { remove: [6] }), '## Goal\n\nx #5\n\n## Depends on\n\n- #5\n- #7\n\n## Effort\n\n3\n');
+  assert.equal(editDepends(b, { remove: [5, 6, 7], add: 9 }), '## Goal\n\nx #5\n\n## Depends on\n\n- #9\n\n## Effort\n\n3\n');
+  assert.equal(editDepends(b, { remove: [5, 6, 7] }), '## Goal\n\nx #5\n\n## Depends on\n\n- None\n\n## Effort\n\n3\n');
+  assert.equal(editDepends(b, { remove: [5], add: 6 }), '## Goal\n\nx #5\n\n## Depends on\n\n- #6, #7\n\n## Effort\n\n3\n', 'an Issue already listed is not added twice');
+  assert.equal(editDepends('## Depends on\n\n- #5\n', { remove: [5] }), '## Depends on\n\n- None\n');
+  assert.equal(editDepends('no section\n', { remove: [5] }), 'no section\n');
+  assert.equal(editDepends('## Depends on\r\n\r\n- #5\r\n', { remove: [5] }), '## Depends on\r\n\r\n- None\r\n', 'CRLF');
+});
+
+test('fixComment starts with the Unstuck words, names the cause and what was done, and carries a marker', () => {
+  const c = fixComment({ id: 'labels', issue: 3, cause: 'its labels do not fit' }, 'ran the labels pass.');
+  assert.match(c, /^🔧 Unstuck by the Coach: its labels do not fit\./);
+  assert.match(c, /Done: ran the labels pass\./);
+  assert.match(c, /<!-- huddle-unstick: labels -->/);
+});
