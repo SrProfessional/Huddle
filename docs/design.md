@@ -1410,6 +1410,20 @@ says to open `/huddle-bug`, as `/huddle-test` does. A list that ends with `none`
 
 **In Codex (Issue #404).** The capacity is filled in parallel: one subagent per Issue in `start`, and the watch's `review_capacity` is filled in parallel too, one subagent per PR; see §25.
 
+**Unsticking an Issue (Issue #470).** Asked by the Coach on 2026-12-06: an Issue gets stuck (it cannot be taken, it waits for a decision that was already answered, its labels contradict each other) and the Coach finds out why by reading comments and labels by hand, and cannot fix it by editing labels, because Huddle puts them back. `huddle unstick [<issue>] [--json]` is the diagnosis: one finding for each stuck open Issue (or for the one named), each with `id`, `issue`, `cause` (plain words), `fix` and `safe` (the fix is reversible and inside Huddle's own state; otherwise it needs the Coach's word), sorted by Issue number. It is read-only: it changes nothing on the platform and nothing on disk. With nothing stuck it prints «Nothing is stuck.» (or «Nothing is stuck in #n.»). A login that is not the Coach (`ai_manager`) is refused with «huddle unstick is for the Coach». The rules are in `lib/core/unstick.mjs` (pure: it gets the state already read), the reading is in `lib/cli/run.mjs`. Applying the fixes is a later command; this one only says what they are.
+
+| `id` | It shows when | Fix | Safe |
+|---|---|---|---|
+| `labels` | A label is wrong for the Issue's state, so the next labels pass (§22, the same plan) would take it off. A label that is only missing is not a finding. | `huddle labels --issue <n>` | yes |
+| `stale-decision` | «needs decision» is on and a Coach answer is newer than the Player's question. It replaces `labels` for that Issue. | the labels pass clears it | yes |
+| `dead-dependency` | A «Depends on» entry is not an Issue, or is closed without a merged PR/MR that closed it (for example «not planned»). | remove or replace the entry | needs the Coach's word |
+| `circle` | A circular wait through «Depends on» (the cycle and the «to break it» text of `schedule.mjs`, §24 «When nothing moves»). One finding, on the lowest Issue of the circle. | change a «Depends on» | needs the Coach's word |
+| `empty-start` | «in progress» with no branch (local or on the remote), no commit and no open PR/MR. | send it back to `assigned` | yes |
+| `gone-holder` | The Issue is held by a session on this machine that no longer answers (its worker mark and the Issue's activity, the rule of `huddle next`, Issue #304). | another session takes it over, or it is given back | needs the Coach's word |
+| `bad-assignee` | An assignee is not in `assignees` of `huddle.json`. | assign it to someone in the team, or add the login | needs the Coach's word |
+
+When `huddle next` prints its «Stalled: nothing can start or resume.» block (Issue #302) it ends with one pointer line: «To see why an Issue is stuck and the fix, run: huddle unstick». With no stalled flow there is no such line.
+
 ## 25. OpenAI Codex
 
 (The capacity of §24 is filled in parallel in Codex too: Issue #404, below.)
