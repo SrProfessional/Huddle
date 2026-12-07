@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- A third role, the Planner, starts as configuration (Issue #464): the optional `planners` list in `huddle.json` (logins, empty by default, written by hand like `testers`), the `isPlanner` helper (true for the Coach and for a listed login), and a `planners` line in `huddle doctor` that names each login and warns about one that is not a collaborator. A Planner-only login is still refused by every Coach-only command. The commands that let a Planner create and assign Issues come in the next Issue.
+
 ## [1.0.10] - 2026-12-01
 
 Every change merged after the `v1.0.9` tag (PRs #454, #456, #458 and #460).
