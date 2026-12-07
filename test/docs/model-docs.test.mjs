@@ -43,3 +43,25 @@ test('design §22, the README and the CHANGELOG say the templates and /huddle-is
   const c = raw('CHANGELOG.md');
   assert.match(c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.10]')), /Issue #467/);
 });
+
+test('the play skill runs `huddle models` first and stops on a wrong model (Issue #468)', () => {
+  for (const f of ['skills/huddle-play/SKILL.md', 'skills/huddle-play/parallel.md']) {
+    const s = raw(f);
+    assert.match(s, /bin\/huddle" models <n> --session/, f);
+    assert.match(s, /this session uses/, f);
+  }
+  const s = raw('skills/huddle-play/SKILL.md');
+  assert.match(s, /Switch with \/model and run \/huddle-play <n> again/);
+  assert.match(s, /never guess/i);
+  assert.match(s, /no label and no branch/i);
+});
+
+test('design §18, the README and the CHANGELOG describe `huddle models` (Issue #468)', () => {
+  const t = raw('docs/design.md');
+  const s18 = t.slice(t.indexOf('## 18. One command'), t.indexOf('## 19.'));
+  assert.match(s18, /Issue #468/);
+  assert.match(s18, /huddle models <issue> \[--session/);
+  assert.match(raw('README.md'), /`huddle models <issue> \[--session "<model>"\]`/);
+  const c = raw('CHANGELOG.md');
+  assert.match(c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.10]')), /Issue #468/);
+});

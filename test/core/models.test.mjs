@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requiredModels, modelLabels, modelLabelChange, needsModelText, isModelLabel } from '../../lib/core/models.mjs';
+import { requiredModels, modelLabels, modelLabelChange, needsModelText, isModelLabel, modelMatches } from '../../lib/core/models.mjs';
 
 const sec = (s) => `## Goal\n\nx\n\n## Required model\n\n${s}\n\n## Effort\n\n1\n`;
 
@@ -42,4 +42,18 @@ test('modelLabelChange adds what is missing and removes what no line asks for, a
 test('needsModelText is the line of huddle next', () => {
   assert.equal(needsModelText(sec('- Opus 5.5\n- Astra 6.2')), 'needs model: Opus 5.5 | Astra 6.2');
   assert.equal(needsModelText(sec('- None')), '');
+});
+
+test('modelMatches ignores case, spaces, hyphens, dots and a leading «claude» (Issue #468)', () => {
+  for (const s of ['Opus 5.5', 'opus-5-5', 'claude-opus-5-5', 'Claude Opus 5.5', 'OPUS5.5']) assert.equal(modelMatches(['Opus 5.5'], s), true, s);
+  assert.equal(modelMatches(['Opus 5.5'], 'Sonnet 5.5'), false);
+  assert.equal(modelMatches(['Opus 5.5'], 'opus-4-5'), false);
+});
+
+test('modelMatches is any-of, and no requirement always matches', () => {
+  assert.equal(modelMatches(['Opus 5.5', 'Sonnet 5.5'], 'claude-sonnet-5-5'), true);
+  assert.equal(modelMatches(['Opus 5.5', 'Sonnet 5.5'], 'haiku'), false);
+  assert.equal(modelMatches([], 'anything'), true);
+  assert.equal(modelMatches([], ''), true);
+  assert.equal(modelMatches(['Opus 5.5'], ''), false);
 });
