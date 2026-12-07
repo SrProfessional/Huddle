@@ -5,6 +5,23 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-07
+
+Every change merged after the `v1.0.11` tag (PRs #487, #489, #490, #492, #493, #495 and #497).
+
+### Added
+
+- The coding harness an Issue requires shows as read-only labels (Issue #484): `huddle labels` gives an open Issue one `harness: <name>` label per line of its `## Required harness` section and takes off any `harness: …` label that no line asks for, so a hand edit does not last. `- None`, an empty section or no section means no label, and no other label is touched. `huddle next` says «needs harness: A | B» for such an Issue, next to «needs model: …» when it has both.
+- The Issue templates and `/huddle-issue` ask for the required harness (Issue #485): the Task and Design templates of GitHub and GitLab carry an optional `## Required harness` section (`- <harness name>` per line, `- None` by default), and `/huddle-issue` asks «Does this Issue need a specific harness (Claude Code or Codex)?» and writes the answer there, several harnesses meaning any one of them. The new Issue gets its `harness: …` labels at the next labels run.
+- `/huddle-play` stops when the session's harness is not one the Issue requires (Issue #486): the new `huddle harness <issue> [--session "<name>"]` prints the required harnesses and exits 0 when the harness running it (detected, or the `--session` name) is one of them, or the Issue requires none, and 1 with one line otherwise («Claude Code», «claude-code» and «claude» are one harness, «Codex», «OpenAI Codex» and «codex» another; a list is any-of). The skill runs it next to the model check, also in the parallel flow, adds no label and no branch on a mismatch, and says both stops in one message when both checks fail.
+
+### Fixed
+
+- A badly written line under `## Required model` or `## Required harness` no longer breaks the labels pass (Issue #488): a name with a comma, or one that makes the label longer than 50 characters, gets no label, `huddle labels` prints one line naming the Issue and the text it skipped, and every other Issue and label is still updated.
+- A resumed Issue is checked like a new one (Issue #491): the `resume` entries of `huddle next --json` now carry `models` and `harnesses`, so the parallel path of `/huddle-play` runs the model and harness checks on them, and `huddle next` says «needs model: …» and «needs harness: …» after them too. docs/design.md no longer calls those stops a separate Issue, and the real SessionStart test allows 60 s per process so it does not fail by timeout on a busy machine.
+- A requirement line that cannot be read is explained (Issue #494): for a line under `## Required model` or `## Required harness` with a comma or a double quote, or too long for a label, `huddle models` and `huddle harness` exit 1 with one line that names the text and says to write one name per line, even when another line matches, and `/huddle-play` shows it and asks the Coach to fix the Issue instead of asking to switch model or harness. A name with a double quote now gets no label, like the other names that cannot be one.
+- docs/design.md §22 names all three reasons a «Required model» or «Required harness» line gets no label (Issue #496): a comma, a double quote or more than 50 characters.
+
 ## [1.0.11] - 2026-12-06
 
 Every change merged after the `v1.0.10` tag (PRs #469, #472, #473, #474, #475, #476, #477 and #479).
