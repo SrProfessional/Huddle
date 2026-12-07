@@ -1076,6 +1076,15 @@ labels and the two request labels with the same rules; when `n` is closed, takes
 adapter has one more operation, `issueLabels(n)`, which reads the labels of one Issue in any state, so the list of closed Issues is
 not read. The Issues are found with the same «Depends on» parser.
 
+**The model labels (Issue #466).** An Issue can only be built with some AI models. It says which under `## Required model`: one `- <model name>` per
+line, several lines meaning any one of them is fine, and `- None`, an empty section or no section meaning any model will do. Every pass (full or
+scoped) gives an open, managed Issue one label `model: <name>` per line and takes off every `model: …` label that no line asks for, so the board shows
+which model to select and a hand edit does not last. The `model: ` prefix identifies these labels, never a fixed list, so a new model needs no code
+change; the rule is pure (`lib/core/models.mjs`). Only `model: …` labels change: the status labels, `design`, `bug` and custom labels stay as they are, and a
+closed Issue is not visited. A missing label is created like the status labels (a fixed neutral colour, the same on GitHub and GitLab). `huddle next`
+says «needs model: A | B» after an Issue that has them (and lists them as `models` in `--json`). Writing the section in the templates and in
+`/huddle-issue`, and stopping `/huddle-play` on a model mismatch, are separate Issues.
+
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
 `huddle.json`. For anyone else it prints «assignment skipped: only the Coach assigns» and goes on with the labels.
