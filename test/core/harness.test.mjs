@@ -1,7 +1,7 @@
 // Issue #484: the harness an Issue requires, read from its text (the pure part).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requiredHarnesses, harnessLabels, harnessLabelChange, needsHarnessText, isHarnessLabel } from '../../lib/core/harness.mjs';
+import { requiredHarnesses, harnessLabels, harnessLabelChange, needsHarnessText, isHarnessLabel, harnessMatches } from '../../lib/core/harness.mjs';
 
 const sec = (s) => `## Goal\n\nx\n\n## Required harness\n\n${s}\n\n## Effort\n\n1\n`;
 
@@ -49,4 +49,26 @@ test('harnessLabelChange does not flap when the label exists with another case',
 test('needsHarnessText is the note of huddle next', () => {
   assert.equal(needsHarnessText(sec('- Claude Code\n- Codex')), 'needs harness: Claude Code | Codex');
   assert.equal(needsHarnessText(sec('- None')), '');
+});
+
+test('harnessMatches: every spelling of Claude Code and of Codex is the same harness (Issue #486)', () => {
+  for (const names of [['Claude Code', 'claude-code', 'claude'], ['Codex', 'OpenAI Codex', 'codex']]) {
+    for (const r of names) for (const s of names) assert.ok(harnessMatches([r], s), `${r} / ${s}`);
+  }
+  assert.ok(!harnessMatches(['Claude Code'], 'Codex'));
+  assert.ok(!harnessMatches(['OpenAI Codex'], 'claude'));
+});
+
+test('harnessMatches: a list is any-of, no requirement always matches, an empty session never does', () => {
+  assert.ok(harnessMatches(['Claude Code', 'Codex'], 'codex'));
+  assert.ok(!harnessMatches(['Claude Code', 'Codex'], 'Fake'));
+  assert.ok(harnessMatches([], 'codex') && harnessMatches([], '') && harnessMatches(undefined, undefined));
+  assert.ok(!harnessMatches(['Codex'], '') && !harnessMatches(['Codex'], undefined));
+});
+
+test('harnessMatches: a name that is neither matches only the same name', () => {
+  assert.ok(harnessMatches(['Fake Tool'], 'fake  tool'), 'case and extra spaces do not count');
+  assert.ok(!harnessMatches(['Fake Tool'], 'claude'));
+  assert.ok(!harnessMatches(['Fake Tool'], 'fake-tool'));
+  assert.ok(!harnessMatches(['Claude'  + ' Desktop'], 'claude'));
 });
