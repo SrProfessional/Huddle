@@ -40,6 +40,12 @@ assignees: ''
 
 <!-- Optional. Write «- Editor: <tool>» on a line of its own (the tool that must be open on the main checkout, for example: Unity Editor, Xcode) when this task must run in a tool the person has open there; plain «- Editor» also works. Huddle then runs it alone (the tool slot), switches the main checkout to its branch and returns it when the test steps are closed. Leave the section empty or delete it otherwise. -->
 
+## Required model
+
+<!-- Optional. The AI model this task needs, one «- <model name>» per line (for example «- Opus 5.5»). Several lines mean any one of them is fine. Write «- None» when any model will do. Huddle shows each line as a read-only «model: <name>» label. -->
+
+- None
+
 ## Allowed files
 
 <!-- The only files this task may touch. -->
