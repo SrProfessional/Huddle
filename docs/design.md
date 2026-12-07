@@ -1093,7 +1093,7 @@ meaning any harness will do. Every pass (full or scoped) gives an open, managed 
 never a fixed list; the rule is pure (`lib/core/harness.mjs`). Names that differ only in case are one harness, because GitHub label names
 ignore case. Only `harness: …` labels change: every other label, `model: …` included, stays as it is, and a closed Issue is not visited. A missing label
 is created like a model label (the same neutral colour). `huddle next` says «needs harness: A | B» after an Issue that has them, next to «needs model: …»
-when it has both (and lists them as `harnesses` in `--json`). The Issue templates, `/huddle-issue` and a stop in `/huddle-play` are separate Issues.
+when it has both (and lists them as `harnesses` in `--json`). The Task and Design templates of both platforms carry the optional section (`- None` by default) and `/huddle-issue` asks «Does this Issue need a specific harness (Claude Code or Codex)?» and writes the answer there (Issue #485); a stop in `/huddle-play` is a separate Issue.
 
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
