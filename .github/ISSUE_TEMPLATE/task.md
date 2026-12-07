@@ -32,6 +32,12 @@ assignees: ''
 <!-- The text the Player pastes into a new Claude Code session. -->
 ```
 
+## Required model
+
+<!-- Optional. The AI model this task needs, one «- <model name>» per line (for example «- Opus 5.5»). Several lines mean any one of them is fine. Write «- None» when any model will do. Huddle shows each line as a read-only «model: <name>» label. -->
+
+- None
+
 ## Allowed files
 
 <!-- The only files this task may touch. -->

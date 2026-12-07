@@ -185,6 +185,17 @@ test('[gitlab] assign keeps the people already assigned (GitLab replaces the lis
   await assert.rejects(() => adapter.assign(1, 'ghost'), /ghost/);
 });
 
+test('[gitlab] unassign keeps the other people assigned (GitLab replaces the list) and changes nothing for a login that is not assigned', async () => {
+  const { adapter, world } = make();
+  world.issue({ number: 1, assignees: ['ana', 'luis'] });
+  await adapter.unassign(1, 'luis');
+  assert.deepEqual(world.assigneesOf(1), ['ana']);
+  await adapter.unassign(1, 'luis');
+  assert.deepEqual(world.assigneesOf(1), ['ana']);
+  await adapter.unassign(1, 'ana');
+  assert.deepEqual(world.assigneesOf(1), []);
+});
+
 test('[gitlab] editing or marking a note nobody listed is a clear error', async () => {
   const { adapter, world } = make();
   world.issue({ number: 1 });

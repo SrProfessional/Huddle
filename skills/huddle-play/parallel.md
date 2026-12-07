@@ -18,6 +18,8 @@ If a helper needs your OK for a command, the question appears here. To use fewer
 
 Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispose of the returned folder with `huddle clean --remove-temp-dir <path>` (§16).
 
+**The model check (Issue #468).** Before a subagent starts or resumes an Issue that lists a model in `next --json` (`models`), the session runs `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" models <n> --session "<model>"` with the model it is using, and a subagent runs it with its own. On exit 1 it adds no label and no branch and ends with «⛔ Issue #N stopped: it needs <models>; this session uses <model>. Switch with /model and run /huddle-play <n> again.» (see «The model check» of SKILL.md). When the model is not known, ask the person; never guess. The Issue keeps waiting for a session with the right model.
+
 In OpenAI Codex, a subagent is a Codex subagent (Codex runs them by default); the rest is the same (Issue #213).
 
 **In OpenAI Codex, fill the capacity in parallel (Issue #404).** Start one subagent per Issue in `start`, up to the capacity, all in the same
