@@ -22,6 +22,8 @@ Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispo
 
 **The harness check (Issue #486).** Next to the model check, before a subagent starts or resumes an Issue that lists a harness in `next --json` (`harnesses`), the session runs `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" harness <n>`. On exit 1 it starts no subagent for it, adds no label and no branch and says «⛔ Issue #N stopped: it needs <harnesses>; this session is <harness>. Open it there and run /huddle-play <n> again.» (in Codex the command is written `$huddle-play <n>`; see «The harness check» of SKILL.md). When both checks fail, say both in the one closing message. The Issue keeps waiting for a session in the right harness.
 
+**A line that cannot be read (Issue #494).** When either check prints «#N cannot read «…» under «Required …»: write one name per line …», the closing message carries that line as printed and asks the Coach to fix the Issue, not to switch model or harness (see «A line that cannot be read» of SKILL.md).
+
 In OpenAI Codex, a subagent is a Codex subagent (Codex runs them by default); the rest is the same (Issue #213).
 
 **In OpenAI Codex, fill the capacity in parallel (Issue #404).** Start one subagent per Issue in `start`, up to the capacity, all in the same

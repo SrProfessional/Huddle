@@ -15,6 +15,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 - A badly written line under `## Required model` or `## Required harness` no longer breaks the labels pass (Issue #488): a name with a comma, or one that makes the label longer than 50 characters, gets no label, `huddle labels` prints one line naming the Issue and the text it skipped, and every other Issue and label is still updated.
 - A resumed Issue is checked like a new one (Issue #491): the `resume` entries of `huddle next --json` now carry `models` and `harnesses`, so the parallel path of `/huddle-play` runs the model and harness checks on them, and `huddle next` says «needs model: …» and «needs harness: …» after them too. docs/design.md no longer calls those stops a separate Issue, and the real SessionStart test allows 60 s per process so it does not fail by timeout on a busy machine.
+- A requirement line that cannot be read is explained (Issue #494): for a line under `## Required model` or `## Required harness` with a comma or a double quote, or too long for a label, `huddle models` and `huddle harness` exit 1 with one line that names the text and says to write one name per line, even when another line matches, and `/huddle-play` shows it and asks the Coach to fix the Issue instead of asking to switch model or harness. A name with a double quote now gets no label, like the other names that cannot be one.
 
 ## [1.0.11] - 2026-12-06
 

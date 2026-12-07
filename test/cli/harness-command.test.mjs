@@ -79,3 +79,18 @@ test('an interrupted resume entry of next --json carries the required harnesses 
   assert.deepEqual(entry.harnesses, ['Codex']);
   assert.deepEqual(entry.models, ['Opus 5.5']);
 });
+
+// Issue #494: a line that cannot be read is explained, instead of reading like a harness mismatch.
+const UNREADABLE = [['a comma', 'Claude Code, Codex'], ['too long a name', 'x'.repeat(42)], ['a double quote', '"Codex"']];
+
+for (const gitlab of [false, true]) {
+  for (const [what, bad] of UNREADABLE) {
+    test(`[${gitlab ? 'gitlab' : 'github'}] ${what} exits 1 with one explaining line, even when another line matches`, async () => {
+      for (const args of [['harness', '5'], ['harness', '5', '--session', 'Codex']]) {
+        const h = on('codex', { gitlab, setup: (w) => w.issue({ number: 5, body: body(`- ${bad}\n- Codex`) }) });
+        assert.equal(await run(args, h.ctx), 1, args.join(' '));
+        assert.equal(h.text(), `#5 cannot read «${bad}» under «Required harness»: write one name per line (no comma or double quote, at most 41 characters)`);
+      }
+    });
+  }
+}
