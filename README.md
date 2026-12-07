@@ -275,6 +275,7 @@ session cannot touch what customers use.
 | `/huddle-areas` | Coach | Helps define the project's areas (milestones): proposes them, puts Issues in them, estimates what is missing and checks them later. |
 | `huddle labels [--dry-run]` | Coach, CI | Assigns ready Issues and keeps the status labels up to date. With `assign_areas` in `huddle.json` (milestone titles, `no area` for Issues with no milestone) it assigns only ready Issues of those areas, so the watch can stay on while only some areas get work. |
 | `huddle labels --issue <n> [--started \| --needs-decision] [--dry-run]` | Coach, Players | The same for one Issue (and, when it is closed, the Issues that wait for it); only the Coach assigns. `--started` adds `in progress` and `--needs-decision` adds `needs decision` in the same run, so the old status comes off at once. |
+| `huddle assign <issue> [<login>]` | Coach, Planners | Gives a ready Issue to a Player of `assignees` right away, with no Coach approval; with no login, to the one with the fewest open Issues. An explicit assignment ignores `assign_areas`. Refuses with one line when the Issue is closed, assigned, paused, waiting for a decision or triage, or not ready, or the Player is at `max_open_per_person`. |
 | `huddle wait <n>` | Session | Waits in the background for the Coach's request on Issue `n`. |
 | `huddle take <n>` | Session | Marks the pending request 👀 and prints its prompt. |
 | `huddle pending [n]` | Anyone | Lists pending Coach requests for the Player. The Coach uses `/huddle-pending` for decisions and steps. |
