@@ -145,6 +145,14 @@ Replaces `docs/equipo/team.json`. No secrets ever go in it.
   themselves (by the watch, `huddle labels` and the session start); the others stay `ready`. An Issue with no milestone counts as `no area`: it is
   assigned only when the list holds that exact text. Absent or `[]` means every area. `huddle doctor` warns about each entry that matches no milestone, open or closed (from one milestone listing): «assign_areas: "Contnet" matches no milestone». See §22.
 - `labels`: optional renames. The defaults are the eight labels of §3, including `paused`.
+- `planners`: optional (Issue #464); an array of logins, empty by default, written by hand like `testers` (setup, `huddle team` and
+  `huddle update` never write it). It names the **Planner**, the third role besides the Coach and the Player: a Planner creates and assigns
+  Issues and has none of the Coach's other powers. The three roles: the Coach decides, reviews, merges, releases and holds production, settings
+  and secrets; the Planner plans the work (this Issue only adds the list; the commands come later); the Player works the Issues. Code asks
+  `isPlanner(config, login)` in `lib/cli/config.mjs`, true for the Coach and for a listed login (case ignored), false for anyone else.
+  A login that is only a Planner is still refused by every Coach-only command (`land`, `tested`, `release open`, `pause`, `queue --wait`,
+  `queue --always` and the full assignment of `labels`). `huddle doctor` prints a `planners` line naming each login and warns about one that
+  is not a collaborator of the repo (a failed lookup is one warning, never a verdict). A repo with no `planners` behaves as before.
 
 **On a branch with no `huddle.json` (Issue #179).** A branch made before Huddle was set up has no `huddle.json` (and no Huddle block in
 `CLAUDE.md`), but the repo is set up on its default branch. The root is found inside the git repo only (`findRoot` stops at
