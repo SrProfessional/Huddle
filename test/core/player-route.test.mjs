@@ -1,7 +1,7 @@
 // Issue #502: which harness's Player watch an Issue goes to. Pure.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WOKE_GRACE_MS, harnessWaitText, keepsPlace, routeFor, routingRequirement } from '../../lib/core/player-route.mjs';
+import { WOKE_GRACE_MS, harnessWaitText, keepsPlace, offeredTo, routeFor, routingRequirement } from '../../lib/core/player-route.mjs';
 
 const claude = { tool: 'claude', since: 100 };
 const codex = { tool: 'codex', since: 200 };
@@ -50,4 +50,19 @@ test('a watch that ended to wake its session keeps its place for a while, never 
 test('the wait text names the harness', () => {
   assert.equal(harnessWaitText(['Codex']), 'Codex');
   assert.equal(harnessWaitText(['Codex', 'Cursor']), 'Codex or Cursor');
+});
+
+test('what a harness was already offered stays with it, over seniority and the worker, only if the Issue allows it (#505)', () => {
+  assert.equal(routeFor({ watches: [claude, codex], offered: 'codex' }), 'codex');
+  assert.equal(routeFor({ watches: [claude], offered: 'codex', worker: 'claude', self: 'claude' }), 'codex');
+  assert.equal(routeFor({ required: ['Claude Code'], watches: [claude], offered: 'codex' }), 'claude');
+});
+
+test('an offer counts while it is recent and its harness is still there (#505)', () => {
+  const records = { codex: { at: 1000, issues: [20] } };
+  assert.equal(offeredTo(20, records, { present: ['codex'], now: 2000 }), 'codex');
+  assert.equal(offeredTo(21, records, { present: ['codex'], now: 2000 }), null);
+  assert.equal(offeredTo(20, records, { present: ['claude'], now: 2000 }), null);
+  assert.equal(offeredTo(20, records, { present: ['codex'], now: 1000 + WOKE_GRACE_MS }), null);
+  assert.equal(offeredTo(20, records, { present: ['codex'], now: 2000, bootAt: 1500 }), null);
 });
