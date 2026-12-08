@@ -12,7 +12,8 @@ const request = (id) => ({ id, author: 'SrProfessional', body: '## Prompt for Cl
 
 /** One machine and one repo: a shared disk, clock and board, and any number of sessions on it. */
 function machine(setup = () => {}) {
-  const base = harness({ setup, wrap: (a) => ({ ...a, me: async () => 'ana' }) });
+  const hooks = {}; // `reading`: runs once, while a command reads the board
+  const base = harness({ setup, wrap: (a) => ({ ...a, me: async () => 'ana', listOpenIssues: async (...args) => { const hook = hooks.reading; delete hooks.reading; await hook?.(); return a.listOpenIssues(...args); } }) });
   const clock = { t: T0 };
   let pid = 100;
   const dead = new Set();
@@ -49,7 +50,7 @@ function machine(setup = () => {}) {
     assert.equal(await s.cmd('role', 'player'), 0);
     return s;
   };
-  return { world: base.world, clock, session, base };
+  return { world: base.world, clock, session, base, hooks };
 }
 const starts = (r) => (r?.start ?? []).map((x) => x.issue);
 const resumes = (r) => (r?.resume ?? []).map((x) => x.issue);
@@ -383,4 +384,133 @@ test('a look from a Coach chat holds no place (#505)', async () => {
   assert.equal(coach.ctx.readFile(playerFiles(coach.ctx, 'claude').woke), null);
   const codex = await m.session('codex');
   assert.deepEqual(starts(await codex.next()), [20]);
+});
+
+// Issue #508: a stopped watch, and locks that cannot be written or were left behind.
+const recordsOf = (s) => { const f = playerFiles(s.ctx, s.tool); return [s.ctx.readFile(f.woke) || null, s.ctx.readFile(f.offered) || null]; };
+/** What `next --wait-off` of the same harness writes, for the places where a test needs it done at once. */
+const waitOffNow = (s) => {
+  const f = playerFiles(s.ctx, s.tool);
+  s.ctx.writeFile(f.owner, JSON.stringify({ ...JSON.parse(s.ctx.readFile(f.owner)), stopped: true }));
+  s.ctx.writeFile(f.woke, '');
+  s.ctx.writeFile(f.offered, '');
+};
+const routeLock = (s) => `${labelsFiles(s.ctx).playerLock}.route`;
+
+test('a round that was running when --wait-off ran records nothing, so the other harness is offered the Issue at once (#508)', async () => {
+  const m = machine((w) => add(w, 20));
+  const codex = await m.session('codex');
+  const claude = await m.session('claude');
+  const off = await m.session('codex', 'X-off');
+  codex.watch(T0 - 10 * MIN);
+  m.hooks.reading = async () => { assert.equal(await off.cmd('next', '--wait-off'), 0, off.text()); };
+  assert.equal(await codex.round('--run', 'r-codex'), null);
+  assert.deepEqual(recordsOf(codex), [null, null]);
+  assert.deepEqual(starts(await claude.next()), [20]);
+});
+
+test('nothing stays recorded when --wait-off runs while a round is writing what it offers (#508)', async () => {
+  const m = machine((w) => add(w, 20));
+  const codex = await m.session('codex');
+  codex.watch();
+  const write = codex.ctx.writeFile;
+  const { offered } = playerFiles(codex.ctx, 'codex');
+  let stopped = false;
+  codex.ctx.writeFile = (p, text) => {
+    if (!stopped && p === offered && text) { stopped = true; waitOffNow(codex); }
+    write(p, text);
+  };
+  await codex.round('--run', 'r-codex');
+  assert.equal(stopped, true);
+  assert.deepEqual(recordsOf(codex), [null, null]);
+});
+
+test('a watch stopped while it tells its session keeps no place (#508)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  claude.watch();
+  claude.ctx.out = (text) => { claude.out.push(text); waitOffNow(claude); };
+  assert.deepEqual(starts(await claude.round('--run', 'r-claude')), [20]);
+  assert.deepEqual(recordsOf(claude), [null, null]);
+  assert.deepEqual(starts(await codex.next()), [20]);
+});
+
+const denied = () => { throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }); };
+
+test('next still offers work when the routing lock cannot be created (#508)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const write = claude.ctx.writeFile;
+  claude.ctx.createExclusive = denied;
+  claude.ctx.writeFile = (p, text) => (p.startsWith('/home/.huddle') ? denied() : write(p, text));
+  assert.deepEqual(starts(await claude.next()), [20]);
+});
+
+test('next still offers work, once, when the routing lock cannot be removed (#508)', async () => {
+  const m = machine((w) => add(w, 20, { harnesses: ['Codex'] }));
+  const claude = await m.session('claude');
+  claude.ctx.removeFile = denied;
+  const seen = await claude.next();
+  assert.deepEqual(seen.wait.map((w) => w.issue), [20]);
+});
+
+test('a run that found the lock stale does not remove the one another run has taken since (#508)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const lock = routeLock(claude);
+  const fresh = JSON.stringify({ pid: 999, at: T0 });
+  claude.ctx.writeFile(lock, JSON.stringify({ pid: 998, at: T0 - MIN }));
+  const read = claude.ctx.readFile;
+  let taken = false;
+  claude.ctx.readFile = (p) => {
+    const text = read(p);
+    if (!taken && p === lock) { taken = true; claude.ctx.writeFile(lock, fresh); }
+    return text;
+  };
+  let waited = 0;
+  claude.ctx.sleep = async () => {
+    waited += 1;
+    assert.equal(read(lock), fresh, 'the other run still holds its lock');
+    const files = playerFiles(claude.ctx, 'codex');
+    claude.ctx.writeFile(files.woke, JSON.stringify({ at: T0, since: T0 }));
+    claude.ctx.writeFile(files.offered, JSON.stringify({ at: T0, issues: [20] }));
+    claude.ctx.writeFile(lock, '');
+  };
+  assert.deepEqual(starts(await claude.next()), []);
+  assert.equal(waited, 1);
+});
+
+test('only one run at a time takes a stale lock over, and a takeover left behind does not block it for ever (#508)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const lock = routeLock(claude);
+  const stale = JSON.stringify({ pid: 998, at: T0 - MIN });
+  claude.ctx.writeFile(lock, stale);
+  claude.ctx.writeFile(`${lock}.take`, JSON.stringify({ pid: 999, at: T0 }));
+  claude.ctx.sleep = async () => {};
+  claude.ctx.err = (s) => claude.out.push(s);
+  assert.equal(await claude.cmd('next', '--json').catch((e) => { claude.out.push(e.message); return 1; }), 1);
+  assert.equal(claude.ctx.readFile(lock), stale, 'the one that is taking it over removes it, nobody else');
+  claude.ctx.writeFile(`${lock}.take`, JSON.stringify({ pid: 999, at: T0 - MIN }));
+  assert.deepEqual(starts(await claude.next()), [20]);
+});
+
+test('a stopped watch whose process died, or from before a restart, no longer keeps its harness from holding what it is offered (#508)', async () => {
+  const gone = {
+    'the process died': (stopped) => stopped.stop(),
+    'the computer restarted and another program has its pid': (stopped, sessions, at) => { for (const s of sessions) s.ctx.bootTime = () => at; },
+  };
+  for (const [name, end] of Object.entries(gone)) {
+    const m = machine((w) => add(w, 20));
+    const codex = await m.session('codex');
+    codex.watch();
+    assert.equal(await codex.cmd('next', '--wait-off'), 0, codex.text());
+    m.clock.t += MIN;
+    const again = await m.session('codex', 'X2');
+    const claude = await m.session('claude');
+    end(codex, [again, claude], m.clock.t - 1);
+    assert.deepEqual(starts(await again.next()), [20], name);
+    assert.deepEqual(starts(await claude.next()), [], name);
+  }
 });
