@@ -26,7 +26,7 @@
 
 ## Required model
 
-<!-- Optional. The AI model this task needs, one «- <model name>» per line (for example «- Opus 5.5»). Several lines mean any one of them is fine. Write «- None» when any model will do. Huddle shows each line as a read-only «model: <name>» label. -->
+<!-- Optional. The AI model this task needs, one «- <model name>» per line (for example «- Opus 5.5»). Several lines mean any one of them is fine. Write «- None» when any model will do. Huddle shows each line as a read-only «model: <name>» label. When you name a model, also name at least one harness under «Required harness»: Huddle does not guess it from the model's name. -->
 
 - None
 

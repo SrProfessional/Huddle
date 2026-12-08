@@ -67,3 +67,33 @@ test('design §18, the README and the CHANGELOG describe `huddle harness` (Issue
   const c = raw('CHANGELOG.md');
   assert.match(c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.11]')), /Issue #486/);
 });
+
+test('the huddle-issue skill never writes a required model without a required harness (Issue #504)', () => {
+  const s = raw('skills/huddle-issue/SKILL.md');
+  const line = s.split('\n').find((l) => l.includes('**Required harness:**'));
+  assert.match(line, /never write a `## Required model` section with names without a `## Required harness` section with at least one name/i);
+  assert.match(line, /names a model and no harness, ask for the harness/i);
+  assert.match(line, /«no, any harness will do» is not (a|one of the) choices?/i);
+  assert.match(line, /never guess (it|the harness) from the model's name/i);
+});
+
+test('the task and design templates say a required model needs a required harness (Issue #504)', () => {
+  for (const f of [
+    '.github/ISSUE_TEMPLATE/task.md', '.github/ISSUE_TEMPLATE/design.md',
+    'templates/github/ISSUE_TEMPLATE/task.md', 'templates/github/ISSUE_TEMPLATE/design.md',
+    'templates/gitlab/issue_templates/Task.md', 'templates/gitlab/issue_templates/Design.md',
+  ]) {
+    const t = raw(f).replace(/\r\n/g, '\n');
+    const model = t.slice(t.indexOf('## Required model'), t.indexOf('## Required harness'));
+    assert.match(model, /When you name a model, also name at least one harness under «Required harness»/, f);
+    assert.match(model, /Huddle does not guess it from the model's name/, f);
+  }
+});
+
+test('design §22 and the CHANGELOG say a required model comes with a required harness (Issue #504)', () => {
+  const t = raw('docs/design.md');
+  const s22 = t.slice(t.indexOf('## 22. The labels of one Issue'), t.indexOf('## 23.'));
+  assert.match(s22, /whoever requires a model also states the harness[^.]*Issue #504/i);
+  const c = raw('CHANGELOG.md');
+  assert.match(c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.12]')), /Issue #504/);
+});
