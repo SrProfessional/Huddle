@@ -259,3 +259,35 @@ test('take by number is not routed: an interrupted Issue can be taken by either 
   assert.equal(await claude.cmd('take', '80'), 0);
   assert.match(claude.text(), /Issue #80 was interrupted/);
 });
+
+test('with no watch on yet, only the first harness to run next is offered an Issue, and it keeps that place for its watch', async () => {
+  const m = machine((w) => { add(w, 20); add(w, 21, { harnesses: ['Codex'] }); });
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  assert.deepEqual(starts(await claude.next()), [20]);
+  const second = await codex.next();
+  assert.deepEqual(starts(second), [21]);
+  assert.match(second.wait.find((w) => w.issue === 20).why, /waits for Claude Code/);
+  m.clock.t += 2 * MIN;
+  assert.deepEqual(starts(await claude.next()), [20]);
+  assert.deepEqual(JSON.parse(claude.ctx.readFile(playerFiles(claude.ctx, 'claude').woke)), { at: T0 + 2 * MIN, since: T0 });
+  m.clock.t += 11 * MIN;
+  assert.deepEqual(starts(await codex.next()), [20, 21], 'a session that never started its watch gives the place up');
+});
+
+test('the same holds for a resume, and neither a run with no session id nor one with nothing offered takes a place', async () => {
+  const m = machine((w) => {
+    add(w, 22, { labels: ['changes requested from Coach'], reviews: [220] });
+    w.review({ number: 220 });
+    w.comment(220, request(9001));
+  });
+  const terminal = await m.session('claude');
+  terminal.ctx.session = { tool: 'claude', id: null };
+  assert.deepEqual(resumes(await terminal.next()), [22]);
+  assert.equal(terminal.ctx.readFile(playerFiles(terminal.ctx, 'claude').woke), null);
+  const codex = await m.session('codex');
+  const claude = await m.session('claude');
+  assert.deepEqual(resumes(await codex.next()), [22]);
+  assert.deepEqual(resumes(await claude.next()), []);
+  assert.equal(claude.ctx.readFile(playerFiles(claude.ctx, 'claude').woke), null);
+});
