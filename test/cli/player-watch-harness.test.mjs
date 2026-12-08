@@ -495,3 +495,22 @@ test('only one run at a time takes a stale lock over, and a takeover left behind
   claude.ctx.writeFile(`${lock}.take`, JSON.stringify({ pid: 999, at: T0 - MIN }));
   assert.deepEqual(starts(await claude.next()), [20]);
 });
+
+test('a stopped watch whose process died, or from before a restart, no longer keeps its harness from holding what it is offered (#508)', async () => {
+  const gone = {
+    'the process died': (stopped) => stopped.stop(),
+    'the computer restarted and another program has its pid': (stopped, sessions, at) => { for (const s of sessions) s.ctx.bootTime = () => at; },
+  };
+  for (const [name, end] of Object.entries(gone)) {
+    const m = machine((w) => add(w, 20));
+    const codex = await m.session('codex');
+    codex.watch();
+    assert.equal(await codex.cmd('next', '--wait-off'), 0, codex.text());
+    m.clock.t += MIN;
+    const again = await m.session('codex', 'X2');
+    const claude = await m.session('claude');
+    end(codex, [again, claude], m.clock.t - 1);
+    assert.deepEqual(starts(await again.next()), [20], name);
+    assert.deepEqual(starts(await claude.next()), [], name);
+  }
+});
