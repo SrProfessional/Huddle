@@ -291,3 +291,96 @@ test('the same holds for a resume, and neither a run with no session id nor one 
   assert.deepEqual(resumes(await claude.next()), []);
   assert.equal(claude.ctx.readFile(playerFiles(claude.ctx, 'claude').woke), null);
 });
+
+// Issue #505: the timing cases between the two watches.
+const capacity = (m, points) => m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), capacity: points }));
+
+test('with a Claude Code watch on and a Codex chat with no watch yet, the two next runs never offer more than the capacity (#505)', async () => {
+  for (const order of [['claude', 'codex'], ['codex', 'claude']]) {
+    const m = machine((w) => { add(w, 10, { harnesses: ['Codex'], effort: 3 }); add(w, 20, { effort: 3 }); });
+    capacity(m, 3);
+    const s = { claude: await m.session('claude'), codex: await m.session('codex') };
+    s.claude.watch(T0 - 10 * MIN);
+    const offered = [];
+    for (const tool of order) offered.push(...starts(await s[tool].next()));
+    assert.equal(offered.length, 1, `${order.join(' then ')}: ${offered}`);
+  }
+});
+
+test('after the computer sleeps, with both heartbeats stale, the two watches are never both offered the same Issue (#505)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch(T0 - 10 * MIN);
+  claude.watch(T0 - MIN);
+  m.clock.t += 60 * MIN;
+  assert.deepEqual(starts(await claude.round('--run', 'r-claude')), [20]);
+  assert.equal(await codex.round('--run', 'r-codex'), null);
+});
+
+test('after a short sleep, what a watch was just told is not offered to the other while its process lives (#505)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch(T0 - 10 * MIN);
+  claude.watch(T0 - MIN);
+  assert.deepEqual(starts(await codex.next()), [20]);
+  m.clock.t += 6 * MIN;
+  const seen = await claude.next();
+  assert.deepEqual(starts(seen), []);
+  assert.deepEqual(seen.otherHarness.map((x) => [x.issue, x.to]), [[20, 'codex']]);
+  assert.equal(seen.stalled, null);
+  codex.stop();
+  assert.deepEqual(starts(await claude.next()), [20], 'a watch whose process is gone hands it over at once');
+});
+
+test('--wait-off gives up what its harness was offered (#505)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch();
+  assert.deepEqual(starts(await codex.next()), [20]);
+  assert.equal(await codex.cmd('next', '--wait-off'), 0);
+  assert.deepEqual(starts(await claude.next()), [20]);
+});
+
+test('two next runs at the same instant with no watch on are never both offered the same Issue (#505)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  const both = await Promise.all([claude.next(), codex.next()]);
+  assert.deepEqual(both.flatMap(starts), [20]);
+});
+
+test('a next run waits for the one that is deciding in another process, and offers nothing when it never finishes (#505)', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const lock = `${labelsFiles(claude.ctx).playerLock}.route`;
+  claude.ctx.writeFile(lock, JSON.stringify({ pid: 999, at: T0 }));
+  let waited = 0;
+  claude.ctx.sleep = async () => {
+    waited += 1;
+    const files = playerFiles(claude.ctx, 'codex');
+    claude.ctx.writeFile(files.woke, JSON.stringify({ at: T0, since: T0 }));
+    claude.ctx.writeFile(files.offered, JSON.stringify({ at: T0, issues: [20] }));
+    claude.ctx.writeFile(lock, '');
+  };
+  assert.deepEqual(starts(await claude.next()), []);
+  assert.equal(waited, 1);
+  claude.ctx.writeFile(lock, JSON.stringify({ pid: 999, at: T0 }));
+  claude.ctx.sleep = async () => {};
+  claude.ctx.err = (s) => claude.out.push(s);
+  assert.equal(await claude.cmd('next', '--json').catch((e) => { claude.out.push(e.message); return 1; }), 1);
+  assert.match(claude.text(), /another huddle next is deciding/);
+});
+
+test('a look from a Coach chat holds no place (#505)', async () => {
+  const m = machine((w) => add(w, 20));
+  m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), ai_manager: 'ana' }));
+  const coach = await m.session('claude', 'C1');
+  assert.equal(await coach.cmd('role', 'coach'), 0, coach.text());
+  assert.deepEqual(starts(await coach.next()), [20]);
+  assert.equal(coach.ctx.readFile(playerFiles(coach.ctx, 'claude').woke), null);
+  const codex = await m.session('codex');
+  assert.deepEqual(starts(await codex.next()), [20]);
+});

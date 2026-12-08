@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Fixed
+
+- The two Player watches no longer start more than they should (Issue #505): what one harness was just offered is not offered to the other and counts against the one capacity, also after the computer sleeps and when two `huddle next` run at the same instant. A look from a Coach chat holds no place.
+
 ### Changed
 
 - An Issue that requires a model also states its harness (Issue #504), so it reaches a watch that can run it: `/huddle-issue` never writes `## Required model` with names without `## Required harness` with at least one name, and asks for the harness when only a model was named. The Task and Design templates of GitHub and GitLab say the same under «Required model». Huddle does not guess the harness from the model's name.
