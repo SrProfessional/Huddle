@@ -7,6 +7,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Fixed
 
+- Work is offered normally after a Player watch stops or its lock cannot be written (Issue #508): a round that was running when `next --wait-off` ran records nothing, so the other harness is offered the Issue at once; `huddle next` no longer fails when `~/.huddle` cannot be written; and two runs can no longer both take over the same lock left behind.
 - The two Player watches no longer start more than they should (Issue #505): what one harness was just offered is not offered to the other and counts against the one capacity, also after the computer sleeps and when two `huddle next` run at the same instant. A look from a Coach chat holds no place.
 
 ### Changed
