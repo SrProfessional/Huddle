@@ -1388,7 +1388,7 @@ also lists `resume`: each active Issue with a pending Coach request, keyed `resu
 is the Player's watch, like the Coach's: no tokens; every 120 s by default it re-reads the plan and wakes the session (prints
 `{ actionable }`) when something not seen can start or must be resumed; `--codex` runs it as a process of its own that queues «Huddle
 (Player): … Run $huddle-play and do it» into the Codex chat, and a failed delivery is recorded in its heartbeat and retried next round,
-never marked seen. One per Player and repo on a machine: under `~/.huddle`, an owner record `{ run, pid, tool, session, stopped }`
+never marked seen. One per harness, Player and repo on a machine (Issue #502, below): under `~/.huddle`, an owner record `{ run, pid, tool, session, stopped }`
 changed only under an exclusive lock file, and a heartbeat. Each launch makes a run id and claims before its child starts; the child
 gets `--run <id>`. A live, not stopped run refuses a second launch; a dead one frees it. `next --wait-off` marks the run stopped (it
 keeps its ownership until it exits). At every round and right before telling anything, a run that is stopped, or that another launch
@@ -1398,6 +1398,17 @@ taken), the capacity and the open dependencies, never a Design Issue. An Issue t
 key `done:#n`) only when it really closed, and stays pending until a delivery succeeds. Parallel play resumes first, then starts, and
 never ends on an empty queue: it keeps that one watch, which replaces the per-Issue waits of parallel play. This holds in Claude Code
 as in Codex, by the Coach's decision on #248 (numbered play keeps its per-Issue wait).
+
+**One Player watch per harness (Issue #502).** Decided by the Coach on 2026-12-08. With one watch per person and repo, an Issue that requires Codex woke the Claude Code session that held it, which stopped on it, and the Codex chat never heard of it. Now Claude Code and Codex each keep their own watch (owner and heartbeat files per harness under `~/.huddle`, one shared lock); a second session of the same harness is still refused, and the Coach's watch is unchanged (one per repo, §19). The rule is the pure `routeFor` of `lib/core/player-route.mjs`, with the harness names matched by `harnessMatches` (Issue #486):
+
+- an Issue that requires a harness is told only to that harness's watch; with none running nobody is woken for it, `huddle next` says «waits for Codex: no Codex Player watch is running here» and `huddle status` «waits for a harness: #n for Codex» (from what the last `next` saw, with no network). It is not scheduled meanwhile, so it takes no room from an Issue that can be built;
+- any other Issue is told to exactly one watch, the one running longest, and to the other when that one stops;
+- a resume goes to the harness that was working on the Issue on this machine (kept when `labels --started` and `take` mark it, also past a stop for a decision) while its watch runs; otherwise the rule above;
+- `huddle next` and `next --wait` offer only what is routed to the harness that runs them and list the rest under «Waits» (`--json`: `otherHarness`, each `{ issue, title, kind, to }`, `to: null` when no watch can take it). A session with no watch yet counts as the newest one. A finished Issue and a stalled flow are also told to one watch only. `huddle take <n>` and `/huddle-play <n>` by number are not routed;
+- the capacity stays one total for the Player; `huddle status` shows one «player watch» line per harness; `next --wait-off` stops only the watch of the harness that runs it;
+- a watch that ends to wake its session (Claude Code) keeps its place and its seniority for 10 minutes, so the other is not told the same Issue while the session works the round and starts it again;
+- a line under «Required harness» that cannot be read (Issue #494) routes the Issue like any other, so one session still explains it;
+- a watch started before this change stays in the old shared files and counts as the watch of its own harness.
 
 **Steps for the person: `huddle steps` (Issue #338).** The list of §13 is read by `huddle steps` (read-only): the current step of every open Issue of the login, the one
 the most other work waits for first (the Issues that list it under «Depends on», directly or through others), then the oldest list, one line each («#117 step 1 of 3: open the

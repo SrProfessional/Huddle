@@ -4,7 +4,7 @@
 // diagnostic, an error to queue is retried.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { run, labelsFiles } from '../../lib/cli/run.mjs';
+import { run, labelsFiles, playerFiles } from '../../lib/cli/run.mjs';
 import { harness } from './harness.mjs';
 
 const body = (effort, files, deps = []) => `## Depends on\n\n${deps.length ? deps.map((n) => `- #${n}`).join('\n') : '- None'}\n\n## Effort\n\n${effort}\n\n## Allowed files\n\n${files.map((f) => `- \`${f}\``).join('\n')}\n`;
@@ -30,7 +30,7 @@ async function launch(h, childPid) {
   const code = await run(['next', '--wait', '--codex'], h.ctx);
   return { code, argv };
 }
-const owner = (h) => JSON.parse(h.ctx.readFile(labelsFiles(h.ctx).playerOwner) || 'null');
+const owner = (h) => JSON.parse(h.ctx.readFile(playerFiles(h.ctx, 'codex').owner) || 'null');
 
 test('one Player watch, claimed before the child starts: a second launch (same or another session) is refused even before any heartbeat', async () => {
   const a = mk();
