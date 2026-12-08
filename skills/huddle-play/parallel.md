@@ -11,6 +11,11 @@ to **resume** (the Coach answered it and no session took it yet), each Issue tha
 waits with its reason. Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: handle any stalled flow
 below, then go to step 5 and keep watching (Issue #248).
 
+**What went to the other harness (Issue #502).** A Player has one watch per harness, and `next` offers to start or resume only what is routed to this one. When
+`next --json` has `otherHarness`, say which Issues went to the other harness (`to`: `claude` is Claude Code, `codex` is Codex) in one line, and which wait because
+no watch of their harness is running (`to: null`; their reason in `wait` names it). Never start or resume one of them from here; `/huddle-play <n>` by number
+still works as always.
+
 Say once, in plain words: «I work on these Issues in parallel, each with its own helper. Leave this session open: closing it stops them.
 If a helper needs your OK for a command, the question appears here. To use fewer at once: `huddle capacity <points>`.»
 
@@ -84,8 +89,8 @@ Keep the watch if it is already running in this session. Otherwise start it with
 (in OpenAI Codex: `next --wait --seen <keys> --codex`, which returns at once; this chat gets «Huddle (Player): … Run $huddle-play and do it»).
 `<keys>` are the keys it gave before for what you already handled (`start:#n`, `resume:#n:<id>`), so the same thing never wakes you twice;
 leave `--seen` out the first time. When it wakes: run `next --json` again (the queue is re-read live: never start from the old answer) and
-go on from step 1. It checks every 2 minutes. One per Player and repo: if it says it already runs in another session, say so in one line and
-stop. `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --wait-off` stops it. It needs this session open and the computer on.
+go on from step 1. It checks every 2 minutes. One per harness, Player and repo (a Claude Code session and a Codex chat each keep their own): if it says it already runs in another session, say so in one line and
+stop. `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --wait-off` stops the one of this harness only. It needs this session open and the computer on.
 It waits with no tokens. In Codex, add `--keep-polling` to the detached command so it keeps checking after delivery, even when the message resumes the chat.
 
 **After you closed the chat or turned off the computer** (Issue #304): a new session simply runs `/huddle-play` again, with no question. A watch whose owner is gone (its process, its heartbeat, or a restart of the computer) is taken over by the new one without `--take-over`; only a live owner keeps it. The session start clears the stale wait markers of sessions that are gone, so no warning says «run /huddle-play n» for an Issue with nothing to resume (a Coach request that waits is still offered by `resume`). An Issue of this login that was in progress on this machine, with commits, and whose worker is gone shows in `resume` with `kind: "interrupted"` (and a `branch`); it is never offered when another machine claimed it, or it is paused, parked, in review or waiting for the Coach. A Codex watch also never keeps the watch with a closed chat or an old plugin (Issue #438): when its Codex chat is gone («no rollout found», «thread not found», or the same delivery error twice in a row) it stops, frees the watch and `huddle status` says «stopped: its Codex chat is gone»; when a newer plugin version is installed next to the one it runs, it stops at its next round («stopped: a newer Huddle is installed»), and a running watch shows its version. A new session takes over, with no question, a watch whose last delivery failed; a live owner whose delivery works is still respected.

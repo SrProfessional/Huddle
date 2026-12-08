@@ -1,0 +1,293 @@
+// Issue #502: one Player watch per harness. A Claude Code session and a Codex chat of the same Player, on one machine and repo, with fakes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { run, labelsFiles, playerFiles } from '../../lib/cli/run.mjs';
+import { harness } from './harness.mjs';
+
+const T0 = Date.parse('2026-12-08T12:00:00Z');
+const MIN = 60 * 1000;
+const body = (effort, files, harnesses) => `## Depends on\n\n- None\n\n## Effort\n\n${effort}\n\n## Allowed files\n\n${files.map((f) => `- \`${f}\``).join('\n')}\n${harnesses ? `\n## Required harness\n\n${harnesses.map((h) => `- ${h}`).join('\n')}\n` : ''}`;
+const add = (world, number, { harnesses, effort = 1, labels = ['assigned'], ...extra } = {}) => world.issue({ number, title: `Issue ${number}`, body: body(effort, [`f${number}.mjs`], harnesses), assignees: ['ana'], labels, ...extra });
+const request = (id) => ({ id, author: 'SrProfessional', body: '## Prompt for Claude Code\n\n```text\nFix it.\n```', createdAt: '2026-12-08T10:00:00Z' });
+
+/** One machine and one repo: a shared disk, clock and board, and any number of sessions on it. */
+function machine(setup = () => {}) {
+  const base = harness({ setup, wrap: (a) => ({ ...a, me: async () => 'ana' }) });
+  const clock = { t: T0 };
+  let pid = 100;
+  const dead = new Set();
+  const session = async (tool, id = tool) => {
+    pid += 1;
+    const out = [];
+    const ctx = {
+      ...base.ctx, out: (s) => out.push(s), sharedDir: '/home/.huddle', updateCachePath: '/data/u.json',
+      session: { tool, id }, codexThread: tool === 'codex' ? id : null, pid, now: () => clock.t, isAlive: (p) => !dead.has(p),
+      createExclusive: (p, text) => { if (base.ctx.readFile(p)) return false; base.ctx.writeFile(p, text); return true; },
+      removeFile: (p) => base.ctx.writeFile(p, ''),
+      sleep: async () => { throw new Error('stop'); },
+    };
+    const s = {
+      ctx, out, tool, text: () => out.join('\n'),
+      cmd: async (...argv) => { out.length = 0; return run(argv, ctx); },
+      next: async () => { assert.equal(await s.cmd('next', '--json'), 0); return JSON.parse(s.text()); },
+      /** Puts the watch on, as a live process that has beaten once, without running its loop. */
+      watch: (since = clock.t) => {
+        const files = playerFiles(ctx, tool);
+        ctx.writeFile(files.owner, JSON.stringify({ run: `r-${id}`, pid: ctx.pid, at: clock.t, since, tool, session: id }));
+        ctx.writeFile(files.beat, JSON.stringify({ at: clock.t, every: 120 }));
+      },
+      stop: () => { dead.add(ctx.pid); },
+      /** As a watch that has run since `since` and just woke this session: its next round keeps that seniority. */
+      ranSince: (since) => ctx.writeFile(playerFiles(ctx, tool).woke, JSON.stringify({ at: clock.t, since })),
+      /** Runs one round of `next --wait`: what it was told, or null. */
+      round: async (...extra) => {
+        out.length = 0;
+        try { await run(['next', '--wait', ...extra], ctx); } catch (e) { if (e.message !== 'stop') throw e; }
+        return out.length ? JSON.parse(out.join('\n')).actionable ?? null : null;
+      },
+    };
+    assert.equal(await s.cmd('role', 'player'), 0);
+    return s;
+  };
+  return { world: base.world, clock, session, base };
+}
+const starts = (r) => (r?.start ?? []).map((x) => x.issue);
+const resumes = (r) => (r?.resume ?? []).map((x) => x.issue);
+
+test('a Claude Code session and a Codex chat each keep a Player watch; a second session of the same harness is refused', async () => {
+  const m = machine();
+  const claude = await m.session('claude', 'C1');
+  const codex = await m.session('codex', 'X1');
+  let inside = null;
+  claude.ctx.sleep = async () => {
+    codex.ctx.startDetached = () => 900;
+    assert.equal(await codex.cmd('next', '--wait', '--codex'), 0, codex.text());
+    const second = await m.session('claude', 'C2');
+    assert.equal(await second.cmd('next', '--wait'), 1);
+    assert.match(second.text(), /already runs in Claude Code \(another session\)/);
+    const other = await m.session('codex', 'X2');
+    assert.equal(await other.cmd('next', '--wait'), 1);
+    assert.match(other.text(), /already runs in Codex \(another session\)/);
+    inside = true;
+    throw new Error('stop');
+  };
+  await claude.round();
+  assert.equal(inside, true);
+});
+
+test('an Issue that requires a harness is told only to that harness\'s watch', async () => {
+  const m = machine((w) => add(w, 10, { harnesses: ['Codex'] }));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  claude.watch(T0 - 10 * MIN);
+  codex.watch(T0 - MIN);
+  assert.deepEqual(starts(await codex.next()), [10]);
+  const seen = await claude.next();
+  assert.deepEqual(seen.start, []);
+  assert.deepEqual(seen.otherHarness.map((x) => [x.issue, x.to]), [[10, 'codex']]);
+  assert.match(seen.wait.find((w) => w.issue === 10).why, /waits for Codex/);
+});
+
+test('with no watch of the required harness nobody is woken, and next and status say which harness it waits for', async () => {
+  const m = machine((w) => add(w, 10, { harnesses: ['Codex'] }));
+  const claude = await m.session('claude');
+  assert.equal(await claude.round(), null);
+  assert.equal(await claude.cmd('next'), 0);
+  assert.match(claude.text(), /#10 .*waits for Codex: no Codex Player watch is running here/);
+  assert.equal(await claude.cmd('status'), 0);
+  assert.match(claude.text(), /waits for a harness: #10 for Codex/);
+  const codex = await m.session('codex');
+  codex.watch();
+  assert.equal(await claude.cmd('status'), 0);
+  assert.doesNotMatch(claude.text(), /waits for a harness/);
+});
+
+test('an Issue that does not fit the running harnesses takes no room from one that does', async () => {
+  const m = machine((w) => { add(w, 10, { harnesses: ['Codex'], effort: 3 }); add(w, 11, { effort: 3 }); });
+  m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), capacity: 3 }));
+  const claude = await m.session('claude');
+  claude.watch();
+  assert.deepEqual(starts(await claude.next()), [11]);
+});
+
+test('an Issue any harness may build is told to exactly one watch, the longest running, and to the other when it stops', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch(T0 - 10 * MIN);
+  claude.watch(T0 - MIN);
+  assert.deepEqual(starts(await codex.next()), [20]);
+  assert.deepEqual(starts(await claude.next()), []);
+  codex.stop();
+  assert.deepEqual(starts(await claude.next()), [20]);
+  assert.deepEqual(starts(await claude.round()), [20]);
+});
+
+test('both watches never report the same start or resume in the same round', async () => {
+  const m = machine((w) => {
+    add(w, 20);
+    add(w, 21, { harnesses: ['Codex'] });
+    add(w, 22, { labels: ['changes requested from Coach'], reviews: [220] });
+    w.review({ number: 220 });
+    w.comment(220, request(9001));
+  });
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  claude.ranSince(T0 - 10 * MIN);
+  codex.watch(T0 - MIN);
+  const a = await claude.round();
+  const b = await codex.round('--codex-thread', 'codex');
+  assert.deepEqual([starts(a), resumes(a)], [[20], [22]]);
+  assert.deepEqual(codex.out.length ? [starts(b), resumes(b)] : null, [[21], []]);
+});
+
+test('a watch that ended to wake its session keeps its place until it is started again, so the other is not told the same Issue', async () => {
+  const m = machine((w) => add(w, 20));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch(T0 - MIN);
+  const files = playerFiles(claude.ctx, 'claude');
+  claude.ctx.writeFile(files.woke, JSON.stringify({ at: T0, since: T0 - 10 * MIN }));
+  assert.deepEqual(starts(await codex.next()), []);
+  assert.deepEqual(starts(await claude.round()), [20]);
+  assert.equal(JSON.parse(claude.ctx.readFile(files.woke)).since, T0 - 10 * MIN, 'the new run keeps its seniority');
+  assert.deepEqual(starts(await codex.next()), []);
+  m.clock.t += 11 * MIN;
+  codex.watch(T0 - MIN);
+  assert.deepEqual(starts(await codex.next()), [20], 'a session that never started its watch again counts as stopped');
+});
+
+test('a Coach request goes to the harness that was working on the Issue here; with that watch off, to the other, never to one the Issue forbids', async () => {
+  const m = machine((w) => {
+    add(w, 30, { labels: ['changes requested from Coach'], reviews: [300] });
+    add(w, 31, { harnesses: ['Claude Code'], labels: ['changes requested from Coach'], reviews: [310] });
+    for (const [pr, id] of [[300, 1], [310, 2]]) { w.review({ number: pr }); w.comment(pr, request(id)); }
+  });
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  claude.watch(T0 - 10 * MIN);
+  codex.watch(T0 - MIN);
+  codex.ctx.writeFile(labelsFiles(codex.ctx).builders, JSON.stringify({ 30: { tool: 'codex', at: T0 }, 31: { tool: 'codex', at: T0 } }));
+  assert.deepEqual(resumes(await codex.next()), [30]);
+  assert.deepEqual(resumes(await claude.next()), [31]);
+  codex.stop();
+  assert.deepEqual(resumes(await claude.next()), [30, 31]);
+  claude.stop();
+  const again = await m.session('codex', 'X2');
+  again.watch();
+  assert.deepEqual(resumes(await again.next()), [30]);
+});
+
+test('labels --started remembers the harness that builds the Issue, also after a stop for a decision', async () => {
+  const m = machine((w) => add(w, 40));
+  const codex = await m.session('codex');
+  assert.equal(await codex.cmd('labels', '--issue', '40', '--started'), 0, codex.text());
+  assert.equal(await codex.cmd('labels', '--issue', '40', '--needs-decision'), 0, codex.text());
+  assert.equal(JSON.parse(codex.ctx.readFile(labelsFiles(codex.ctx).builders))['40'].tool, 'codex');
+});
+
+test('the capacity is one total for the Player, shared by both', async () => {
+  const m = machine((w) => { add(w, 50, { effort: 3, labels: ['in progress'] }); add(w, 51, { effort: 3, harnesses: ['Codex'] }); });
+  m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), capacity: 5 }));
+  const codex = await m.session('codex');
+  codex.watch();
+  const r = await codex.next();
+  assert.equal(r.used, 3);
+  assert.deepEqual(r.start, []);
+  assert.match(r.wait.find((w) => w.issue === 51).why, /no room/);
+});
+
+test('status shows one «player watch» line per harness, and --wait-off stops only the watch of the harness that runs it', async () => {
+  const m = machine();
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  claude.watch();
+  codex.watch();
+  assert.equal(await claude.cmd('status'), 0);
+  const lines = claude.text().split('\n').filter((l) => l.includes('player watch'));
+  assert.equal(lines.length, 2, claude.text());
+  assert.match(lines[0], /player watch: on, last check .*, in Claude Code/);
+  assert.match(lines[1], /player watch: on, last check .*, in Codex/);
+  assert.equal(await codex.cmd('next', '--wait-off'), 0);
+  assert.equal(JSON.parse(codex.ctx.readFile(playerFiles(codex.ctx, 'codex').owner)).stopped, true);
+  assert.equal(JSON.parse(codex.ctx.readFile(playerFiles(codex.ctx, 'claude').owner)).stopped, undefined);
+  assert.equal(await claude.cmd('status'), 0);
+  assert.equal(claude.text().split('\n').filter((l) => l.includes('player watch')).length, 1);
+});
+
+test('a watch started before this change keeps working as the watch of its own harness', async () => {
+  const m = machine((w) => { add(w, 60); add(w, 61, { harnesses: ['Codex'] }); });
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  const old = labelsFiles(codex.ctx);
+  codex.ctx.writeFile(old.playerOwner, JSON.stringify({ run: 'old', pid: codex.ctx.pid, at: T0 - 10 * MIN, tool: 'codex', session: 'codex' }));
+  codex.ctx.writeFile(old.playerBeat, JSON.stringify({ at: T0, every: 120 }));
+  assert.equal(playerFiles(codex.ctx, 'codex').owner, old.playerOwner);
+  assert.notEqual(playerFiles(codex.ctx, 'claude').owner, old.playerOwner);
+  assert.deepEqual(starts(await claude.next()), []);
+  assert.deepEqual(starts(await codex.next()), [60, 61]);
+  const second = await m.session('codex', 'X2');
+  assert.equal(await second.cmd('next', '--wait'), 1);
+  assert.equal(await claude.cmd('status'), 0);
+  assert.match(claude.text(), /player watch: on, last check .*, in Codex/);
+  assert.equal(await codex.cmd('next', '--wait-off'), 0);
+  assert.equal(JSON.parse(codex.ctx.readFile(old.playerOwner)).stopped, true);
+});
+
+test('a finished Issue and a stalled flow are told to one watch only', async () => {
+  const m = machine((w) => add(w, 70, { harnesses: ['Codex'], labels: ['in progress'] }));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch();
+  let rounds = 0;
+  claude.ctx.sleep = async () => {
+    rounds += 1;
+    if (rounds === 1) add(m.world, 70, { harnesses: ['Codex'], state: 'merged' });
+    else throw new Error('stop');
+  };
+  assert.equal(await claude.round(), null);
+  assert.equal(rounds, 2);
+});
+
+test('take by number is not routed: an interrupted Issue can be taken by either harness, as today', async () => {
+  const m = machine((w) => add(w, 80, { labels: ['in progress'] }));
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  codex.watch();
+  claude.ctx.git = (args) => (args[0] === 'log' ? String((T0 - 60 * MIN) / 1000) : args[0] === 'rev-list' ? '1' : args[0] === 'rev-parse' ? 'abc' : '');
+  m.world.issue({ number: 80, title: 'Issue 80', body: `${body(1, ['f80.mjs'])}\n## Branch\n\n\`eighty\`\n`, assignees: ['ana'], labels: ['in progress'] });
+  assert.equal(await claude.cmd('take', '80'), 0);
+  assert.match(claude.text(), /Issue #80 was interrupted/);
+});
+
+test('with no watch on yet, only the first harness to run next is offered an Issue, and it keeps that place for its watch', async () => {
+  const m = machine((w) => { add(w, 20); add(w, 21, { harnesses: ['Codex'] }); });
+  const claude = await m.session('claude');
+  const codex = await m.session('codex');
+  assert.deepEqual(starts(await claude.next()), [20]);
+  const second = await codex.next();
+  assert.deepEqual(starts(second), [21]);
+  assert.match(second.wait.find((w) => w.issue === 20).why, /waits for Claude Code/);
+  m.clock.t += 2 * MIN;
+  assert.deepEqual(starts(await claude.next()), [20]);
+  assert.deepEqual(JSON.parse(claude.ctx.readFile(playerFiles(claude.ctx, 'claude').woke)), { at: T0 + 2 * MIN, since: T0 });
+  m.clock.t += 11 * MIN;
+  assert.deepEqual(starts(await codex.next()), [20, 21], 'a session that never started its watch gives the place up');
+});
+
+test('the same holds for a resume, and neither a run with no session id nor one with nothing offered takes a place', async () => {
+  const m = machine((w) => {
+    add(w, 22, { labels: ['changes requested from Coach'], reviews: [220] });
+    w.review({ number: 220 });
+    w.comment(220, request(9001));
+  });
+  const terminal = await m.session('claude');
+  terminal.ctx.session = { tool: 'claude', id: null };
+  assert.deepEqual(resumes(await terminal.next()), [22]);
+  assert.equal(terminal.ctx.readFile(playerFiles(terminal.ctx, 'claude').woke), null);
+  const codex = await m.session('codex');
+  const claude = await m.session('claude');
+  assert.deepEqual(resumes(await codex.next()), [22]);
+  assert.deepEqual(resumes(await claude.next()), []);
+  assert.equal(claude.ctx.readFile(playerFiles(claude.ctx, 'claude').woke), null);
+});

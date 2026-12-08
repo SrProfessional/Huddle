@@ -41,3 +41,11 @@ test('parallel.md: the next one starts when room frees; Design Issues never go t
   assert.match(par, /Leave this session open: closing it stops them/);
   assert.match(par, /huddle capacity <points>/);
 });
+
+test('parallel.md and SKILL.md: one Player watch per harness, and the session says which Issues went to the other one (Issue #502)', () => {
+  const flat = par.replace(/\s+/g, ' ');
+  assert.match(flat, /One per harness/);
+  assert.match(flat, /otherHarness/);
+  assert.match(flat, /say which Issues went to the other harness/);
+  assert.match(read('skills/huddle-play/SKILL.md'), /one Player watch per harness/);
+});

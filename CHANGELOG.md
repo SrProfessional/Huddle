@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Changed
+
+- One Player watch per harness (Issue #502): a Claude Code session and a Codex chat of the same Player can each keep a watch on the same repo. An Issue that requires a harness is told only to that one; any other, to the watch running longest; a resume, to the harness that was working on it. `huddle next` offers only what is routed to the harness that runs it and says what waits for the other, `huddle status` shows one «player watch» line per harness, and `next --wait-off` stops only its own. The capacity stays one total.
+
 ## [1.0.12] - 2026-12-07
 
 Every change merged after the `v1.0.11` tag (PRs #487, #489, #490, #492, #493, #495 and #497).

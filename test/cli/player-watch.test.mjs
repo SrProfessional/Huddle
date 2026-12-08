@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codexQueue } from '../../lib/cli/main.mjs';
-import { labelsFiles, run } from '../../lib/cli/run.mjs';
+import { labelsFiles, playerFiles, run } from '../../lib/cli/run.mjs';
 import { harness } from './harness.mjs';
 
 const body = (effort, files) => `## Depends on\n\n- None\n\n## Effort\n\n${effort}\n\n## Allowed files\n\n${files.map((f) => `- \`${f}\``).join('\n')}\n`;
@@ -276,7 +276,7 @@ test('#438: the Player watch stops and frees the watch when its Codex chat is go
   assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
   assert.equal(sent.length, 1, 'one failed delivery to a gone thread ends it');
   assert.equal(h.slept.length, 0);
-  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).playerOwner), '', 'the watch is free');
+  assert.equal(h.ctx.readFile(playerFiles(h.ctx, 'codex').owner), '', 'the watch is free');
   h.out.length = 0;
   await run(['status'], h.ctx);
   assert.match(h.text(), /player watch: stopped: its Codex chat is gone/);
@@ -289,7 +289,7 @@ test('#438: the same delivery error twice in a row also stops the watch', async 
   assert.equal(await run(['role', 'player'], h.ctx), 0);
   assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
   assert.equal(sent.length, 2);
-  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).playerOwner), '');
+  assert.equal(h.ctx.readFile(playerFiles(h.ctx, 'codex').owner), '');
 });
 
 test('#438: a new session takes over, with no question, a Player watch whose last delivery failed; a healthy owner is still respected', async () => {
@@ -317,7 +317,7 @@ test('#438: a Player watch that sees a newer installed version exits at its next
   assert.equal(await run(['role', 'player'], h.ctx), 0);
   assert.equal(await run(['next', '--wait', '--codex-thread', 'P1'], h.ctx), 0);
   assert.equal(h.slept.length, 0);
-  assert.equal(h.ctx.readFile(labelsFiles(h.ctx).playerOwner), '');
+  assert.equal(h.ctx.readFile(playerFiles(h.ctx, 'codex').owner), '');
   h.out.length = 0;
   await run(['status'], h.ctx);
   assert.match(h.text(), /player watch: stopped: a newer Huddle is installed \(it ran 1\.0\.6, installed is 1\.0\.8\)/);
