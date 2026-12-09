@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Fixed
+
+- Interrupted work with no commit yet is resumed (Issue #514): an «in progress» Issue whose worktree on this machine holds uncommitted or untracked changes, with no commit ahead of the base and no PR/MR, and no activity for 15 minutes, is offered by `huddle next` and the Player watch. The resume says to go on in that same worktree and commit what is there first, never to reset, clean or recreate it, and `huddle unstick` shows it. A session that is still working is not interrupted: recent file changes, deletions and its own mark all count.
+
 ## [1.0.13] - 2026-12-08
 
 Every change merged after the `v1.0.12` tag (PRs #503, #506, #507 and #509).

@@ -68,8 +68,8 @@ branch in its own worktree, `labels --issue <n> --started`). Then:
 ## Continue an Issue
 
 1. Enter the Issue's worktree, `.claude/worktrees/<branch>`, with your `EnterWorktree` tool. If the folder is gone but the branch
-   exists, create it again with `git worktree add .claude/worktrees/<branch> <branch>` (without `-b`) and enter it.
-2. Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" pending <n>` again, even if the session start already said a request waits (that line may be minutes old). If nothing is pending, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" take <n>`: when it says the Issue was interrupted (its session is gone), continue it in this worktree (run the tests, finish what the Issue asks, open the PR/MR). Otherwise say in one line that another session took it, go on with the person's own request, change nothing, and offer to wait with
+   exists, create it again with `git worktree add .claude/worktrees/<branch> <branch>` (without `-b`) and enter it. An interrupted Issue with `uncommitted: true` (Issue #514) goes on in the `worktree` that `next` and `take` name: keep that existing worktree and commit what is there first (never a secret), before anything else changes it; never reset, clean, stash or recreate it.
+2. Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" pending <n>` again, even if the session start already said a request waits (that line may be minutes old). If nothing is pending, run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" take <n>`: when it says the Issue was interrupted (its session is gone), continue it in this worktree (uncommitted changes: commit them first, as in step 1; run the tests, finish what the Issue asks, open the PR/MR). Otherwise say in one line that another session took it, go on with the person's own request, change nothing, and offer to wait with
    `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" wait <n>`.
 3. If a request is pending, tell the Player which one it is (one line), then run
    `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" take <n>`. It marks the request 👀 and prints the Coach's prompt. Follow that
