@@ -23,6 +23,9 @@ refused by the command itself («huddle unstick is for the Coach»): say so and 
    - `circle`: (a) pause the Issue the finding names (`--apply circle`: it stops waiting and stops using its Player's capacity; `huddle pause <n> --off` puts it back); (b) leave it and change a
      «Depends on» in a later turn.
    - `gone-holder`: (a) release the claim of the session that no longer answers (`--apply gone-holder`: another session may take the Issue; no branch and no commit is touched); (b) leave it.
+   - `interrupted`: work nobody is doing, with no PR/MR; the `cause` names its worktree and the Issues that wait for it. (a) ask for it to be resumed (`--apply interrupted`: one comment with a request, which the Player's
+     `huddle next` or watch offers; no branch, commit or file is touched); (b) pause it (`node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" pause <n>`: the work stays where it is, its files are free for other Issues, and the Issues
+     that depend on it keep waiting; `pause <n> --off` puts it back); (c) leave it: the Issues named in the cause keep waiting until a session resumes it.
    - `bad-assignee`: (a) take the assignee off or reassign it (`--apply bad-assignee` or `bad-assignee=<login>`, a login of `assignees` in `huddle.json`); (b) add the login to the team with `/huddle-team`;
      (c) leave it. Today the platform adapters cannot take an assignee off, so the command refuses with one line: tell the person to change the assignee on the Issue page, or choose (b).
    Record each ask with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" asked <n>` when the finding is a waiting decision in the queue.
