@@ -184,3 +184,20 @@ test('labels: a paused or parked Issue the labels pass would not change gets no 
   assert.deepEqual(run([paused], { parked: new Map([[30, { kind: 'paused', holds: false }]]) }), []);
   assert.deepEqual(ids(run([paused]), 30), ['labels'], 'with no pause comment the label is wrong');
 });
+
+test('interrupted: no absolute path reaches the cause or the comment, for the main checkout, a custom folder or a Windows path', () => {
+  const it = issue(21, { labels: ['in progress'] });
+  const cases = [
+    [{ worktree: '/Users/ana/code/app', main: true }, /in the main checkout/],
+    [{ worktree: '/Users/ana/trees/h21-custom' }, /in the worktree folder «h21-custom»/],
+    [{ worktree: 'C:\\Users\\ana\\trees\\h21-custom' }, /in the worktree folder «h21-custom»/],
+    [{ worktree: 'C:\\Users\\ana\\app\\.claude\\worktrees\\h21-work' }, /in \.claude\/worktrees\/h21-work/],
+  ];
+  for (const [where, named] of cases) {
+    const [f] = run([it], { interrupted: new Map([[21, { ...left, ...where }]]) });
+    const posted = resumeComment(f, 'asked to resume it.', { ...left, ...where });
+    assert.match(f.cause, named);
+    assert.match(promptOf(posted), named);
+    assert.doesNotMatch(`${f.cause}\n${posted}`, /Users|C:/, where.worktree);
+  }
+});

@@ -21,13 +21,13 @@ const work = (w) => {
 const UNSTUCK = /^🔧 Unstuck by the Coach:/;
 const writing = (h) => h.calls().filter((c) => /\b(edit|comment|close|reopen|create|merge|--add-label|--remove-label)\b|-X\s*(POST|PUT|PATCH|DELETE)|\bmutation\b/.test(JSON.stringify([c.args, c.input ?? ''])));
 
-const gitOf = ({ status = [' M a.mjs'], ahead = 0, tree = true, calls = [] } = {}) => (args) => {
+const gitOf = ({ status = [' M a.mjs'], ahead = 0, tree = true, calls = [], path = TREE, main = false } = {}) => (args) => {
   calls.push(args.join(' '));
   const line = args.join(' ');
   if (/^rev-list --count /.test(line)) return `${ahead}\n`;
   if (/^log -1 --format=%ct h21-work/.test(line)) return `${Math.floor(OLD / 1000)}\n`;
   if (/^log /.test(line)) throw new Error('no such branch');
-  if (/^worktree list/.test(line)) return tree ? `worktree ${TREE}\nHEAD aaaa1111\nbranch refs/heads/h21-work\n\n` : '';
+  if (/^worktree list/.test(line)) return tree ? `${main ? '' : 'worktree /Users/ana/code/app\nHEAD bbbb2222\nbranch refs/heads/main\n\n'}worktree ${path}\nHEAD aaaa1111\nbranch refs/heads/h21-work\n\n` : '';
   if (/^status --porcelain/.test(line)) return status.map((l) => `${l}\n`).join('');
   if (/^rev-parse /.test(line)) return 'aaaa1111\n';
   return '';
@@ -98,6 +98,18 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(await of21(h), [], 'the request waits for its session now');
     assert.equal(await run(['unstick', '21', '--apply', 'interrupted'], h.ctx), 0);
     assert.equal(h.world.commentsOn(21).filter((t) => UNSTUCK.test(t)).length, 1, 'twice changes nothing');
+  });
+
+  test(`${on}: the posted request never carries a path of this machine, from the main checkout or a custom folder`, async () => {
+    const cases = [[{ path: '/Users/ana/code/app', main: true }, /in the main checkout/], [{ path: '/Users/ana/trees/h21-custom' }, /in the worktree folder «h21-custom»/]];
+    for (const [where, named] of cases) {
+      const h = world({ git: gitOf(where) });
+      assert.equal(await run(['unstick', '21', '--apply', 'interrupted'], h.ctx), 0);
+      const posted = h.world.commentsOn(21).join('\n');
+      assert.match(posted, named);
+      assert.match(promptOf(h.world.commentsOn(21).at(-1)), named);
+      assert.doesNotMatch(posted, /\/Users\//);
+    }
   });
 
   test(`${on}: a paused Issue the labels pass would leave alone gets no finding`, async () => {
