@@ -137,3 +137,55 @@ test('the main checkout: a long Git action keeps its lock while its process live
   assert.equal(ran(), false);
   assert.equal(h.ctx.readFile(lock), old);
 });
+
+// Issue #524: a lock file left empty (a process killed between creating and writing it) and a lock another run took over.
+/** A fake disk where an empty file still exists when it is in `killed`: the shared fakes read an empty file as released. */
+function withEmptyLocks(h, killed, age) {
+  const { ctx } = h;
+  const read = ctx.readFile;
+  ctx.fileMtime = (p) => (killed.has(p) ? T0 - age : null);
+  ctx.createExclusive = (p, text) => { if (read(p) || killed.has(p)) return false; ctx.writeFile(p, text); return true; };
+  ctx.removeFile = (p) => { killed.delete(p); ctx.writeFile(p, ''); };
+}
+
+for (const [age, name, taken] of [[60000, 'old', true], [1000, 'fresh', false]]) {
+  test(`the wait beats: an empty lock file is taken over only when it is old (${name})`, async () => {
+    const { h, file, lock, wait } = waiting();
+    withEmptyLocks(h, new Set([lock]), age);
+    h.ctx.writeFile(lock, '');
+    await wait();
+    assert.equal(h.ctx.readFile(file) !== null, taken);
+  });
+
+  test(`the main checkout: an empty lock file is taken over only when it is old (${name})`, async () => {
+    const { h, lock, ran, giveBack } = returning();
+    withEmptyLocks(h, new Set([lock]), age);
+    h.ctx.writeFile(lock, '');
+    await giveBack();
+    assert.equal(ran(), taken, h.text());
+  });
+}
+
+test('the main checkout: a run never removes a lock another run has taken over while it worked', async () => {
+  const { h, lock, giveBack } = returning();
+  const git = h.ctx.git;
+  h.ctx.git = (args) => { try { return git(args); } finally { if (args.join(' ') !== 'worktree list --porcelain') h.ctx.writeFile(lock, live); } };
+  await giveBack();
+  assert.equal(h.ctx.readFile(lock), live);
+});
+
+test('next --wait-off waits briefly for a lock another command holds, then stops the watch', async () => {
+  const h = build();
+  const lock = labelsFiles(h.ctx).playerLock;
+  h.ctx.writeFile(lock, live);
+  h.ctx.sleep = async () => { h.ctx.writeFile(lock, ''); };
+  assert.equal(await run(['next', '--wait-off'], h.ctx), 0, h.errText());
+  assert.match(h.text(), /stops at its next round/);
+});
+
+test('next --wait-off still says so when the lock stays busy', async () => {
+  const h = build();
+  h.ctx.writeFile(labelsFiles(h.ctx).playerLock, live);
+  h.ctx.sleep = async () => {};
+  assert.equal(await run(['next', '--wait-off'], h.ctx), 1);
+});

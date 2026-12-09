@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Fixed
+
+- A lock file left empty, or taken over by a slow holder, no longer blocks a checkout or a wait edit for good: empty locks expire by age, the main-checkout lock is removed only by its own run, and `next --wait-off` and the end of a watch run wait briefly for a busy lock (Issue #524).
+
 ## [1.0.14] - 2026-12-09
 
 Every change merged after the `v1.0.13` tag (PRs #516, #518, #519 and #520).
