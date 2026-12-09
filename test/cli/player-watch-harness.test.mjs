@@ -514,3 +514,90 @@ test('a stopped watch whose process died, or from before a restart, no longer ke
     assert.deepEqual(starts(await claude.next()), [], name);
   }
 });
+
+// Issue #513: the two harnesses share one lock, so a watch that starts while the other is starting waits for it.
+const playerLock = (s) => labelsFiles(s.ctx).playerLock;
+const heldBy = (s, tool) => s.ctx.writeFile(playerLock(s), JSON.stringify({ pid: 999, at: T0, tool }));
+/** A command of `tool` holds the Player lock; it lets go at the first wait, after doing `meanwhile`. Later waits end the round. */
+function heldOnce(s, tool, meanwhile = () => {}) {
+  heldBy(s, tool);
+  const waits = [];
+  s.ctx.sleep = async (ms) => {
+    waits.push(ms);
+    if (waits.length > 1) throw new Error('stop');
+    meanwhile();
+    s.ctx.writeFile(playerLock(s), '');
+  };
+  return waits;
+}
+const ownerOf = (s) => JSON.parse(s.ctx.readFile(playerFiles(s.ctx, s.tool).owner) || 'null');
+
+test('two Player watches of different harnesses started at the same instant both end up on (#513)', async () => {
+  const m = machine();
+  const codex = await m.session('codex');
+  const claude = await m.session('claude');
+  codex.ctx.startDetached = () => 900;
+  heldOnce(codex, 'claude');
+  assert.equal(await codex.cmd('next', '--wait', '--codex'), 0, codex.text());
+  assert.equal(ownerOf(codex).pid, 900);
+
+  let on = null;
+  heldBy(claude, 'codex');
+  claude.ctx.sleep = async () => {
+    if (claude.ctx.readFile(playerLock(claude))) { claude.ctx.writeFile(playerLock(claude), ''); return; }
+    on = [ownerOf(claude)?.pid, ownerOf(codex)?.pid];
+    throw new Error('stop');
+  };
+  await claude.round();
+  assert.deepEqual(on, [claude.ctx.pid, 900], claude.text());
+});
+
+test('a second watch of the same harness is still refused, at once or after the other harness lets go (#513)', async () => {
+  const m = machine();
+  const first = await m.session('claude', 'C1');
+  const second = await m.session('claude', 'C2');
+  const none = heldOnce(second, 'claude');
+  assert.equal(await second.cmd('next', '--wait'), 1);
+  assert.match(second.text(), /being started by another command right now/);
+  assert.equal(none.length, 0);
+  const waits = heldOnce(second, 'codex', () => first.watch());
+  assert.equal(await second.cmd('next', '--wait'), 1);
+  assert.match(second.text(), /already runs in Claude Code \(another session\)/);
+  assert.equal(waits.length, 1);
+  assert.equal(ownerOf(first).session, 'C1');
+});
+
+test('a watch whose lock is never released gives up after a short wait (#513)', async () => {
+  const m = machine();
+  const claude = await m.session('claude');
+  heldBy(claude, 'codex');
+  let waited = 0;
+  claude.ctx.sleep = async (ms) => { waited += ms; };
+  assert.equal(await claude.cmd('next', '--wait'), 1);
+  assert.match(claude.text(), /being started by another command right now/);
+  assert.equal(waited, 2000);
+});
+
+test('the Codex launcher and its child wait for the lock the other harness holds (#513)', async () => {
+  const m = machine();
+  const codex = await m.session('codex');
+  // The other harness takes the lock just after the claim, before the launcher hands the run to its child.
+  const waits = heldOnce(codex, 'claude');
+  codex.ctx.writeFile(playerLock(codex), '');
+  codex.ctx.startDetached = () => { heldBy(codex, 'claude'); return 900; };
+  assert.equal(await codex.cmd('next', '--wait', '--codex'), 0, codex.text());
+  assert.equal(ownerOf(codex).pid, 900);
+  assert.equal(waits.length, 1);
+
+  // And again when the child adopts the run.
+  const { run: id } = ownerOf(codex);
+  let on = null;
+  heldBy(codex, 'claude');
+  codex.ctx.sleep = async () => {
+    if (codex.ctx.readFile(playerLock(codex))) { codex.ctx.writeFile(playerLock(codex), ''); return; }
+    on = ownerOf(codex)?.pid;
+    throw new Error('stop');
+  };
+  await codex.round('--run', id);
+  assert.equal(on, codex.ctx.pid, codex.text());
+});
