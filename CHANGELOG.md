@@ -5,6 +5,17 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.14] - 2026-12-09
+
+Every change merged after the `v1.0.13` tag (PRs #516, #518, #519 and #520).
+
+### Fixed
+
+- A session that is still working is not taken for abandoned (Issue #517): deleting a folder and editing a file with an accented name count as activity, and reading activity takes no git index lock. In the main checkout, untracked files outside the Issue's allowed files are not its work, and the resume says to commit only the Issue's own changes. A resume asked by `huddle unstick` is not given to a second session while the first one is editing again, and `--apply interrupted` refuses an Issue that nobody in the team is assigned to.
+- The remaining watch lock cases are closed (Issue #513): Claude Code and Codex Player watches started at the same instant both come on, because a start waits up to 2 seconds while the other harness holds the shared lock (a second watch of the same harness is still refused); a takeover file left by a dead run no longer makes the next attempt fail once; and the wait beats and the main checkout let only one run take over a lock left behind.
+- `huddle unstick` shows abandoned work and leaves paused Issues alone (Issue #515): an «in progress» Issue that nobody works on, with uncommitted changes or commits and no open PR/MR, is an `interrupted` finding that names its worktree and the Issues that wait for it. With the Coach's word (`--apply interrupted`) it posts a request to resume it; no branch, commit or file is touched. It replaces the `gone-holder` finding for that work, which stayed listed after it was applied. A paused or parked Issue is no longer reported as mislabelled when the labels pass would not change it.
+- Interrupted work with no commit yet is resumed (Issue #514): an «in progress» Issue whose worktree on this machine holds uncommitted or untracked changes, with no commit ahead of the base and no PR/MR, and no activity for 15 minutes, is offered by `huddle next` and the Player watch. The resume says to go on in that same worktree and commit what is there first, never to reset, clean, stash or recreate it, and `huddle unstick` shows it. `/huddle-play` commits only after `take` has given the Issue to this session. A session that is still working is not interrupted: recent file changes, deletions and its own mark all count.
+
 ## [1.0.13] - 2026-12-08
 
 Every change merged after the `v1.0.12` tag (PRs #503, #506, #507 and #509).
