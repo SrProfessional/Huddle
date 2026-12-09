@@ -166,3 +166,122 @@ test('the skill, the design and the changelog say to keep the worktree and commi
   assert.match(read('docs/design.md'), /Uncommitted work is interrupted work too \(Issue #514\)/);
   assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [')[0], /Issue #514/);
 });
+
+// --- Issue #517: every sign of activity ------------------------------------------------------------------------------------------------
+
+/** `git status` as git prints it: with `-z`, entries end in NUL and names are raw; without it, a name with an accent comes quoted and escaped. */
+const quoted = (p) => (/[^\x20-\x7e]/.test(p) ? `"${[...Buffer.from(p)].map((b) => (b > 126 ? `\\${b.toString(8)}` : String.fromCharCode(b))).join('')}"` : p);
+const realStatus = (entries, args) => (args.includes('-z')
+  ? entries.map(([xy, p, from]) => `${xy} ${p}\0${from ? `${from}\0` : ''}`).join('')
+  : entries.map(([xy, p, from]) => `${xy} ${from ? `${quoted(from)} -> ` : ''}${quoted(p)}\n`).join(''));
+/** Like `gitOf`, with `entries` as [XY, path, renamed from]; `main` puts the Issue's branch in the main checkout. */
+const gitZ = (entries, { main = false, ahead = 0, seen = [] } = {}) => {
+  const base = gitOf({ ahead });
+  return (args, opts) => {
+    if (main && args[0] === 'worktree') return 'worktree /repo\nHEAD aaaa1111\nbranch refs/heads/h21-work\n\n';
+    if (args.includes('status')) { seen.push({ args, locks: process.env.GIT_OPTIONAL_LOCKS, cwd: opts?.cwd }); return realStatus(entries, args); }
+    return base(args);
+  };
+};
+const RECENT = T0 - 3 * MIN;
+
+for (const gitlab of [false, true]) {
+  const on = gitlab ? 'GitLab' : 'GitHub';
+  const play = (o = {}) => mk({ gitlab, ...o });
+
+  test(`${on}: reading activity takes no git index lock, and leaves the environment as it was`, async () => {
+    for (const before of [undefined, '1']) {
+      const old = process.env.GIT_OPTIONAL_LOCKS;
+      if (before === undefined) delete process.env.GIT_OPTIONAL_LOCKS; else process.env.GIT_OPTIONAL_LOCKS = before;
+      try {
+        const seen = [];
+        await nextOf(play({ git: gitZ([[' M', 'a.mjs']], { seen }) }));
+        assert.ok(seen.length > 0);
+        assert.deepEqual([...new Set(seen.map((s) => s.locks))], ['0']);
+        assert.equal(process.env.GIT_OPTIONAL_LOCKS, before);
+      } finally {
+        if (old === undefined) delete process.env.GIT_OPTIONAL_LOCKS; else process.env.GIT_OPTIONAL_LOCKS = old;
+      }
+    }
+  });
+
+  test(`${on}: deleting a whole folder counts, by the nearest folder that is still there`, async () => {
+    const inside = play({ git: gitZ([[' D', 'lib/deep/er/gone.mjs']]), times: { [`${TREE}/lib`]: RECENT } });
+    assert.deepEqual((await nextOf(inside)).resume, []);
+    const top = play({ git: gitZ([['D ', 'olddir/gone.mjs']]), times: { [TREE]: RECENT } });
+    assert.deepEqual((await nextOf(top)).resume, []);
+    const idle = play({ git: gitZ([[' D', 'lib/deep/er/gone.mjs']]), times: { [`${TREE}/lib`]: OLD, [TREE]: RECENT } });
+    assert.deepEqual((await nextOf(idle)).resume.map((x) => x.issue), [21], 'no further up than the nearest folder');
+  });
+
+  test(`${on}: a file with an accent or a space edited in place counts`, async () => {
+    for (const name of ['café.mjs', 'docs/año nuevo.md', 'a -> b.txt']) {
+      const h = play({ git: gitZ([[' M', name]]), times: { [`${TREE}/${name}`]: RECENT } });
+      assert.deepEqual((await nextOf(h)).resume, [], name);
+    }
+  });
+
+  test(`${on}: a rename counts by both of its names, and its old name is not read as a file of its own`, async () => {
+    const git = () => gitZ([['R ', 'new/b.mjs', 'old/a.mjs']]);
+    assert.deepEqual((await nextOf(play({ git: git(), times: { [`${TREE}/new/b.mjs`]: RECENT } }))).resume, []);
+    assert.deepEqual((await nextOf(play({ git: git(), times: { [`${TREE}/old`]: RECENT, [`${TREE}/new/b.mjs`]: OLD } }))).resume, []);
+    assert.deepEqual((await nextOf(play({ git: git(), times: { [`${TREE}/new/b.mjs`]: OLD, [`${TREE}/old`]: OLD } }))).resume.map((x) => x.issue), [21]);
+  });
+
+  const inMain = (entries, o = {}) => play({ git: gitZ(entries, { main: true, ...o }), times: {} });
+
+  test(`${on}: in the main checkout, untracked files that are not the Issue's are not its work`, async () => {
+    const unrelated = [['??', 'notes.txt'], ['??', 'scratch/a.mjs']];
+    assert.deepEqual((await nextOf(inMain(unrelated))).resume, []);
+    const h = mk({ gitlab, me: 'SrProfessional', git: gitZ(unrelated, { main: true }) });
+    assert.equal(await run(['unstick', '21', '--json'], h.ctx), 0);
+    assert.deepEqual(JSON.parse(h.text()), []);
+  });
+
+  test(`${on}: in a worktree of its own, every untracked file is still the Issue's work`, async () => {
+    assert.deepEqual((await nextOf(play({ git: gitZ([['??', 'notes.txt']]) }))).resume.map((x) => x.issue), [21]);
+  });
+
+  test(`${on}: in the main checkout, an allowed file, a file in an allowed folder or one that matches an allowed pattern is the Issue's work`, async () => {
+    const listing = (w) => w.issue({ number: 21, title: 'Work', body: body.replace('- `a.mjs`', '- `a.mjs`\n- `design/21-x/`\n- `lib/**/*.cs`\n- `test/*.mjs`'), assignees: ['ana'], labels: ['in progress'] });
+    const offered = async (name) => (await nextOf(play({ setup: listing, git: gitZ([['??', name]], { main: true }), times: {} }))).resume.map((x) => x.issue);
+    for (const name of ['a.mjs', 'design/21-x/screens/home.png', 'lib/Ui.cs', 'lib/ui/menu/Main.cs', 'test/one.mjs']) assert.deepEqual(await offered(name), [21], name);
+    for (const name of ['a.mjs.bak', 'design/210-y/z.png', 'lib/ui/notes.txt', 'test/deep/one.mjs']) assert.deepEqual(await offered(name), [], name);
+  });
+
+  test(`${on}: in the main checkout the resume says to commit only the Issue's own work`, async () => {
+    const h = inMain([[' M', 'a.mjs'], ['??', 'notes.txt']]);
+    const r = await nextOf(h);
+    assert.deepEqual(r.resume.map((x) => [x.uncommitted, x.worktree, x.main]), [[true, '/repo', true]]);
+    h.out.length = 0;
+    assert.equal(await run(['next'], h.ctx), 0);
+    assert.match(h.text(), /continue it in the main checkout \(\/repo\); commit only this Issue's own changes first \(its allowed files; never a secret\), leave every other file there as it is/);
+    assert.doesNotMatch(h.text(), /commit what is there/);
+    h.out.length = 0;
+    assert.equal(await run(['take', '21'], h.ctx), 0);
+    assert.match(h.text(), /commit only this Issue's own changes first/);
+    assert.doesNotMatch(h.text(), /commit what is there/);
+  });
+
+  test(`${on}: commits in the main checkout with only unrelated untracked files resume there, with nothing to commit`, async () => {
+    const h = inMain([['??', 'notes.txt']], { ahead: 2 });
+    assert.deepEqual((await nextOf(h)).resume.map((x) => [x.uncommitted, x.main]), [[undefined, true]]);
+    h.out.length = 0;
+    assert.equal(await run(['take', '21'], h.ctx), 0);
+    assert.match(h.text(), /Continue it in the main checkout \(\/repo\)/);
+    assert.doesNotMatch(h.text(), /\.claude\/worktrees|commit what is there/);
+  });
+}
+
+test('the parallel skill covers uncommitted work, and says to commit it only after take', () => {
+  const parallel = read('skills/huddle-play/parallel.md');
+  const resume = parallel.split('## 4. Resume an Issue')[1].split('\n## ')[0];
+  const message = resume.split('**An interrupted Issue**')[1].split('\n- ')[0];
+  assert.ok(message.indexOf('commit') > message.indexOf('huddle take <n>'), 'take comes first');
+  assert.match(message, /commit them first \(never a secret/);
+  assert.match(message, /main checkout, only this Issue's own changes/);
+  assert.match(message, /never reset, clean, stash or recreate/);
+  assert.match(parallel.split('## 5. Keep watching')[1].split('\n## ')[0], /with commits or uncommitted work/);
+  assert.match(read('docs/design.md'), /Every sign of activity \(Issue #517\)/);
+  assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [')[0], /Issue #517/);
+});
