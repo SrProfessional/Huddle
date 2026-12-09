@@ -155,7 +155,7 @@ test('the skill commits only after take showed that this session has the interru
   assert.match(first, /change nothing in it yet/);
   assert.match(first, /never reset, clean, stash or recreate it/);
   assert.ok(section.indexOf('commit what is there first (never a secret)') > section.indexOf('take <n>`'), 'the commit comes after the take check');
-  assert.match(second, /`take` already said so just before this section \(parallel\.md, section 4\)/, 'the session that took it is its worker');
+  assert.match(second, /`take` already said so just before this section \(parallel\.md, section 4: this session is its worker/, 'the session that took it is its worker');
 });
 
 test('the skill, the design and the changelog say to keep the worktree and commit first', () => {
