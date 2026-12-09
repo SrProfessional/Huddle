@@ -9,8 +9,8 @@ const merged = { open: false, merged: true };
 const run = (open, extra = {}) => diagnose({ open, issues: new Map(), team: ['ana', 'luis'], ...extra });
 const ids = (findings, n) => findings.filter((f) => f.issue === n).map((f) => f.id);
 
-test('the seven findings are named, each with a cause, a fix and whether the fix is safe', () => {
-  assert.deepEqual(Object.keys(FINDINGS).sort(), ['bad-assignee', 'circle', 'dead-dependency', 'empty-start', 'gone-holder', 'labels', 'stale-decision']);
+test('the eight findings are named, each with a cause, a fix and whether the fix is safe', () => {
+  assert.deepEqual(Object.keys(FINDINGS).sort(), ['bad-assignee', 'circle', 'dead-dependency', 'empty-start', 'gone-holder', 'interrupted', 'labels', 'stale-decision']);
   assert.deepEqual(Object.entries(FINDINGS).filter(([, v]) => v.safe).map(([k]) => k).sort(), ['empty-start', 'labels', 'stale-decision']);
 });
 
@@ -128,4 +128,59 @@ test('fixComment starts with the Unstuck words, names the cause and what was don
   assert.match(c, /^🔧 Unstuck by the Coach: its labels do not fit\./);
   assert.match(c, /Done: ran the labels pass\./);
   assert.match(c, /<!-- huddle-unstick: labels -->/);
+});
+
+// --- Issue #515: abandoned work, and paused Issues ------------------------------------------------------------------------------------
+
+import { resumeComment } from '../../lib/core/unstick.mjs';
+import { promptOf } from '../../lib/core/review-requests.mjs';
+
+const files = (...names) => `## Allowed files\n\n${names.map((f) => `- \`${f}\``).join('\n')}\n`;
+const left = { branch: 'h21-work', worktree: '/repo/.claude/worktrees/h21-work', uncommitted: true, who: 'a Player session' };
+
+test('interrupted: not safe, names the worktree and the Issues that wait for it, and replaces gone-holder', () => {
+  const open = [
+    issue(21, { labels: ['in progress'], body: body([], files('a.mjs')) }),
+    issue(22, { labels: ['blocked'], body: body([21], files('b.mjs')) }),
+    issue(23, { labels: ['blocked'], body: body([], files('a.mjs')) }),
+    issue(24, { labels: ['assigned'], body: body([], files('c.mjs')) }),
+    issue(25, { labels: ['in progress'], body: body([], files('a.mjs')) }), // already running: it does not wait
+    issue(26, { labels: ['paused'], body: body([], files('a.mjs')) }),
+  ];
+  const found = run(open, { interrupted: new Map([[21, left]]), holders: new Map([[21, { gone: true, who: 'x' }]]), parked: new Map([[26, { kind: 'paused', holds: false }]]) });
+  assert.deepEqual(ids(found, 21), ['interrupted']);
+  const f = found.find((x) => x.issue === 21);
+  assert.equal(f.safe, false);
+  assert.match(f.cause, /a Player session left uncommitted changes in \.claude\/worktrees\/h21-work/);
+  assert.doesNotMatch(f.cause, /\/repo\//, 'the path of this machine is not put in a comment');
+  assert.match(f.cause, /#22, #23 wait for it/);
+  assert.match(f.fix, /request to resume/);
+});
+
+test('interrupted: work with commits, with or without a worktree, and with nobody waiting', () => {
+  const it = issue(21, { labels: ['in progress'] });
+  const [withTree] = run([it], { interrupted: new Map([[21, { ...left, uncommitted: false }]]) });
+  assert.match(withTree.cause, /left commits with no PR\/MR in \.claude\/worktrees\/h21-work/);
+  assert.match(withTree.cause, /no other Issue waits for it/);
+  const [bare] = run([it], { interrupted: new Map([[21, { ...left, uncommitted: false, worktree: null }]]) });
+  assert.match(bare.cause, /left commits with no PR\/MR on branch h21-work/);
+});
+
+test('resumeComment is one comment: what was stuck, what was done and a request that keeps the work', () => {
+  const f = { id: 'interrupted', issue: 21, cause: 'it was interrupted' };
+  const c = resumeComment(f, 'asked to resume it.', left);
+  assert.match(c, /^🔧 Unstuck by the Coach: it was interrupted\./);
+  assert.match(c, /<!-- huddle-unstick: interrupted -->/);
+  const prompt = promptOf(c);
+  assert.match(prompt, /Issue #21/);
+  assert.match(prompt, /\.claude\/worktrees\/h21-work/);
+  assert.match(prompt, /commit what is there first \(never a secret\)/);
+  assert.match(prompt, /never reset, clean, stash or recreate it/);
+  assert.match(promptOf(resumeComment(f, 'x', { ...left, uncommitted: false, worktree: null })), /git worktree add \.claude\/worktrees\/h21-work h21-work/);
+});
+
+test('labels: a paused or parked Issue the labels pass would not change gets no finding', () => {
+  const paused = issue(30, { labels: ['paused'] });
+  assert.deepEqual(run([paused], { parked: new Map([[30, { kind: 'paused', holds: false }]]) }), []);
+  assert.deepEqual(ids(run([paused]), 30), ['labels'], 'with no pause comment the label is wrong');
 });
