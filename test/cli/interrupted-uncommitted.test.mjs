@@ -238,6 +238,16 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(JSON.parse(h.text()), []);
   });
 
+  test(`${on}: in the main checkout, a tracked change outside the allowed files is not the Issue's work`, async () => {
+    const outside = [[' M', 'README.md'], ['M ', 'lib/other.mjs'], [' D', 'docs/old.md'], ['R ', 'new/b.mjs', 'old/a.mjs']];
+    assert.deepEqual((await nextOf(inMain(outside))).resume, []);
+    const h = mk({ gitlab, me: 'SrProfessional', git: gitZ(outside, { main: true }) });
+    assert.equal(await run(['unstick', '21', '--json'], h.ctx), 0);
+    assert.deepEqual(JSON.parse(h.text()), []);
+    assert.deepEqual((await nextOf(inMain([...outside, [' M', 'a.mjs']]))).resume.map((x) => x.issue), [21], 'an allowed file still counts');
+    assert.deepEqual((await nextOf(play({ git: gitZ([[' M', 'README.md']]) }))).resume.map((x) => x.issue), [21], 'a worktree of its own counts every change');
+  });
+
   test(`${on}: in a worktree of its own, every untracked file is still the Issue's work`, async () => {
     assert.deepEqual((await nextOf(play({ git: gitZ([['??', 'notes.txt']]) }))).resume.map((x) => x.issue), [21]);
   });
@@ -284,4 +294,13 @@ test('the parallel skill covers uncommitted work, and says to commit it only aft
   assert.match(parallel.split('## 5. Keep watching')[1].split('\n## ')[0], /with commits or uncommitted work/);
   assert.match(read('docs/design.md'), /Every sign of activity \(Issue #517\)/);
   assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [1.0.13]')[0], /Issue #517/);
+});
+
+test('«Continue an Issue» says what to do in the main checkout, and the design states the limit of a deleted folder', () => {
+  const cont = read('skills/huddle-play/SKILL.md').split('## Continue an Issue')[1].split('\n## ')[0];
+  assert.match(cont, /main checkout/);
+  assert.match(cont, /only this Issue's own changes/);
+  assert.match(cont, /every other file/);
+  assert.match(read('docs/design.md'), /Issue #525/);
+  assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [1.0.14]')[0], /Issue #525/);
 });

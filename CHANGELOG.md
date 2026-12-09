@@ -8,6 +8,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Fixed
 
 - A lock file left empty, or taken over by a slow holder, no longer blocks a checkout or a wait edit for good: empty locks expire by age, the main-checkout lock is removed only by its own run, and `next --wait-off` and the end of a watch run wait briefly for a busy lock (Issue #524).
+- Resuming interrupted work in the main checkout counts only the changes the Issue's allowed files cover, tracked or not, so it never says to commit the person's own edits; «Continue an Issue» now says so, and the limit of a deleted untracked folder is written in the design (Issue #525).
 
 ## [1.0.14] - 2026-12-09
 
