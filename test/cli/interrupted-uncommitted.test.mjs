@@ -78,7 +78,7 @@ for (const gitlab of [false, true]) {
   test(`${on}: next says to keep the worktree and commit first`, async () => {
     const h = play();
     assert.equal(await run(['next'], h.ctx), 0);
-    assert.match(h.text(), /#21 Work \(interrupted: continue it in \/wt\/h21-work; keep that worktree and commit what is there first, never reset, clean or recreate it\)/);
+    assert.match(h.text(), /#21 Work \(interrupted: continue it in \/wt\/h21-work; keep that worktree and commit what is there first \(never a secret\), never reset, clean, stash or recreate it\)/);
   });
 
   test(`${on}: take claims it and says to keep the worktree, commit first and never reset, clean or recreate it`, async () => {
@@ -147,6 +147,16 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(await unstickOf({ setup: claimed }), []);
   });
 }
+
+test('the skill commits only after take showed that this session has the interrupted Issue', () => {
+  const section = read('skills/huddle-play/SKILL.md').split('## Continue an Issue')[1].split('\n## ')[0];
+  const [first, second] = [section.split('\n2. ')[0], section.split('\n2. ')[1].split('\n3. ')[0]];
+  assert.doesNotMatch(first, /commit what is there/, 'step 1 runs before pending and take: another session may have the Issue');
+  assert.match(first, /change nothing in it yet/);
+  assert.match(first, /never reset, clean, stash or recreate it/);
+  assert.ok(section.indexOf('commit what is there first (never a secret)') > section.indexOf('take <n>`'), 'the commit comes after the take check');
+  assert.match(second, /`take` already said so just before this section \(parallel\.md, section 4\)/, 'the session that took it is its worker');
+});
 
 test('the skill, the design and the changelog say to keep the worktree and commit first', () => {
   const play = read('skills/huddle-play/SKILL.md');
