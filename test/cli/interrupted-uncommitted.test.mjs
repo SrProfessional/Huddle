@@ -133,7 +133,7 @@ for (const gitlab of [false, true]) {
   test(`${on}: unstick shows the uncommitted work that was left, with or without a worker mark`, async () => {
     for (const mark of [null, { session: 'S1', at: OLD }]) {
       const found = await unstickOf({ mark });
-      assert.deepEqual(found.map((f) => f.id), ['gone-holder']);
+      assert.deepEqual(found.map((f) => f.id), ['interrupted']);
       assert.match(found[0].cause, /left uncommitted changes in \/wt\/h21-work/);
     }
   });
