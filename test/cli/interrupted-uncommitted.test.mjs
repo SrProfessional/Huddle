@@ -24,7 +24,7 @@ const gitOf = ({ status = DIRTY, ahead = 0, lastCommit = OLD, tree = true, calls
   const line = args.join(' ');
   if (/^rev-list --count /.test(line)) return `${ahead}\n`;
   if (/^log -1 --format=%ct /.test(line)) return `${Math.floor(lastCommit / 1000)}\n`;
-  if (/^worktree list/.test(line)) return tree ? `worktree ${TREE}\nHEAD aaaa1111\nbranch refs/heads/h21-work\n\n` : '';
+  if (/^worktree list/.test(line)) return tree ? `worktree /repo\nHEAD bbbb2222\nbranch refs/heads/main\n\nworktree ${TREE}\nHEAD aaaa1111\nbranch refs/heads/h21-work\n\n` : '';
   if (/^status --porcelain/.test(line)) return status.map((l) => `${l}\n`).join('');
   if (/^rev-parse /.test(line)) return 'aaaa1111\n';
   return '';
@@ -133,8 +133,8 @@ for (const gitlab of [false, true]) {
   test(`${on}: unstick shows the uncommitted work that was left, with or without a worker mark`, async () => {
     for (const mark of [null, { session: 'S1', at: OLD }]) {
       const found = await unstickOf({ mark });
-      assert.deepEqual(found.map((f) => f.id), ['gone-holder']);
-      assert.match(found[0].cause, /left uncommitted changes in \/wt\/h21-work/);
+      assert.deepEqual(found.map((f) => f.id), ['interrupted']);
+      assert.match(found[0].cause, /left uncommitted changes in the worktree folder «h21-work»/);
     }
   });
 
