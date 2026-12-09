@@ -133,3 +133,71 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(await findings(h, '23'), []);
   });
 }
+
+// --- Issue #517: the request is checked again before it is handed over -----------------------------------------------------------------
+
+for (const gitlab of [false, true]) {
+  const on = gitlab ? 'GitLab' : 'GitHub';
+  const asked = async (o = {}) => {
+    const h = mk({ gitlab, ...o });
+    assert.equal(await run(['unstick', '21', '--apply', 'interrupted'], h.ctx), 0);
+    return h;
+  };
+  const nextAs = async (h, session) => {
+    Object.assign(h.ctx, { session: { tool: 'claude', id: session }, createPlatform: h.as('ana') });
+    h.out.length = 0;
+    assert.equal(await run(['next', '--json'], h.ctx), 0);
+    return JSON.parse(h.text());
+  };
+  const player = async (o) => {
+    let me = 'SrProfessional';
+    const h = await asked({ ...o, wrap: (a) => ({ ...a, me: async () => me }) });
+    h.ctx.mtimeOf = () => OLD;
+    const create = h.ctx.createPlatform;
+    h.as = (login) => { me = login; return create; };
+    return h;
+  };
+
+  test(`${on}: the request is not given to a second session while the first one is editing again`, async () => {
+    const h = await player({ mark: { session: 'S1', at: OLD } });
+    assert.deepEqual((await nextAs(h, 'S2')).resume.map((x) => [x.issue, x.kind]), [[21, 'request']], 'nobody works: offered');
+    h.ctx.mtimeOf = () => T0 - 3 * MIN;
+    const r = await nextAs(h, 'S2');
+    assert.deepEqual(r.resume, []);
+    assert.match(r.wait.find((w) => w.issue === 21).why, /being worked on again/);
+    h.out.length = 0;
+    assert.equal(await run(['take', '21'], h.ctx), 1);
+    assert.match(h.text(), /being worked on again/);
+    assert.doesNotMatch(h.text(), /Follow this prompt/);
+    assert.deepEqual((await nextAs(h, 'S1')).resume.map((x) => x.issue), [21], 'the session that holds the mark may take its own');
+    h.out.length = 0;
+    assert.equal(await run(['take', '21'], h.ctx), 0);
+    assert.match(h.text(), /Follow this prompt/);
+  });
+
+  test(`${on}: once the work is idle again the request is taken as always`, async () => {
+    const h = await player();
+    assert.equal((await nextAs(h, 'S2')).resume.length, 1);
+    assert.equal(await run(['take', '21'], h.ctx), 0);
+    assert.match(h.text(), /Follow this prompt/);
+  });
+
+  test(`${on}: another request of the Coach is not held back by recent changes`, async () => {
+    const setup = (w) => { work(w); w.comment(21, comment('SrProfessional', '## Prompt for Claude Code\n\n```text\nDo the thing\n```')); };
+    const h = mk({ gitlab, setup, at: T0 - 3 * MIN, wrap: (a) => ({ ...a, me: async () => 'ana' }) });
+    assert.equal(await run(['next', '--json'], h.ctx), 0);
+    assert.deepEqual(JSON.parse(h.text()).resume.map((x) => [x.issue, x.kind]), [[21, 'request']]);
+  });
+
+  test(`${on}: --apply interrupted refuses an Issue that no huddle next would offer`, async () => {
+    for (const assignees of [[], ['zed']]) {
+      const setup = (w) => w.issue({ number: 21, title: 'Work', body: body(), assignees, labels: ['in progress'] });
+      const h = mk({ gitlab, setup });
+      assert.equal(await run(['unstick', '21', '--apply', 'interrupted'], h.ctx), 1);
+      assert.equal(h.err.length, 1, 'one line');
+      assert.match(h.err[0], /#21 interrupted: .*nobody in the team.*assign it.*nothing changed/i);
+      assert.deepEqual(writing(h), []);
+      assert.ok((await of21(h)).includes('interrupted'), 'the finding stays');
+    }
+  });
+}
