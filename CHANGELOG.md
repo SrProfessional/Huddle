@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-08
+
+Every change merged after the `v1.0.12` tag (PRs #503, #506, #507 and #509).
+
 ### Fixed
 
 - Work is offered normally after a Player watch stops or its lock cannot be written (Issue #508): a round that was running when `next --wait-off` ran records nothing, so the other harness is offered the Issue at once; `huddle next` no longer fails when `~/.huddle` cannot be written; and two runs can no longer both take over the same lock left behind.
