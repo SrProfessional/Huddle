@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.14] - 2026-12-09
+
+Every change merged after the `v1.0.13` tag (PRs #516, #518, #519 and #520).
+
 ### Fixed
 
 - A session that is still working is not taken for abandoned (Issue #517): deleting a folder and editing a file with an accented name count as activity, and reading activity takes no git index lock. In the main checkout, untracked files outside the Issue's allowed files are not its work, and the resume says to commit only the Issue's own changes. A resume asked by `huddle unstick` is not given to a second session while the first one is editing again, and `--apply interrupted` refuses an Issue that nobody in the team is assigned to.

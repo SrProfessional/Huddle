@@ -164,7 +164,7 @@ test('the skill, the design and the changelog say to keep the worktree and commi
   assert.match(play, /never reset, clean, stash or recreate/);
   assert.ok(play.split('\n').length <= 100, 'huddle-play/SKILL.md stays within its 100 lines');
   assert.match(read('docs/design.md'), /Uncommitted work is interrupted work too \(Issue #514\)/);
-  assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [')[0], /Issue #514/);
+  assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [1.0.13]')[0], /Issue #514/);
 });
 
 // --- Issue #517: every sign of activity ------------------------------------------------------------------------------------------------
@@ -283,5 +283,5 @@ test('the parallel skill covers uncommitted work, and says to commit it only aft
   assert.match(message, /never reset, clean, stash or recreate/);
   assert.match(parallel.split('## 5. Keep watching')[1].split('\n## ')[0], /with commits or uncommitted work/);
   assert.match(read('docs/design.md'), /Every sign of activity \(Issue #517\)/);
-  assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [')[0], /Issue #517/);
+  assert.match(read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [1.0.13]')[0], /Issue #517/);
 });
