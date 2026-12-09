@@ -461,6 +461,17 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.13
+
+Preparation for the changes since v1.0.12 (see the `## [1.0.13]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.13`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| One Player watch per harness (#502) | | | |
+| A required model comes with a required harness (#504) | | | |
+| Routing between the two Player watches (#505, #508) | | | |
+
 ### Results 1.0.12
 
 Preparation for the changes since v1.0.11 (see the `## [1.0.12]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block

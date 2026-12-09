@@ -1097,7 +1097,7 @@ meaning any harness will do. Every pass (full or scoped) gives an open, managed 
 never a fixed list; the rule is pure (`lib/core/harness.mjs`). Names that differ only in case are one harness, because GitHub label names
 ignore case. Only `harness: …` labels change: every other label, `model: …` included, stays as it is, and a closed Issue is not visited. A missing label
 is created like a model label (the same neutral colour). `huddle next` says «needs harness: A | B» after an Issue that has them, next to «needs model: …»
-when it has both (and lists them as `harnesses` in `--json`). The Task and Design templates of both platforms carry the optional section (`- None` by default) and `/huddle-issue` asks «Does this Issue need a specific harness (Claude Code or Codex)?» and writes the answer there (Issue #485). `/huddle-play` stops on a harness mismatch, when it starts or resumes an Issue (Issue #486); the `resume` entries of `--json` list `harnesses` too (Issue #491).
+when it has both (and lists them as `harnesses` in `--json`). The Task and Design templates of both platforms carry the optional section (`- None` by default) and `/huddle-issue` asks «Does this Issue need a specific harness (Claude Code or Codex)?» and writes the answer there (Issue #485). `/huddle-play` stops on a harness mismatch, when it starts or resumes an Issue (Issue #486); the `resume` entries of `--json` list `harnesses` too (Issue #491). The Coach decided on 2026-12-08 that whoever requires a model also states the harness, so `/huddle-issue` and the templates never ask for a model without at least one harness, and Huddle does not guess it from the model's name (Issue #504).
 
 **Only the Coach assigns.** With `n` closed, the run assigns a `ready`, unassigned Issue of the scope by the same rule as
 today (fewest open Issues, the cap `max_open_per_person`) only when the login of the caller (`adapter.me()`) is `coach` in
@@ -1388,7 +1388,7 @@ also lists `resume`: each active Issue with a pending Coach request, keyed `resu
 is the Player's watch, like the Coach's: no tokens; every 120 s by default it re-reads the plan and wakes the session (prints
 `{ actionable }`) when something not seen can start or must be resumed; `--codex` runs it as a process of its own that queues «Huddle
 (Player): … Run $huddle-play and do it» into the Codex chat, and a failed delivery is recorded in its heartbeat and retried next round,
-never marked seen. One per Player and repo on a machine: under `~/.huddle`, an owner record `{ run, pid, tool, session, stopped }`
+never marked seen. One per harness, Player and repo on a machine (Issue #502, below): under `~/.huddle`, an owner record `{ run, pid, tool, session, stopped }`
 changed only under an exclusive lock file, and a heartbeat. Each launch makes a run id and claims before its child starts; the child
 gets `--run <id>`. A live, not stopped run refuses a second launch; a dead one frees it. `next --wait-off` marks the run stopped (it
 keeps its ownership until it exits). At every round and right before telling anything, a run that is stopped, or that another launch
@@ -1398,6 +1398,20 @@ taken), the capacity and the open dependencies, never a Design Issue. An Issue t
 key `done:#n`) only when it really closed, and stays pending until a delivery succeeds. Parallel play resumes first, then starts, and
 never ends on an empty queue: it keeps that one watch, which replaces the per-Issue waits of parallel play. This holds in Claude Code
 as in Codex, by the Coach's decision on #248 (numbered play keeps its per-Issue wait).
+
+**One Player watch per harness (Issue #502).** Decided by the Coach on 2026-12-08. With one watch per person and repo, an Issue that requires Codex woke the Claude Code session that held it, which stopped on it, and the Codex chat never heard of it. Now Claude Code and Codex each keep their own watch (owner and heartbeat files per harness under `~/.huddle`, one shared lock); a second session of the same harness is still refused, and the Coach's watch is unchanged (one per repo, §19). The rule is the pure `routeFor` of `lib/core/player-route.mjs`, with the harness names matched by `harnessMatches` (Issue #486):
+
+- an Issue that requires a harness is told only to that harness's watch; with none running nobody is woken for it, `huddle next` says «waits for Codex: no Codex Player watch is running here» and `huddle status` «waits for a harness: #n for Codex» (from what the last `next` saw, with no network). It is not scheduled meanwhile, so it takes no room from an Issue that can be built;
+- any other Issue is told to exactly one watch, the one running longest, and to the other when that one stops;
+- a resume goes to the harness that was working on the Issue on this machine (kept when `labels --started` and `take` mark it, also past a stop for a decision) while its watch runs; otherwise the rule above;
+- `huddle next` and `next --wait` offer only what is routed to the harness that runs them and list the rest under «Waits» (`--json`: `otherHarness`, each `{ issue, title, kind, to }`, `to: null` when no watch can take it). A session with no watch yet counts as the newest one. A finished Issue and a stalled flow are also told to one watch only. `huddle take <n>` and `/huddle-play <n>` by number are not routed;
+- the capacity stays one total for the Player; `huddle status` shows one «player watch» line per harness; `next --wait-off` stops only the watch of the harness that runs it;
+- a watch that ends to wake its session (Claude Code) keeps its place and its seniority for 10 minutes, so the other is not told the same Issue while the session works the round and starts it again;
+- the same record is left by `huddle next` of a session that may work (one with a session id and the Player or Both role) that is offered something to start or resume while its harness has no watch: the first run, or the one after a restart, starts the watch only after the round, so without it both harnesses would be offered the same Issue. The other lists it as waiting; each such `next` renews the 10 minutes, and the watch started afterwards keeps the seniority;
+- what a harness is offered (by its watch, or by `next` of a session that may work) stays with it for those 10 minutes while it is still there, also when its watch is silent after a sleep, and takes its points and files before anything is weighed for the other; the decision is taken under one short lock, and a Coach chat, or one with no role, holds nothing (Issue #505);
+- while a harness's watch is marked stopped and its process still lives it records no offer and no place, also from a round that was already running, a routing lock that cannot be written does not stop `next`, and only one run at a time takes over a lock left behind (Issue #508);
+- a line under «Required harness» that cannot be read (Issue #494) routes the Issue like any other, so one session still explains it;
+- a watch started before this change stays in the old shared files and counts as the watch of its own harness.
 
 **Steps for the person: `huddle steps` (Issue #338).** The list of §13 is read by `huddle steps` (read-only): the current step of every open Issue of the login, the one
 the most other work waits for first (the Issues that list it under «Depends on», directly or through others), then the oldest list, one line each («#117 step 1 of 3: open the

@@ -5,6 +5,20 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-08
+
+Every change merged after the `v1.0.12` tag (PRs #503, #506, #507 and #509).
+
+### Fixed
+
+- Work is offered normally after a Player watch stops or its lock cannot be written (Issue #508): a round that was running when `next --wait-off` ran records nothing, so the other harness is offered the Issue at once; `huddle next` no longer fails when `~/.huddle` cannot be written; and two runs can no longer both take over the same lock left behind.
+- The two Player watches no longer start more than they should (Issue #505): what one harness was just offered is not offered to the other and counts against the one capacity, also after the computer sleeps and when two `huddle next` run at the same instant. A look from a Coach chat holds no place.
+
+### Changed
+
+- An Issue that requires a model also states its harness (Issue #504), so it reaches a watch that can run it: `/huddle-issue` never writes `## Required model` with names without `## Required harness` with at least one name, and asks for the harness when only a model was named. The Task and Design templates of GitHub and GitLab say the same under «Required model». Huddle does not guess the harness from the model's name.
+- One Player watch per harness (Issue #502): a Claude Code session and a Codex chat of the same Player can each keep a watch on the same repo. An Issue that requires a harness is told only to that one; any other, to the watch running longest; a resume, to the harness that was working on it. `huddle next` offers only what is routed to the harness that runs it and says what waits for the other, `huddle status` shows one «player watch» line per harness, and `next --wait-off` stops only its own. The capacity stays one total.
+
 ## [1.0.12] - 2026-12-07
 
 Every change merged after the `v1.0.11` tag (PRs #487, #489, #490, #492, #493, #495 and #497).

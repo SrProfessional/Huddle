@@ -10,7 +10,7 @@ request (a merge request on GitLab) and waits for the review on its own.
 The Coach and each Player may use either tool, at the same time: the sessions talk only through GitHub or GitLab. It
 works with GitHub and GitLab, including self-managed GitLab. **Website:** <https://srprofessional.github.io/Huddle/>.
 
-> **Status:** this checkout is Huddle 1.0.12. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
+> **Status:** this checkout is Huddle 1.0.13. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
 > for the downloadable version and the [changelog](CHANGELOG.md) for changes. The design is in [docs/design.md](docs/design.md).
 
 **Docs:** [roles](docs/roles.md) · [first day](docs/first-day.md) · [team guide](docs/team-guide.md) ·
@@ -262,7 +262,7 @@ session cannot touch what customers use.
 | `/huddle-update` | Coach | One command to update Huddle in a project: updates the plugin, refreshes the block and the templates in a worktree and branch of its own, asks only the questions a new release added, opens the PR, and ends with `/reload-plugins` (see [Updating Huddle](docs/team-guide.md#updating-huddle)). |
 | `/huddle-issue` | Coach | Writes a new Issue from the template. |
 | `/huddle-bug` | Coach | Turns a bug description, or a raw report labeled `needs triage`, into a ready Bug Issue: investigates without changing anything, checks duplicates, sets the severity. |
-| `/huddle-play` | Player | With no number: works on several of your assigned Issues at once, each in a background subagent with a clean context, as many as your capacity allows (`huddle next`), and starts the next one when room frees. Keep the session open. |
+| `/huddle-play` | Player | With no number: works on several of your assigned Issues at once, each in a background subagent with a clean context, as many as your capacity allows (`huddle next`), and starts the next one when room frees. Keep the session open. A Claude Code session and a Codex chat can both run it on one repo: each has its own watch, an Issue that requires a harness reaches only that one, any other goes to the one running longest, and the capacity is shared. |
 | `/huddle-play <n>` | Player | Works on Issue `n`. An Issue with no branch is started; an Issue already started is continued after the Coach answered (a review or a decision): it takes the pending request and follows it, so you never copy the prompt by hand. |
 | `/huddle-review` | Coach | Reviews a PR or MR, then asks for changes or merges. |
 | `/huddle-decide` | Coach | Answers a «needs decision» question. |
