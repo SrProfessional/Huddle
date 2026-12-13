@@ -8,6 +8,7 @@
   ],
   "max_open_per_person": 5,
   "capacity": 8,
+  "decision_timeout_minutes": 2,
   "default_branch": "main",
   "staging_branch": "staging",
   "labels_job": "sessions",
