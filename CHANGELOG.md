@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.15] - 2026-12-13
+
+Every change merged after the `v1.0.14` tag (PRs #526, #527, #530 and #531).
+
 ### Added
 
 - `decision_timeout_minutes` in `huddle.json`: a waiting decision that waited that many minutes since it was asked is marked `due` in `huddle queue --json`, and the Coach's watch wakes once for it (key `#<issue>:due`), even when the decision was told before. Absent: nothing changes (Issue #528).
