@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- `decision_timeout_minutes` in `huddle.json`: a waiting decision that waited that many minutes since it was asked is marked `due` in `huddle queue --json`, and the Coach's watch wakes once for it (key `#<issue>:due`), even when the decision was told before. Absent: nothing changes (Issue #528).
+
 ### Fixed
 
 - A lock file left empty, or taken over by a slow holder, no longer blocks a checkout or a wait edit for good: empty locks expire by age, the main-checkout lock is removed only by its own run, and `next --wait-off` and the end of a watch run wait briefly for a busy lock (Issue #524).
