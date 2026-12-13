@@ -162,3 +162,11 @@ test('design and CHANGELOG describe the due-decision answer (Issue #529)', () =>
   const unreleased = c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.14]'));
   assert.match(unreleased, /Issue #529/);
 });
+
+test('a due decision whose Player comment names no recommended option is asked as today, everywhere the rule is (Issue #529 review)', () => {
+  const blocks = ['templates/CLAUDE.huddle.md', 'CLAUDE.md', 'AGENTS.md'].map((f) => read(f));
+  for (const t of blocks) assert.match(t, /No recommended option: asked/);
+  for (const t of [skill('huddle-decide'), skill('huddle-pending'), skill('huddle-watch'), read('docs/design.md')]) {
+    assert.match(t, /names no recommended option, it is never answered this way and is asked as today/);
+  }
+});
