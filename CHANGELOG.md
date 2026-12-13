@@ -5,6 +5,20 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.15] - 2026-12-13
+
+Every change merged after the `v1.0.14` tag (PRs #526, #527, #530 and #531).
+
+### Added
+
+- `decision_timeout_minutes` in `huddle.json`: a waiting decision that waited that many minutes since it was asked is marked `due` in `huddle queue --json`, and the Coach's watch wakes once for it (key `#<issue>:due`), even when the decision was told before. Absent: nothing changes (Issue #528).
+- The Coach's session answers a due decision about what users see or do with the Player's recommended option and writes «Decided after N minutes without an answer: <option> (the recommended one)» on the Issue; decisions about money, accounts or secrets, security or privacy, deleting work or data, or production are never answered this way and stay asked. Part 2 of `decision_timeout_minutes` (Issue #529).
+
+### Fixed
+
+- A lock file left empty, or taken over by a slow holder, no longer blocks a checkout or a wait edit for good: empty locks expire by age, the main-checkout lock is removed only by its own run, and `next --wait-off` and the end of a watch run wait briefly for a busy lock (Issue #524).
+- Resuming interrupted work in the main checkout counts only the changes the Issue's allowed files cover, tracked or not, so it never says to commit the person's own edits; «Continue an Issue» now says so, and the limit of a deleted untracked folder is written in the design (Issue #525).
+
 ## [1.0.14] - 2026-12-09
 
 Every change merged after the `v1.0.13` tag (PRs #516, #518, #519 and #520).

@@ -111,3 +111,62 @@ test('design §19 says it, and the CHANGELOG lists it in 1.0.4 only', () => {
   const v104 = c.slice(c.indexOf('## [1.0.4]'), c.indexOf('## [1.0.3]'));
   assert.match(v104, /Issue #321/);
 });
+
+// Issue #529: a due product decision is answered with the recommended option; the excluded kinds stay asked.
+const BLOCK = () => read('templates/CLAUDE.huddle.md');
+const dueRule = (t) => {
+  assert.match(t, /`due: true`/);
+  assert.match(t, /`decision_timeout_minutes`/);
+  assert.match(t, /Decided after N minutes without an answer: <option> \(the recommended one\)/);
+  assert.match(t, /what users see or do/);
+  assert.match(t, /money, accounts or secrets, security or privacy, deleting work or data, or production/);
+  assert.match(t, /never answered this way, whatever the setting/);
+  assert.match(t, /stays? asked until the person answers/);
+  assert.match(t, /overrides «elapsed time never counts as approval» only for this setting/i);
+  assert.match(t, /new decision/);
+};
+
+test('the managed block carries the short due rule and its exclusions (it must stay under 16 KiB)', () => {
+  const t = BLOCK();
+  assert.match(t, /`due: true` decision about what users see or do gets its recommended option \(`\/huddle-decide`\)/);
+  assert.match(t, /overriding «elapsed time never counts as approval» only here/);
+  assert.match(t, /Never so: money, accounts or secrets, security or privacy, deleting work or data, production/);
+});
+
+test('decide, pending and watch carry the full due-decision rule and its exclusions', () => {
+  for (const n of ['huddle-decide', 'huddle-pending', 'huddle-watch']) dueRule(skill(n));
+});
+
+test('the due rule keys on the Player\'s comment time, not on `huddle asked`, and a decision with no such comment is asked as today', () => {
+  for (const t of [skill('huddle-decide'), skill('huddle-pending'), skill('huddle-watch')]) {
+    assert.match(t, /`askedAt`/);
+    assert.match(t, /not from `node "\${CLAUDE_PLUGIN_ROOT}\/bin\/huddle" asked`/);
+    assert.match(t, /no «❓ Decision for the Coach:» comment/);
+    assert.match(t, /never due/);
+  }
+});
+
+test('with the setting absent nothing changes, and a due decision is said in one line in the chat and as a comment on the Issue', () => {
+  for (const t of [skill('huddle-decide')]) {
+    assert.match(t, /setting is absent, nothing changes/);
+    assert.match(t, /one line in the chat and as that comment on the Issue/);
+  }
+});
+
+test('design and CHANGELOG describe the due-decision answer (Issue #529)', () => {
+  const d = read('docs/design.md');
+  assert.match(d, /Issue #529/);
+  assert.match(d, /Decided after N minutes without an answer/);
+  assert.match(d, /has no asked time and is never due/);
+  const c = raw('CHANGELOG.md');
+  const unreleased = c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.14]'));
+  assert.match(unreleased, /Issue #529/);
+});
+
+test('a due decision whose Player comment names no recommended option is asked as today, everywhere the rule is (Issue #529 review)', () => {
+  const blocks = ['templates/CLAUDE.huddle.md', 'CLAUDE.md', 'AGENTS.md'].map((f) => read(f));
+  for (const t of blocks) assert.match(t, /No recommended option: asked/);
+  for (const t of [skill('huddle-decide'), skill('huddle-pending'), skill('huddle-watch'), read('docs/design.md')]) {
+    assert.match(t, /names no recommended option, it is never answered this way and is asked as today/);
+  }
+});
