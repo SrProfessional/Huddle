@@ -8,6 +8,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Added
 
 - `decision_timeout_minutes` in `huddle.json`: a waiting decision that waited that many minutes since it was asked is marked `due` in `huddle queue --json`, and the Coach's watch wakes once for it (key `#<issue>:due`), even when the decision was told before. Absent: nothing changes (Issue #528).
+- The Coach's session answers a due decision about what users see or do with the Player's recommended option and writes «Decided after N minutes without an answer: <option> (the recommended one)» on the Issue; decisions about money, accounts or secrets, security or privacy, deleting work or data, or production are never answered this way and stay asked. Part 2 of `decision_timeout_minutes` (Issue #529).
 
 ### Fixed
 
