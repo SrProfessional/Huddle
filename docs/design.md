@@ -44,8 +44,9 @@ A team method for people who code with Claude Code. The idea behind it:
   runs `huddle labels` afterwards, and the next session that opens repairs the board if someone did.
 - The Player's session never drops a requirement silently. If it cannot go on, it stops with a «❓ Decision for the
   Coach» comment.
-- The status of each Issue lives in labels: `ready`, `assigned`, `in progress`, `in review`, `blocked`, `paused`, `needs decision`,
+- The status of each Issue lives in labels: `ready`, `assigned`, `in progress`, `waits for you`, `in review`, `blocked`, `paused`, `needs decision`,
   `changes requested from Coach`. The labels pass reconciles them from the Issue, its dependencies and the Coach's comments.
+  `waits for you` takes the place of `in progress` while the Issue's step list (§13) waits for the person (Issue #538, §22).
   `needs decision` and `changes requested from Coach` are stop labels (Issue #85): while one is on, `in progress` and `in review` are off, and the
   usual status comes back once the request is taken or the question is answered.
 - With a staging branch (§21) there is one more label, `tested in staging`. It is not a status label: it is not renamable, `closedCleanup` leaves it on closed Issues, the labels job
@@ -144,7 +145,7 @@ Replaces `docs/equipo/team.json`. No secrets ever go in it.
 - `assign_areas`: optional (Issue #436); an array of milestone titles, matched ignoring case and surrounding spaces (Issue #443). Only ready Issues of these areas are assigned by
   themselves (by the watch, `huddle labels` and the session start); the others stay `ready`. An Issue with no milestone counts as `no area`: it is
   assigned only when the list holds that exact text. Absent or `[]` means every area. `huddle doctor` warns about each entry that matches no milestone, open or closed (from one milestone listing): «assign_areas: "Contnet" matches no milestone». See §22.
-- `labels`: optional renames. The defaults are the eight labels of §3, including `paused`.
+- `labels`: optional renames. The defaults are the nine labels of §3, including `paused` and `waits` (`waits for you`, Issue #538).
 - `planners`: optional (Issue #464); an array of logins, empty by default, written by hand like `testers` (setup, `huddle team` and
   `huddle update` never write it). It names the **Planner**, the third role besides the Coach and the Player: a Planner creates and assigns
   Issues and has none of the Coach's other powers. The three roles: the Coach decides, reviews, merges, releases and holds production, settings
@@ -1011,7 +1012,7 @@ Issue in staging was tested there**. Unset, the commands say «no staging branch
   `coach` or a login in `testers` (a new optional list in `huddle.json` and its schema, empty by default); a Player's comment never counts. `huddle tested <issue>`
   (Coach only) posts the comment and adds the label. It refuses with «no staging branch is set», a caller who is not the `coach`, an Issue that is **open**
   (it has not landed, §21 H48), and an Issue that no PR merged into staging closes. A `testers` login may write the same comment by hand in the web page.
-- **The label** is a separate constant (`TESTED_LABEL`, like `DESIGN_LABEL`), **not** one of the eight `LABELS`, so `closedCleanup` leaves it on the closed Issues it lives on. It is not
+- **The label** is a separate constant (`TESTED_LABEL`, like `DESIGN_LABEL`), **not** one of the status `LABELS`, so `closedCleanup` leaves it on the closed Issues it lives on. It is not
   renamable. `ensureLabels` creates it only with staging set. The labels job removes it from any **open** Issue (reopened means not tested) and `huddle land` removes it from every
   Issue it lands.
 - **Validity.** An Issue is tested iff a valid comment is **newer than the `mergedAt` of the latest merged staging PR that closes it**. A fix after the test (reopen, new PR, land)
@@ -1197,6 +1198,18 @@ what goes on and what comes off (`#5 → in progress − assigned`, `#6 − in p
 **The Coach's order and three reading fixes (Issue #315).** The suggested order is a rule, not a judgement: the Coach may choose by content. `huddle conflicts --apply --order <n>,<n>,...` takes the Coach's order for the Issues named: each named Issue depends on the named ones before it **that it shares a file with** (not on every earlier one), and every other pair keeps the suggestion. It still checks every link for a circle (nothing is written and the link is named), still refuses anyone but the Coach, and works with `--dry-run`; a number that is not an open Issue, or named twice, is refused with one line and no change. Without `--order` nothing changes. The reading fixes: a line `None` or `(none)` (any case, with or without backticks, a dash or a final dot) in «Allowed files» lists no file, so two such Issues never conflict; `CHANGELOG.md` is ignored when deciding whether an Issue is docs-only; and a `## Depends on` line inside a fenced code block is not a section, so `--apply` edits (and the report reads) the real one. These readings live in `lib/core/conflicts.mjs`; the scheduler's shared reader of «Allowed files» (`lib/core/effort.mjs`) still lists `None` as a path, which is a separate change.
 
 **Who assigns, and `huddle assign <issue> [<login>]` (Issue #465).** The full `huddle labels` pass and the session-start pass assign only in the Coach's session, so two sessions never give one Issue to two people. A Planner (§6, `isPlanner`) writes an Issue with `/huddle-issue` and gives it away at once with `huddle assign <issue> [<login>]`, with no Coach approval. With no login it picks the Player of `assignees` with the fewest open Issues (`assignments(...)`, the choice of the labels pass); with one, that Player. An explicit assignment ignores `assign_areas` (the person chose it) and its output says so when the Issue is outside them. It refuses with one line on stderr, exit 1 and no change when: the login is not a Coach or a Planner («only the Coach or a Planner assigns»); the login is not in `assignees`; the Issue is not an Issue, is closed, is not managed by Huddle, is already assigned, is paused, needs a decision or triage, or is not `ready` (for example it waits for an open dependency); or the Player is already at `max_open_per_person` (with no login: every Player is). After a successful assignment it runs `labels --issue <n>`, best effort.
+
+**`waits for you` while the person's steps wait (Issue #538).** Seen on SocialCortex #1098 on 2026-12-17: a Player stopped for six steps only the person could do,
+and the Issue kept `in progress`, so the board looked as if the Player were still working. The Coach decided the same day: a status label `waits for you` (key `waits`
+under `labels` in `huddle.json`, renamable like the others, its own colour and description). While the Issue's step list (§13, `readSteps`) has a step that is not
+closed, the labels pass puts `waits for you` where it would put `in progress`, and only there: a paused, blocked or reviewed Issue, or one whose request waits for its session, keeps
+its usual status. It is read-only like the other status labels: the pass puts it on and takes it off, and one added by hand is reverted. When the last step is done or
+skipped and the list ends with `resume`, the Issue resumes (`putPause` off, as before) and the same pass puts `in progress` back; with `none`, or after a failed last
+step, nothing resumes and the usual rules decide, which for a started Issue is still `in progress`. To keep the pass cheap it reads the step state only for the Issues
+that are `in progress` or `waits for you` (`plan` takes it as `steps`, number to «a step waits»; without it, as in `huddle unstick`, the label on the Issue decides).
+`waits for you` counts as a start everywhere `in progress` does (`startedLabel`: `huddle next`, the holders of shared files, the pause record, `blocked` keeping the
+start label), but only on an Issue that has a step list: on one with none it was put by hand and says nothing. `huddle steps <n> --post` and `--done`, `--failed` or
+`--skip` run `labels --issue <n>` after, so the board follows each step with no other run.
 
 **The old name of «changes requested from Coach» (Issue #166).** Until 0.8 the label was «changes requested from AI Manager». Both names are
 read as the same label (`OLD_LABELS` in `lib/cli/run.mjs`), and the full `huddle labels` renames the old one on the platform once
