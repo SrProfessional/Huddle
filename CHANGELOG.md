@@ -11,6 +11,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - The status label `waits for you`: while an Issue's step list waits for the person, the board shows it instead of `in progress`, so the Issue no longer looks as if its Player were still working. After the last step is done or skipped on a list that ends with `resume`, `in progress` comes back; otherwise the usual rules decide. The labels pass puts it on and takes it off (one added by hand is reverted), reads the steps only of the Issues in progress or waiting for you, and the label can be renamed under `labels.waits` in `huddle.json` (Issue #538).
 - A Player's finished work is never hidden as a draft: `/huddle-play` opens the PR/MR ready for review when the work is done, keeps a draft only for the stop for a dependency, posts steps when the person must judge or try something first, and names a draft as a draft in its status answers. A draft PR/MR of an `in progress` Issue that waits for no dependency, decision, steps or pause is now told to the Player by `huddle next` (`drafts` in `--json`) and listed for the Coach by `huddle queue` (`drafts` in `--json`) with «#N: its PR #P is a draft: mark it ready for review, or post steps if the person must act»; the Coach's watch tells it once under the key `draft:<pr>` (Issue #539).
 
+### Fixed
+
+- An Issue labelled `waits for you` counts as started in `huddle unstick` and the dashboard, the same as `in progress`: the dashboard lists it with the work in progress, and `huddle unstick` no longer names it among the Issues that wait for an interrupted Issue's shared file. A renamed `labels.waits` behaves the same (Issue #542).
+
 ## [1.0.15] - 2026-12-13
 
 Every change merged after the `v1.0.14` tag (PRs #526, #527, #530 and #531).
