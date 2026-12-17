@@ -57,6 +57,36 @@ test('the skill asks each finding that needs a word as a multiple choice, and is
   assert.match(readme, /\| `huddle unstick <issue> --apply <finding>\[=<value>\]` \| Coach \|/);
 });
 
+// --- Issue #551 ---------------------------------------------------------------------------------------------------------------------
+
+test('design §24 lists `waits-for-steps` in the findings table, reported with nothing to apply and the `nothing` mark in the JSON', () => {
+  const t = raw('docs/design.md');
+  const s24 = t.slice(t.indexOf('## 24. The effort of an Issue'), t.indexOf('## 25.'));
+  const table = s24.slice(s24.indexOf('| `id` | It shows when |'), s24.indexOf('**Fixing what is stuck'));
+  const row = table.split('\n').find((l) => l.startsWith('| `waits-for-steps` |'));
+  assert.ok(row, 'the findings table has a `waits-for-steps` row');
+  assert.match(row, /Issue #549/);
+  assert.match(row, /nothing to apply/i);
+  assert.match(s24, /`nothing: true`[^\n]*Issue #551/);
+  assert.match(s24, /`\/huddle-steps`/);
+  assert.doesNotMatch(s24, /not one of the eight/);
+});
+
+test('the skill reports a `waits-for-steps` finding, never asks it, and sends the person\'s steps to /huddle-steps', () => {
+  const skill = raw('skills/huddle-unstick/SKILL.md').replace(/\s+/g, ' ');
+  assert.match(skill, /`waits-for-steps`/);
+  assert.match(skill, /`nothing: true`/);
+  assert.match(skill, /only reported, never asked/i);
+  assert.match(skill, /`\/huddle-steps`/);
+  assert.match(skill, /Ask each finding that needs the Coach's word[^.]*\(`safe: false` and no `nothing`\)/);
+});
+
+test('the CHANGELOG has an Unreleased entry for the waits-for-steps report (Issue #551)', () => {
+  const c = raw('CHANGELOG.md');
+  const unreleased = c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.15]'));
+  assert.match(unreleased, /waits-for-steps[^\n]*\/huddle-unstick[^\n]*\(Issue #551\)/);
+});
+
 test('the CHANGELOG has an Unreleased entry for the fixes', () => {
   const c = raw('CHANGELOG.md');
   const unreleased = c.slice(c.indexOf('## [Unreleased]'), c.indexOf('## [1.0.10]'));

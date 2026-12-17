@@ -53,6 +53,7 @@ for (const gitlab of [false, true]) {
       const h = world({ mark });
       const [f] = await findings(h, '21');
       assert.deepEqual([f.id, f.safe], ['interrupted', false]);
+      assert.equal('nothing' in f, false, 'Issue #551: only a finding with nothing to apply carries the mark');
       assert.match(f.cause, /left uncommitted changes in \.claude\/worktrees\/h21-work/);
       assert.match(f.cause, /#22, #23 wait for it/);
       assert.deepEqual((await findings(h)).filter((x) => x.issue === 21).map((x) => x.id), ['interrupted']);
@@ -160,6 +161,7 @@ for (const gitlab of [false, true]) {
       const found = await findings(h, '21');
       assert.deepEqual(found.map((f) => f.id), ['waits-for-steps']);
       assert.equal(found[0].safe, false);
+      assert.equal(found[0].nothing, true, 'Issue #551: the JSON marks a finding with nothing to apply');
       assert.match(found[0].cause, /waits for the person's step 2 of 3: Open the page number 2/);
       assert.doesNotMatch(found[0].fix, /resume|take it over|give it back/i);
       assert.deepEqual((await findings(h)).filter((x) => x.issue === 21).map((x) => x.id), ['waits-for-steps']);
