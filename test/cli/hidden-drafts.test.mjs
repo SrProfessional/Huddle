@@ -128,3 +128,18 @@ test('a draft already told (--seen draft:<pr>) does not wake the watch', async (
   assert.equal(h.rounds(), 1, 'it slept on the told draft');
   assert.equal(h.text(), '');
 });
+
+// The rule in words: the Player opens the PR/MR ready for review, a draft only for the dependency stop, steps when the person must act; the watch's key.
+test('the skills say when a draft is allowed, and the watch names the draft:<pr> key', async () => {
+  const { readFileSync } = await import('node:fs');
+  const raw = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+  const play = raw('skills/huddle-play/SKILL.md');
+  assert.match(play, /Open the PR\/MR \*\*ready for review\*\*, never as a draft \(Issue #539: a draft is only for «A stop for a dependency»/);
+  assert.match(play, /post steps with `huddle steps <n> --post`/);
+  assert.match(play, /name a draft PR\/MR as a draft, never as «pending review»/);
+  assert.match(raw('skills/huddle-play/parallel.md'), /Each Issue under `drafts` \(Issue #539\)/);
+  const watch = raw('skills/huddle-watch/SKILL.md');
+  assert.match(watch, /`draft:<pr>` for a hidden draft already told/);
+  assert.match(watch, /\*\*`draft` \(Issue #539\):\*\*/);
+  assert.match(raw('docs/design.md'), /A Player's finished work is never hidden as a draft \(Issue #539\)/);
+});
