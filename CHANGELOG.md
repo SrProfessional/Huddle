@@ -15,6 +15,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 - An Issue labelled `waits for you` counts as started in `huddle unstick` and the dashboard, the same as `in progress`: the dashboard lists it with the work in progress, and `huddle unstick` no longer names it among the Issues that wait for an interrupted Issue's shared file. A renamed `labels.waits` behaves the same (Issue #542).
 - The hidden-draft check stays quiet and safe when a read fails: a watch round that cannot read the open PRs/MRs, or the comments or a dependency of a draft's Issue, keeps the told `draft:<pr>` key, so the next good round does not wake the Coach again for the same draft; and `huddle queue` prints one line for an Issue the draft check cannot read and still lists everything else. A draft that really stops being hidden still lets its key go (Issue #544).
+- `huddle unstick` inspects an Issue labelled `waits for you` the same way as one `in progress`: its branch, commits and open PR/MR are read, so an interrupted session or a holder that no longer answers is reported there too. One with no branch is not sent back to `assigned` (no `empty-start`: its steps wait). A renamed `labels.waits` in `huddle.json` is now checked end to end for `huddle unstick` and the dashboard (Issue #546).
 
 ## [1.0.15] - 2026-12-13
 

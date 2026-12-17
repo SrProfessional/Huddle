@@ -6,7 +6,7 @@ import { run, labelsFiles } from '../../lib/cli/run.mjs';
 import { claimBody } from '../../lib/core/machine.mjs';
 import { pauseBody } from '../../lib/core/pause.mjs';
 import { promptOf } from '../../lib/core/review-requests.mjs';
-import { harness } from './harness.mjs';
+import { CONFIG, GITLAB_CONFIG, harness } from './harness.mjs';
 
 const MIN = 60 * 1000;
 const T0 = Date.parse('2026-12-08T12:00:00Z');
@@ -33,8 +33,8 @@ const gitOf = ({ status = [' M a.mjs'], ahead = 0, tree = true, calls = [], path
   return '';
 };
 
-function mk({ gitlab = false, setup = work, git = gitOf(), mark = null, at = OLD, wrap = (a) => a } = {}) {
-  const h = harness({ gitlab, setup, wrap });
+function mk({ gitlab = false, setup = work, git = gitOf(), mark = null, at = OLD, wrap = (a) => a, config } = {}) {
+  const h = harness({ gitlab, setup, wrap, config });
   Object.assign(h.ctx, { updateCachePath: '/data/u.json', sharedDir: '/home/.huddle', session: { tool: 'claude', id: 'S2' }, pid: 200, isAlive: () => true, now: () => T0, git, mtimeOf: () => at });
   if (mark) h.ctx.writeFile(labelsFiles(h.ctx).workers, JSON.stringify({ 21: { tool: 'claude', ...mark } }));
   return h;
@@ -110,6 +110,37 @@ for (const gitlab of [false, true]) {
       assert.match(promptOf(h.world.commentsOn(21).at(-1)), named);
       assert.doesNotMatch(posted, /\/Users\//);
     }
+  });
+
+  // Issue #546: an Issue whose session stopped for the person's steps («waits for you», Issue #538) is inspected like one «in progress».
+  const waitsForYou = (name) => (w) => {
+    w.issue({ number: 21, title: 'Work', body: body(), assignees: ['ana'], labels: [name] });
+    w.issue({ number: 22, title: 'Needs it', body: body('- #21', 'b.mjs', 'h22'), assignees: ['ana'], labels: ['blocked'] });
+    w.issue({ number: 23, title: 'Same file', body: body('- None', 'a.mjs', 'h23'), assignees: ['luis'], labels: ['blocked'] });
+  };
+
+  test(`${on}: a «waits for you» Issue whose session was interrupted is reported like an «in progress» one`, async () => {
+    for (const mark of [null, { session: 'S1', at: OLD }]) {
+      const h = world({ setup: waitsForYou('waits for you'), mark });
+      const [f] = await findings(h, '21');
+      assert.deepEqual([f.id, f.safe], ['interrupted', false]);
+      assert.match(f.cause, /left uncommitted changes in \.claude\/worktrees\/h21-work/);
+      assert.match(f.cause, /#22, #23 wait for it$/);
+    }
+  });
+
+  test(`${on}: a «waits for you» Issue held by a session that no longer answers is a «gone-holder», like an «in progress» one`, async () => {
+    const h = world({ setup: waitsForYou('waits for you'), git: gitOf({ status: [] }), mark: { session: 'S1', at: OLD } });
+    assert.deepEqual(await of21(h), ['gone-holder']);
+  });
+
+  test(`${on}: huddle unstick reads a renamed «waits for you» from huddle.json, end to end`, async () => {
+    const base = gitlab ? GITLAB_CONFIG : CONFIG;
+    const renamed = { ...base, labels: { waits: 'espera tus pasos' } };
+    const h = world({ setup: waitsForYou('espera tus pasos'), config: renamed });
+    assert.deepEqual(await of21(h), ['interrupted']);
+    const plain = world({ setup: waitsForYou('espera tus pasos') });
+    assert.ok(!(await of21(plain)).includes('interrupted'), 'without the rename it is not a Huddle start label');
   });
 
   test(`${on}: a paused Issue the labels pass would leave alone gets no finding`, async () => {
