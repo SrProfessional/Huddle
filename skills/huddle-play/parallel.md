@@ -8,7 +8,7 @@ So no Issue pays for another one's context. Every command below is `node "${CLAU
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --json`. Finish any pending main-checkout return in `returns` as section 7, step 7 describes, then read the schedule again after a release. Tell the Player, in their language, in a few lines: the capacity and the points in use, each Issue
 to **resume** (the Coach answered it and no session took it yet), each Issue that starts now (number, title, effort), and each one that
-waits with its reason. Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: handle any stalled flow
+waits with its reason. Each Issue under `drafts` (Issue #539) has a draft PR/MR the Coach does not see: say its `why` in one line, and mark it ready for review (`gh pr ready <pr>`; on GitLab, take «Draft:» off the title) when its work is done, or post steps when the person must act; never call it «pending review». Resume first (step 4), then start (step 2). **Nothing to resume or start is not the end**: handle any stalled flow
 below, then go to step 5 and keep watching (Issue #248).
 
 **What went to the other harness (Issue #502).** A Player has one watch per harness, and `next` offers to start or resume only what is routed to this one. When
@@ -63,7 +63,7 @@ A Design Issue never goes to a subagent (`huddle next` never lists one to start)
 
 Read only its summary; never read the diff or its files here. Then:
 
-- **It opened its PR/MR, or it stopped for a decision:** nothing more for that Issue here: the Player's watch (step 5) sees the Coach's answer.
+- **It opened its PR/MR, or it stopped for a decision:** a PR/MR it opened as a draft without a stop for a dependency is marked ready for review now (Issue #539); then nothing more for that Issue here: the Player's watch (step 5) sees the Coach's answer.
 - **It stopped for a dependency** («waiting for #X»): check that the stopped Issue now names it in «Depends on» (`gh issue view <n> --json body`); if it does not,
   write `- #X` there yourself as in «A stop for a dependency» of SKILL.md (and turn an open PR/MR into a draft), then run `labels --issue <n>`. Tell the Player in one line, and do not retry it.
 - **It stopped for anything else** (a permission, a missing credential): tell the Player in one line, and do not retry it.
@@ -109,7 +109,7 @@ An Issue with `- Editor: <tool>` (or plain `- Editor`; `- Unity Editor` is the s
 
 ## 6. While it runs
 
-Keep a short list for the Player: each Issue, its state (working, in review, waiting for you, stopped) and its PR/MR, and add what
+Keep a short list for the Player: each Issue, its state (working, in review, draft, waiting for you, stopped; a draft is never «in review» or «pending review», Issue #539) and its PR/MR, and add what
 `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" status` says about the waits (each one's last check, so a wait that died shows). Show it when asked
 and after each change. After the last active Issue finishes, if no Issue is eligible, follow step 5 before closing the foreground round.
 
