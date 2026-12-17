@@ -43,9 +43,7 @@ With `assign_areas` set, each round assigns only ready Issues of those areas and
    lives only in the session; it needs the session open and the computer on.
 3. **Check now:** first run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" labels` once, then run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json` once (add `--wake-read` only when this skill started from a Huddle wake message, «the board changed», in Codex: it is the one read that tells the watch the chat picked the wake up, Issue #415; never add it to any other run) and handle what it
    lists («Each item» and «When the flow stalls» below). When both the queue and the reported stall are clear, say «Nothing is waiting for the Coach.» If the queue is empty but a Player stall is reported, handle the stall first.
-4. **Then wait:** start `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait <seconds> --seen <keys>` in the background (run it as a background command
-   and keep its ID). `<keys>` are the items already told or stopped, separated by commas: `<pr>@<head>` for a review that stopped, `#<issue>`
-   for a decision or a triage already said, `step:#<issue>:<step>` for a step already asked. With no keys, leave `--seen` out.
+4. **Then wait:** start `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --wait <seconds> --seen <keys>` in the background (run it as a background command and keep its ID). `<keys>` are the items already told or stopped, separated by commas: `<pr>@<head>` for a review that stopped, `#<issue>` for a decision or a triage already said, `step:#<issue>:<step>` for a step already asked. With no keys, leave `--seen` out.
 5. **When a one-time wait ends:** it prints `{ "waiting": [...] }` with only the new items: handle them («Each item»), then start the wait again
    (step 4) with the keys updated. It prints `{ "stopped": true }` after `/huddle-watch off`: say the watch is off and start nothing.
    A wait that fails (the login, the network) ends with one line; say it once and start it again. Whatever you found, «Every Coach turn (Issue #437)» applies.
