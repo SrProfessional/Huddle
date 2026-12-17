@@ -74,7 +74,7 @@ for (const gitlab of [false, true]) {
     assert.match(posted, /Step 1 of 3 done: Open the Editor on branch h101-x\./);
     assert.match(posted, /<!-- huddle-step-done:1 -->/);
     assert.match(h.text(), /step 2 of 3: Press Play\./);
-    assert.deepEqual(h.world.labelsOf(101), ['in progress'], 'huddle labels --issue 101 ran');
+    assert.deepEqual(h.world.labelsOf(101), ['waits for you'], 'huddle labels --issue 101 ran: two steps still wait for the person (Issue #538)');
     h.out.length = 0;
     await run(['steps', '--json'], h.ctx);
     assert.deepEqual(JSON.parse(h.text()).steps.filter((s) => s.issue === 101).map((s) => [s.step, s.of]), [[2, 3]]);
@@ -124,7 +124,8 @@ for (const gitlab of [false, true]) {
     assert.match(resumeOf(viaSteps), /<!-- huddle-resumed -->/);
     assert.match(viaSteps.text(), /#5 is back in play: it counts for its Player's capacity again\./, 'the same line as huddle pause --off');
     assert.match(mine(5, viaSteps).at(-2).body, /<!-- huddle-step-done:2 -->/, 'the step closes first, then the Issue resumes');
-    assert.deepEqual(viaSteps.world.labelsOf(5), viaPause.world.labelsOf(5));
+    assert.deepEqual(viaSteps.world.labelsOf(5), ['in progress']);
+    assert.deepEqual(viaPause.world.labelsOf(5), ['waits for you'], 'pause --off alone leaves its steps waiting for the person (Issue #538)');
   });
 
   test(`${on}: an Issue that is not paused resumes the same way (the resume comment is the one of pause --off)`, async () => {

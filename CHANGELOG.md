@@ -8,6 +8,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Added
 
 - The Coach's watch wakes when a step starts waiting for the person: a new step list, or the next step after one is closed, wakes `huddle queue --wait` once under the key `step:#<issue>:<step>`, and the session asks it as `/huddle-steps` does. A step already told stays quiet; one that still waits is asked again at the next wake. The Codex watch queues the same keys. Review, decision and triage keys are unchanged (Issue #537).
+- The status label `waits for you`: while an Issue's step list waits for the person, the board shows it instead of `in progress`, so the Issue no longer looks as if its Player were still working. After the last step is done or skipped on a list that ends with `resume`, `in progress` comes back; otherwise the usual rules decide. The labels pass puts it on and takes it off (one added by hand is reverted), reads the steps only of the Issues in progress or waiting for you, and the label can be renamed under `labels.waits` in `huddle.json` (Issue #538).
 
 ## [1.0.15] - 2026-12-13
 
