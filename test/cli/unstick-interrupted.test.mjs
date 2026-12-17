@@ -1,11 +1,12 @@
 // Issue #515: `huddle unstick` shows abandoned work with what it holds back, asks to resume it only on the Coach's word, and says nothing about a
-// paused or parked Issue that the labels pass would leave as it is. Canned adapters for GitHub and GitLab, fake git, file times and clock; no real call.
+// paused or parked Issue that the labels pass would leave as it is. Issue #549: never offers to resume work that waits for the person's steps. Canned adapters for GitHub and GitLab, fake git, file times and clock; no real call.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run, labelsFiles } from '../../lib/cli/run.mjs';
 import { claimBody } from '../../lib/core/machine.mjs';
 import { pauseBody } from '../../lib/core/pause.mjs';
 import { promptOf } from '../../lib/core/review-requests.mjs';
+import { stepCloseBody, stepsBody } from '../../lib/core/steps.mjs';
 import { CONFIG, GITLAB_CONFIG, harness } from './harness.mjs';
 
 const MIN = 60 * 1000;
@@ -141,6 +142,57 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(await of21(h), ['interrupted']);
     const plain = world({ setup: waitsForYou('espera tus pasos') });
     assert.ok(!(await of21(plain)).includes('interrupted'), 'without the rename it is not a Huddle start label');
+  });
+
+  // Issue #549: work that waits on purpose for the person's steps is never offered to be resumed, the rule of `huddle next`.
+  const STEPS = [1, 2, 3].map((n) => ({ do: `Open the page number ${n}`, see: 'The page opens', else: 'Tell the Coach' }));
+  const listed = ({ label = 'waits for you', done = 1 } = {}) => (w) => {
+    waitsForYou(label)(w);
+    w.comment(21, { id: 50, author: 'ana', createdAt: '2026-12-08T09:00:00Z', body: stepsBody({ reason: 'Only the person can open it', steps: STEPS }) });
+    for (let n = 1; n <= done; n += 1) {
+      w.comment(21, { id: 50 + n, author: 'SrProfessional', createdAt: `2026-12-08T10:0${n}:00Z`, body: stepCloseBody('done', { n, total: 3, do: STEPS[n - 1].do }) });
+    }
+  };
+
+  test(`${on}: a «waits for you» Issue with a pending step and an ended session waits for the person's step, with no resume fix`, async () => {
+    for (const [git, mark] of [[gitOf(), null], [gitOf(), { session: 'S1', at: OLD }], [gitOf({ status: [] }), { session: 'S1', at: OLD }], [gitOf({ ahead: 2, status: [] }), null]]) {
+      const h = world({ setup: listed(), git, mark });
+      const found = await findings(h, '21');
+      assert.deepEqual(found.map((f) => f.id), ['waits-for-steps']);
+      assert.equal(found[0].safe, false);
+      assert.match(found[0].cause, /waits for the person's step 2 of 3: Open the page number 2/);
+      assert.doesNotMatch(found[0].fix, /resume|take it over|give it back/i);
+      assert.deepEqual((await findings(h)).filter((x) => x.issue === 21).map((x) => x.id), ['waits-for-steps']);
+    }
+  });
+
+  test(`${on}: the text of a step that waits says there is nothing to apply`, async () => {
+    const h = world({ setup: listed() });
+    assert.equal(await run(['unstick', '21'], h.ctx), 0);
+    assert.match(h.text(), /#21 waits-for-steps: .*step 2 of 3/);
+    assert.match(h.text(), /Nothing to apply: it waits for the person, not for a fix\./);
+    assert.doesNotMatch(h.text(), /Needs the Coach's word/);
+  });
+
+  test(`${on}: --fix and every confirmed fix leave a «waits for you» Issue with a pending step alone`, async () => {
+    const h = world({ setup: listed(), mark: { session: 'S1', at: OLD } });
+    assert.equal(await run(['unstick', '21', '--fix'], h.ctx), 0);
+    assert.match(h.text(), /Nothing to fix/);
+    for (const id of ['interrupted', 'gone-holder']) {
+      h.out.length = 0;
+      assert.equal(await run(['unstick', '21', '--apply', id], h.ctx), 0);
+      assert.match(h.text(), new RegExp(`#21 has no current ${id} finding; nothing changed`));
+    }
+    assert.equal(await run(['unstick', '21', '--apply', 'waits-for-steps'], h.ctx), 1);
+    assert.match(h.err.at(-1), /#21 waits-for-steps: .*nothing to apply.*nothing changed/);
+    assert.deepEqual(writing(h), []);
+    assert.equal(h.world.commentsOn(21).filter((t) => UNSTUCK.test(t)).length, 0);
+  });
+
+  test(`${on}: once the last step is done the findings are as today; an «in progress» Issue with a list is unchanged`, async () => {
+    assert.deepEqual(await of21(world({ setup: listed({ done: 3 }) })), ['interrupted']);
+    assert.deepEqual(await of21(world({ setup: listed({ done: 3 }), git: gitOf({ status: [] }), mark: { session: 'S1', at: OLD } })), ['gone-holder']);
+    assert.deepEqual(await of21(world({ setup: listed({ label: 'in progress' }) })), ['interrupted']);
   });
 
   test(`${on}: a paused Issue the labels pass would leave alone gets no finding`, async () => {
