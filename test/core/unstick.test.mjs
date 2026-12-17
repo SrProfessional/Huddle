@@ -11,8 +11,8 @@ const merged = { open: false, merged: true };
 const run = (open, extra = {}) => diagnose({ open, issues: new Map(), team: ['ana', 'luis'], ...extra });
 const ids = (findings, n) => findings.filter((f) => f.issue === n).map((f) => f.id);
 
-test('the eight findings are named, each with a cause, a fix and whether the fix is safe', () => {
-  assert.deepEqual(Object.keys(FINDINGS).sort(), ['bad-assignee', 'circle', 'dead-dependency', 'empty-start', 'gone-holder', 'interrupted', 'labels', 'stale-decision']);
+test('the nine findings are named, each with a cause, a fix and whether the fix is safe', () => {
+  assert.deepEqual(Object.keys(FINDINGS).sort(), ['bad-assignee', 'circle', 'dead-dependency', 'empty-start', 'gone-holder', 'interrupted', 'labels', 'stale-decision', 'waits-for-steps']);
   assert.deepEqual(Object.entries(FINDINGS).filter(([, v]) => v.safe).map(([k]) => k).sort(), ['empty-start', 'labels', 'stale-decision']);
 });
 
@@ -226,4 +226,33 @@ test('interrupted: a renamed «waits for you», read back as the core name as th
   ];
   const [f] = run(open, { interrupted: new Map([[21, left]]) });
   assert.match(f.cause, /no other Issue waits for it/);
+});
+
+// Issue #549: work that waits on purpose for the person's steps is never offered to be resumed.
+const stepList = (current, total = 3) => ({ current, total, steps: Array.from({ length: total }, (_, i) => ({ n: i + 1, do: `Open the page number ${i + 1}` })) });
+
+test('waits-for-steps: a «waits for you» Issue with a pending step waits for the person, with no resume fix, in place of interrupted and gone-holder', () => {
+  const it = issue(21, { labels: ['waits for you'] });
+  const found = run([it], { steps: new Map([[21, stepList(2)]]), interrupted: new Map([[21, left]]), holders: new Map([[21, { gone: true, who: 'x' }]]) });
+  assert.deepEqual(ids(found, 21), ['waits-for-steps']);
+  assert.equal(found[0].safe, false);
+  assert.match(found[0].cause, /^it waits for the person's step 2 of 3: Open the page number 2/);
+  assert.doesNotMatch(found[0].fix, /resume|take it over|give it back/i);
+  assert.deepEqual(ids(run([it], { steps: new Map([[21, stepList(1)]]), holders: new Map([[21, { gone: true, who: 'x' }]]) }), 21), ['waits-for-steps']);
+});
+
+test('waits-for-steps: with a live session nothing shows; once the list is done, with no list, or with another label, the findings are as today', () => {
+  const waits = issue(21, { labels: ['waits for you'] });
+  const progress = issue(21, { labels: ['in progress'] });
+  assert.deepEqual(ids(run([waits], { steps: new Map([[21, stepList(null)]]), interrupted: new Map([[21, left]]) }), 21), ['interrupted']);
+  assert.deepEqual(ids(run([waits], { interrupted: new Map([[21, left]]) }), 21), ['interrupted']);
+  assert.deepEqual(ids(run([waits], { steps: new Map([[21, stepList(null)]]), holders: new Map([[21, { gone: true, who: 'x' }]]) }), 21), ['gone-holder']);
+  assert.deepEqual(ids(run([progress], { steps: new Map([[21, stepList(2)]]), interrupted: new Map([[21, left]]) }), 21), ['interrupted']);
+  assert.deepEqual(run([waits], { steps: new Map([[21, stepList(2)]]), holders: new Map([[21, { gone: false, who: 'x' }]]) }), [], 'a session that still answers: nothing is stuck');
+});
+
+test('waits-for-steps: parseApply knows it, and it is never a safe fix', () => {
+  assert.deepEqual(parseApply('waits-for-steps'), { id: 'waits-for-steps', value: null });
+  assert.equal(FINDINGS['waits-for-steps'].safe, false);
+  assert.equal(FINDINGS['waits-for-steps'].nothing, true);
 });
