@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../lib/cli/run.mjs';
-import { pauseBody } from '../../lib/core/pause.mjs';
+import { pauseBody, resumeBody } from '../../lib/core/pause.mjs';
 import { stepsBody } from '../../lib/core/steps.mjs';
 import { harness } from './harness.mjs';
 
@@ -101,13 +101,38 @@ for (const gitlab of [false, true]) {
     assert.deepEqual((await nextJson(asAna(world, gitlab))).drafts, []);
     assert.equal((await queueJson(asCoach(world, gitlab))).drafts, undefined, 'like steps, the key is there only when a draft is');
   });
+
+  // Issue #544: one Issue the draft check cannot read prints one line, and `huddle queue` still lists everything else.
+  const twoDrafts = draftWorld((w) => {
+    w.issue({ number: 12, title: 'Unreadable', body: body(['g.mjs'], '- #40'), assignees: ['luis'], labels: ['in progress'], reviews: [120] });
+    w.review({ number: 120, draft: true, commits: ['2026-11-21T10:00:00Z'], body: 'Closes #12' });
+    w.issue({ number: 40, title: 'Done dependency', body: body(['z.mjs']), state: 'merged' });
+  });
+  const failing = (what, n) => (a) => ({ ...a, [what]: async (m) => { if (m === n) throw new Error(`HTTP 502 cannot read #${n}\nmore`); return a[what](m); } });
+  for (const [what, n] of [['comments', 12], ['issueState', 40]]) {
+    test(`${on}: huddle queue goes on when the draft check cannot read ${what} of #${n} (Issue #544)`, async () => {
+      const h = harness({ gitlab, setup: twoDrafts, wrap: failing(what, n) });
+      h.ctx.updateCachePath = '/data/u.json';
+      const q = await queueJson(h);
+      assert.deepEqual(q.drafts, [{ issue: 5, title: 'Finished work', pr: 50, why }]);
+      assert.deepEqual(q.unlinked, []);
+      const lines = h.err.filter((l) => l.includes('draft check'));
+      assert.equal(lines.length, 1, h.errText());
+      assert.match(lines[0], new RegExp(`^huddle: the draft check could not read #${what === 'comments' ? 12 : 40} \\(HTTP 502 cannot read #${n}\\)`));
+      h.out.length = 0;
+      h.err.length = 0;
+      assert.equal(await run(['queue'], h.ctx), 0);
+      assert.ok(h.text().includes(why), h.text());
+      assert.equal(h.err.filter((l) => l.includes('draft check')).length, 1, h.errText());
+    });
+  }
 }
 
 // The Coach's watch tells a hidden draft once, with the key `draft:<pr>`; a told key does not wake it again.
 const STOP = new Error('test: stop the loop');
-function looping({ setup, rounds = 1 } = {}) {
+function looping({ setup, rounds = 1, wrap, between = () => {} } = {}) {
   let n = 0;
-  const h = harness({ setup, sleep: async () => { n += 1; if (n >= rounds) throw STOP; } });
+  const h = harness({ setup, wrap, sleep: async () => { n += 1; if (n >= rounds) throw STOP; between(n, h); } });
   h.ctx.updateCachePath = '/data/u.json';
   h.rounds = () => n;
   return h;
@@ -127,6 +152,47 @@ test('a draft already told (--seen draft:<pr>) does not wake the watch', async (
   await run(['queue', '--wait', '300', '--seen', 'draft:50'], h.ctx).catch(() => {});
   assert.equal(h.rounds(), 1, 'it slept on the told draft');
   assert.equal(h.text(), '');
+});
+
+// Issue #544: a round that cannot read what decides a told draft keeps its key, so the next good round does not wake the watch for it again.
+const breaks = (what, n = null) => {
+  let broken = true;
+  const wrap = (a) => ({ ...a, [what]: async (...args) => { if (broken && (n === null || args[0] === n)) throw new Error('HTTP 502 down'); return a[what](...args); } });
+  return { wrap, between: () => { broken = false; } };
+};
+for (const [label, what, n] of [['the open PRs/MRs cannot be read', 'openReviewList', null], ['the Issue\'s comments cannot be read', 'comments', 5], ['a dependency cannot be read', 'issueState', 40]]) {
+  test(`a told draft:<pr> key stays when ${label} in one round, and the next good round does not wake (Issue #544)`, async () => {
+    const setup = (w) => {
+      w.issue({ number: 5, title: 'Finished work', body: body(['a.mjs'], '- #40'), assignees: ['ana'], labels: ['in progress'], reviews: [50] });
+      w.review({ number: 50, draft: true, commits: ['2026-11-21T10:00:00Z'], body: 'Closes #5' });
+      w.issue({ number: 40, title: 'Done dependency', body: body(['z.mjs']), state: 'merged' });
+    };
+    const h = looping({ setup, rounds: 2, ...breaks(what, n) });
+    await run(['queue', '--wait', '300', '--seen', 'draft:50'], h.ctx).catch((e) => { if (e !== STOP) throw e; });
+    assert.equal(h.rounds(), 2, 'it slept through both rounds');
+    assert.equal(h.text(), '', 'no repeat wake for the told draft');
+  });
+}
+
+test('a told draft that really stops being hidden still drops its key, so a draft again wakes the watch (Issue #544 keeps Issue #539)', async () => {
+  const inProgress = (w) => w.issue({ number: 5, title: 'Finished work', body: body(['a.mjs']), assignees: ['ana'], labels: ['in progress'], reviews: [50] });
+  const h = looping({
+    setup: (w) => {
+      inProgress(w);
+      w.review({ number: 50, draft: true, commits: ['2026-11-21T10:00:00Z'], body: 'Closes #5' });
+      w.comment(5, { id: 501, author: 'SrProfessional', body: pauseBody('staging on hold'), createdAt: '2026-11-22T10:00:00Z' });
+    },
+    rounds: 3,
+    between: (round, h) => {
+      if (round !== 1) return;
+      h.world.comment(5, { id: 502, author: 'SrProfessional', body: resumeBody(), createdAt: '2026-11-23T10:00:00Z' });
+      inProgress(h.world); // the resuming session's labels pass gives «in progress» back
+    },
+  });
+  // Round 1: paused, so not hidden: the key goes. Round 2: the Coach resumed it: the draft is hidden again and wakes the watch.
+  assert.equal(await run(['queue', '--wait', '300', '--seen', 'draft:50'], h.ctx), 0, h.text() + h.errText());
+  assert.equal(h.rounds(), 1);
+  assert.deepEqual(JSON.parse(h.text()).waiting.map((w) => [w.waits, w.pr]), [['draft', 50]]);
 });
 
 // The rule in words: the Player opens the PR/MR ready for review, a draft only for the dependency stop, steps when the person must act; the watch's key.
