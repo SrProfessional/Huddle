@@ -67,7 +67,7 @@ test('design §24 lists `waits-for-steps` in the findings table, reported with n
   assert.ok(row, 'the findings table has a `waits-for-steps` row');
   assert.match(row, /Issue #549/);
   assert.match(row, /nothing to apply/i);
-  assert.match(s24, /`nothing`[^\n]*Issue #551/);
+  assert.match(s24, /`nothing: true`[^\n]*Issue #551/);
   assert.match(s24, /`\/huddle-steps`/);
   assert.doesNotMatch(s24, /not one of the eight/);
 });
@@ -75,8 +75,8 @@ test('design §24 lists `waits-for-steps` in the findings table, reported with n
 test('the skill reports a `waits-for-steps` finding, never asks it, and sends the person\'s steps to /huddle-steps', () => {
   const skill = raw('skills/huddle-unstick/SKILL.md').replace(/\s+/g, ' ');
   assert.match(skill, /`waits-for-steps`/);
-  assert.match(skill, /`nothing`/);
-  assert.match(skill, /only reported, never asked/);
+  assert.match(skill, /`nothing: true`/);
+  assert.match(skill, /only reported, never asked/i);
   assert.match(skill, /`\/huddle-steps`/);
   assert.match(skill, /Ask each finding that needs the Coach's word[^.]*\(`safe: false` and no `nothing`\)/);
 });
