@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { labelsFiles, run } from '../../lib/cli/run.mjs';
 import { latestInstalledVersion } from '../../lib/cli/main.mjs';
+import { stepsBody } from '../../lib/core/steps.mjs';
 import { CONFIG, harness } from './harness.mjs';
 
 const MANAGED = '## Depends on\n\n- None\n';
@@ -50,6 +51,19 @@ test('the detached watch queues a message into the Codex chat when something wai
   assert.equal(queued.length, 1);
   assert.equal(queued[0].thread, 'T9');
   assert.match(queued[0].message, /Huddle's watch: the board changed \(seen keys: 51@aaa\).*\$huddle-watch/);
+});
+
+test('the detached watch queues a message when a step starts waiting for the person (Issue #537)', async () => {
+  const queued = [];
+  const h = mk({ setup: (w) => {
+    w.issue({ number: 70, title: 'Needs the tablet', body: MANAGED, assignees: ['SrProfessional'], labels: ['in progress'] });
+    w.comment(70, { id: 970, author: 'ana', createdAt: '2026-11-20T20:00:00Z', body: stepsBody({ reason: 'Only the Coach has the tablet', steps: [{ do: 'Open the Editor.', see: 'The Editor is visible.', else: 'Send the error to the Coach.' }] }) });
+  } });
+  assert.equal(await run(['role', 'coach'], h.ctx), 0);
+  h.ctx.codexQueue = (thread, message) => queued.push({ thread, message });
+  assert.equal(await run(['queue', '--wait', '300', '--codex-thread', 'T9'], h.ctx), 0);
+  assert.equal(queued.length, 1);
+  assert.match(queued[0].message, /Huddle's watch: the board changed \(seen keys: step:#70:1\).*\$huddle-watch/);
 });
 
 test('in Codex, «always» asks the session to start the watch the Codex way', async () => {
