@@ -160,6 +160,25 @@ test('when the told step is marked done and the next one waits, the watch wakes 
   assert.deepEqual(out.waiting.map((w) => [w.waits, w.issue, w.step]), [['step', 70, 2]]);
 });
 
+test('a told step key is dropped once its step no longer waits, so a later list that reaches that step wakes the watch once', async () => {
+  const one = (id, createdAt, what) => (w) => w.comment(70, { id, author: 'ana', createdAt, body: stepsBody({ reason: 'Only the Coach has the tablet', steps: [STEP(what)] }) });
+  let n = 0;
+  const h = harness({
+    setup: (w) => { stepsIssue(w); one(970, '2026-11-02T09:00:00Z', 'Open the Editor.')(w); },
+    sleep: async () => {
+      n += 1;
+      if (n === 1) { await run(['steps', '70', '--done'], h.ctx); h.out.length = 0; return; }
+      if (n === 2) { one(971, '2026-11-06T09:00:00Z', 'Press Play.')(h.world); return; }
+      throw STOP;
+    },
+  });
+  h.ctx.updateCachePath = '/data/huddle-update.json';
+  assert.equal(await run(['queue', '--wait', '300', '--seen', 'step:#70:1'], h.ctx), 0);
+  assert.equal(n, 2, 'quiet while the told step waited and after it closed; woke after the new list');
+  const out = JSON.parse(h.text());
+  assert.deepEqual(out.waiting.map((w) => [w.waits, w.issue, w.step, w.do]), [['step', 70, 1, 'Press Play.']]);
+});
+
 test('the review, decision and triage keys are unchanged next to a step', async () => {
   const h = looping({ setup: (w) => { review(w); decision(w); stepsIssue(w); postSteps(w); } });
   assert.equal(await run(['queue', '--wait', '300', '--seen', 'step:#70:1'], h.ctx), 0);
