@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- The Coach's watch wakes when a step starts waiting for the person: a new step list, or the next step after one is closed, wakes `huddle queue --wait` once under the key `step:#<issue>:<step>`, and the session asks it as `/huddle-steps` does. A step already told stays quiet; one that still waits is asked again at the next wake. The Codex watch queues the same keys. Review, decision and triage keys are unchanged (Issue #537).
+
 ## [1.0.15] - 2026-12-13
 
 Every change merged after the `v1.0.14` tag (PRs #526, #527, #530 and #531).
