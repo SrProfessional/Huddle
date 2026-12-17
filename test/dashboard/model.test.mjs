@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel, costOf, median, paceOf, perIssue } from '../../lib/dashboard/model.mjs';
+import { LABELS } from '../../lib/core/issue-status.mjs';
+import { labelNames } from '../../lib/cli/config.mjs';
 
 const MODELS = {
   'anthropic/claude-sonnet-4.5': { input: 0.000003, output: 0.000015, cacheRead: 0.0000003, cacheWrite: 0.00000375 },
@@ -103,4 +105,26 @@ test('the model has one block per range, and each range keeps only its days', ()
   assert.equal(Number(m.ranges['7'].summary.apiCost.toFixed(4)), 3.0015);
   assert.equal(m.ranges['7'].summary.closed, 4);
   assert.equal(m.ranges.all.summary.closed, 5);
+});
+
+// Issue #542: an Issue whose session stopped for the person's steps («waits for you», Issue #538) is still work in progress.
+const nowOf = (openIssues) => buildModel({
+  now: NOW, project: 'acme/app', me: 'me', usage: { people: {} }, prices: null, plans: PLANS, efforts: {}, merged: [],
+  progress: { areas: [], total: { merged: 0, total: 0, remaining: 0, percent: null }, noArea: 0 },
+  openIssues, queue: [], heartbeats: { watch: { state: 'off' }, waits: [], player: { state: 'off' } }, staged: null, lastRelease: null,
+}).now;
+const open = (number, labels) => ({ number, title: `Issue ${number}`, labels, assignees: ['ana'] });
+
+test('working counts an Issue that waits for the person\'s steps the same as one in progress; other labels change nothing', () => {
+  const now = nowOf([open(1, ['in progress']), open(2, ['waits for you']), open(3, ['assigned']), open(4, ['in review']), open(5, ['blocked'])]);
+  assert.deepEqual(now.working.map((i) => i.number), [1, 2]);
+  assert.deepEqual(now.working[1], { number: 2, title: 'Issue 2', assignees: ['ana'] });
+});
+
+test('working counts a renamed «waits for you» once its name is read back as the core name, as the dashboard command does', () => {
+  const names = labelNames({ labels: { waits: 'espera tus pasos', progress: 'en curso' } });
+  const toCore = new Map(Object.keys(LABELS).map((k) => [names[k], LABELS[k].name]));
+  const read = (n) => toCore.get(n) ?? n;
+  const now = nowOf([open(1, ['en curso'].map(read)), open(2, ['espera tus pasos'].map(read)), open(3, ['waits'].map(read))]);
+  assert.deepEqual(now.working.map((i) => i.number), [1, 2]);
 });

@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { diagnose, FINDINGS } from '../../lib/core/unstick.mjs';
+import { LABELS } from '../../lib/core/issue-status.mjs';
+import { labelNames } from '../../lib/cli/config.mjs';
 
 const body = (deps = [], extra = '') => `## Depends on\n\n${deps.length ? deps.map((n) => `- #${n}`).join('\n') : '- None'}\n\n${extra}`;
 const issue = (number, o = {}) => ({ number, title: `Issue ${number}`, labels: [], assignees: ['ana'], reviews: [], body: body(o.deps ?? []), ...o });
@@ -200,4 +202,28 @@ test('interrupted: no absolute path reaches the cause or the comment, for the ma
     assert.match(promptOf(posted), named);
     assert.doesNotMatch(`${f.cause}\n${posted}`, /Users|C:/, where.worktree);
   }
+});
+
+// Issue #542: an Issue whose session stopped for the person's steps («waits for you», Issue #538) is started, like «in progress».
+test('interrupted: an Issue that waits for the person\'s steps is started, so it does not wait for a shared file; one not started still does', () => {
+  const open = [
+    issue(21, { labels: ['in progress'], body: body([], files('a.mjs')) }),
+    issue(23, { labels: ['blocked'], body: body([], files('a.mjs')) }),
+    issue(27, { labels: ['waits for you'], body: body([], files('a.mjs')) }),
+  ];
+  const found = run(open, { interrupted: new Map([[21, left]]) });
+  assert.match(found.find((x) => x.issue === 21).cause, /#23 waits for it$/);
+  assert.deepEqual(ids(found, 27), [], 'no finding of its own either');
+});
+
+test('interrupted: a renamed «waits for you», read back as the core name as the unstick command does, is started too', () => {
+  const names = labelNames({ labels: { waits: 'espera tus pasos' } });
+  const toCore = new Map(Object.keys(LABELS).map((k) => [names[k], LABELS[k].name]));
+  const read = (n) => toCore.get(n) ?? n;
+  const open = [
+    issue(21, { labels: ['in progress'], body: body([], files('a.mjs')) }),
+    issue(27, { labels: ['espera tus pasos'].map(read), body: body([], files('a.mjs')) }),
+  ];
+  const [f] = run(open, { interrupted: new Map([[21, left]]) });
+  assert.match(f.cause, /no other Issue waits for it/);
 });
