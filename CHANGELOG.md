@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.16] - 2026-12-17
+
+Every change merged after the `v1.0.15` tag (PRs #536, #540, #541, #543, #545, #547, #548, #550, #552, #554 and #556).
+
 ### Added
 
 - The Coach's watch wakes when a step starts waiting for the person: a new step list, or the next step after one is closed, wakes `huddle queue --wait` once under the key `step:#<issue>:<step>`, and the session asks it as `/huddle-steps` does. A step already told stays quiet; one that still waits is asked again at the next wake. The Codex watch queues the same keys. Review, decision and triage keys are unchanged (Issue #537).
@@ -20,6 +24,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - A `waits-for-steps` finding is only reported by `/huddle-unstick`, never asked: `huddle unstick --json` marks a finding with nothing to apply with `"nothing": true`, the skill says in one line which step the Issue waits for and that the person's steps go through `/huddle-steps`, and docs/design.md §24 lists the finding in its table. Before, the Coach would have been asked a question with no real options (Issue #551).
 - An Issue that waits for the person's steps shows `waits for you` also in a repo set up before that label existed. A scoped labels run (`huddle labels --issue <n>`, and the one inside `huddle steps <n> --post/--done/--skip/--failed`) creates `waits for you` (or its renamed `labels.waits` name) when it is missing, before adding it, as it already did for `paused`. A start label comes off only once its replacement is on: if adding `waits for you` fails, the Issue keeps `in progress` and the run says one line. An Issue that already fell to `assigned` this way (a step list with a pending step, and its machine claim or its branch on the remote as a sign it was started) gets `waits for you` back at the next labels run, full or scoped; an Issue never started, such as one with only a checkout-choice preflight list, stays `assigned` (Issue #553).
 - docs/design.md §22 describes the labels pass as it runs since Issue #553: it also reads the step list of an `assigned` Issue with a sign of a start (its machine claim or its branch on the remote) and gives it `waits for you` back while a step is pending; a scoped run creates a missing `waits for you` or `paused` label before adding it; and a start label comes off only once its replacement is on. A docs test checks the three rules (Issue #555).
+
+### Changed
+
+- Huddle's own repository turns on `decision_timeout_minutes` (2 minutes) in its `huddle.json`, so a decision that waits that long wakes its Coach's watch once more. Only this repository's configuration changes; the plugin's behaviour does not (Issue #535).
 
 ## [1.0.15] - 2026-12-13
 

@@ -116,7 +116,6 @@ test('the versions are 1.0.16 and the CHANGELOG has an «Unreleased» section (i
   for (const f of ['package.json', '.claude-plugin/plugin.json']) assert.equal(JSON.parse(readFileSync(path.join(root, f), 'utf8')).version, '1.0.16', f);
   const m = JSON.parse(readFileSync(path.join(root, '.claude-plugin/marketplace.json'), 'utf8'));
   assert.ok(m.plugins.every((p) => p.version === '1.0.16'));
-  assert.match(readFileSync(path.join(root, 'README.md'), 'utf8'), /this checkout is Huddle 1\.0\.16\./);
   const c = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.0\] - \d{4}-\d{2}-\d{2}/);
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.11\] - \d{4}-\d{2}-\d{2}/);
@@ -221,7 +220,7 @@ test('the versions are 1.0.16 and the CHANGELOG has an «Unreleased» section (i
   assert.ok(!/✔|✅|\[x\]/i.test(pending), 'the 1.0.9 results block has no box ticked before the Coach runs the smoke test');
   assert.match(smoke, /^### Results 1\.0\.8$/m);
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.match(readme, /^> \*\*Status:\*\* this checkout is Huddle 1\.0\.15\./m);
+  assert.match(readme, /^> \*\*Status:\*\* this checkout is Huddle 1\.0\.16\./m);
   assert.match(readme, /\[latest published release\]\(https:\/\/github\.com\/SrProfessional\/Huddle\/releases\/latest\)/);
 assert.ok(c.indexOf('## [1.0.5]') < c.indexOf('## [1.0.4]'));
   assert.ok(c.indexOf('## [1.0.4]') < c.indexOf('## [1.0.3]'));

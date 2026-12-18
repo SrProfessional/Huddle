@@ -461,6 +461,18 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.16
+
+Preparation for the changes since v1.0.15 (see the `## [1.0.16]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.16`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| The watch wakes for the person's steps (#537) | | | |
+| «waits for you», also with the label missing (#538, #553) | | | |
+| Hidden drafts (#539, #544) | | | |
+| Unstick and dashboard with «waits for you» (#542, #546, #549, #551) | | | |
+
 ### Results 1.0.15
 
 Preparation for the changes since v1.0.14 (see the `## [1.0.15]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
