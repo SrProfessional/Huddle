@@ -1117,7 +1117,8 @@ nothing else changes: review, decisions, steps and labels still cover every area
 and `huddle status` shows it when set. The Coach changes it through a PR (`/huddle-areas`).
 
 **Scope.** A scoped pass reads and changes only Issues in scope. The full pass reconciles repo label definitions, and `huddle doctor`
-reports missing ones. When a scoped pass needs to apply `paused`, it creates that label if it is missing. With `--dry-run` it prints
+reports missing ones. When a scoped pass needs to apply `paused` or `waits for you` (or its renamed name), it creates that label first if it is missing:
+a repo set up before the label existed does not have it, and adding a missing label fails (Issue #553). With `--dry-run` it prints
 what it would do and changes nothing. It prints the lines the full run prints for what it changes, then `N label change(s).` Exit 0
 when it ran, 1 on a platform error (login, network, rate limit) with one clear line, 2 on a bad argument.
 
@@ -1208,10 +1209,19 @@ closed, the labels pass puts `waits for you` where it would put `in progress`, a
 its usual status. It is read-only like the other status labels: the pass puts it on and takes it off, and one added by hand is reverted. When the last step is done or
 skipped and the list ends with `resume`, the Issue resumes (`putPause` off, as before) and the same pass puts `in progress` back; with `none`, or after a failed last
 step, nothing resumes and the usual rules decide, which for a started Issue is still `in progress`. To keep the pass cheap it reads the step state only for the Issues
-that are `in progress` or `waits for you` (`plan` takes it as `steps`, number to «a step waits»; without it, as in `huddle unstick`, the label on the Issue decides).
+that are `in progress` or `waits for you` (`plan` takes it as `steps`, number to «a step waits»; without it, as in `huddle unstick`, the label on the Issue decides),
+and for an `assigned` Issue that shows a sign of a start: its machine claim comment (left by `--started` and `take`) or its branch on the remote, read only when
+there is no claim (Issue #553). Such an Issue lost its start label while its steps waited, so while a step is pending it counts as started and gets `waits for you` back,
+in a full or a scoped run, with no extra call (its comments are already read). An Issue never started (a checkout-choice preflight list has neither sign) and a started
+one whose list is finished stay `assigned`.
 `waits for you` counts as a start everywhere `in progress` does (`startedLabel`: `huddle next`, the holders of shared files, the pause record, `blocked` keeping the
 start label), but only on an Issue that has a step list: on one with none it was put by hand and says nothing. `huddle steps <n> --post` and `--done`, `--failed` or
 `--skip` run `labels --issue <n>` after, so the board follows each step with no other run.
+
+**A start label comes off only once its replacement is on (Issue #553).** When the pass swaps one start label for the other (`in progress` for `waits for you`, or
+back), it adds the new one first, in its own call, and takes the old one off only after that succeeds, so a failed add never leaves the Issue with no start label.
+If the add fails, the Issue keeps its start label, any other label the plan removes still comes off, and the run says one line («#N keeps in progress: could not
+add waits for you (<reason>)») and still exits 0.
 
 **The old name of «changes requested from Coach» (Issue #166).** Until 0.8 the label was «changes requested from AI Manager». Both names are
 read as the same label (`OLD_LABELS` in `lib/cli/run.mjs`), and the full `huddle labels` renames the old one on the platform once
