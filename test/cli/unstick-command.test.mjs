@@ -81,6 +81,18 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(writing, []);
   });
 
+  // Issue #546: «waits for you» is inspected like «in progress», but with no branch it is not sent back to «assigned»: its steps wait (Issue #542).
+  test(`${on}: a «waits for you» Issue with no branch gets no empty-start; one «in progress» does`, async () => {
+    const started = (label) => (w) => w.issue({ number: 8, title: 'Started', body: `${body()}\n## Branch\n\n\`h8-work\`\n`, assignees: ['ana'], labels: [label] });
+    const of8 = async (label) => {
+      const h = harness({ gitlab, setup: started(label) });
+      assert.equal(await run(['unstick', '8', '--json'], h.ctx), 0);
+      return JSON.parse(h.text()).map((f) => f.id);
+    };
+    assert.deepEqual(await of8('in progress'), ['empty-start']);
+    assert.deepEqual(await of8('waits for you'), []);
+  });
+
   test(`${on}: a login that is not the Coach is refused`, async () => {
     const h = asAna(stuck, gitlab);
     assert.equal(await run(['unstick'], h.ctx), 1);

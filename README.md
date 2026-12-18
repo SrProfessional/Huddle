@@ -10,7 +10,7 @@ request (a merge request on GitLab) and waits for the review on its own.
 The Coach and each Player may use either tool, at the same time: the sessions talk only through GitHub or GitLab. It
 works with GitHub and GitLab, including self-managed GitLab. **Website:** <https://srprofessional.github.io/Huddle/>.
 
-> **Status:** this checkout is Huddle 1.0.15. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
+> **Status:** this checkout is Huddle 1.0.16. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
 > for the downloadable version and the [changelog](CHANGELOG.md) for changes. The design is in [docs/design.md](docs/design.md).
 
 **Docs:** [roles](docs/roles.md) · [first day](docs/first-day.md) · [team guide](docs/team-guide.md) ·
@@ -314,8 +314,9 @@ It also includes five focused base skills, adapted from MIT-licensed Superpowers
 `/huddle-verify`, `/huddle-answer-review`, and the Coach-only `/huddle-brainstorm`. They preserve Huddle's Issue,
 worktree, evidence, and review rules; see [the attribution](skills/THIRD-PARTY.md).
 
-- Status labels that move on their own: ready, assigned, in progress, in review, blocked, paused, needs decision, and
-  changes requested from Coach. The board shows `paused` when the Coach pauses an Issue and restores its usual status when work resumes.
+- Status labels that move on their own: ready, assigned, in progress, waits for you, in review, blocked, paused, needs decision, and
+  changes requested from Coach. The board shows `paused` when the Coach pauses an Issue and restores its usual status when work resumes,
+  and `waits for you` instead of `in progress` while the Issue waits for steps only the person can do.
 - A dependency check before a session starts: if an Issue it depends on is not merged yet, the session does not begin.
 - Progress by area: milestones are the areas, and `huddle progress`, a pinned «Huddle progress» Issue and one line when a
   session opens show each area's percentage and the total (see the [team guide](docs/team-guide.md#progress)).

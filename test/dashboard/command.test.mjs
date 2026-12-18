@@ -12,12 +12,13 @@ const ROWS = [
 ];
 const posix = (p) => String(p).replaceAll('\\', '/');
 
-function mk({ gitlab = false, fail = false } = {}) {
+function mk({ gitlab = false, fail = false, labels, setup = () => {} } = {}) {
   const base = gitlab ? GITLAB_CONFIG : CONFIG;
-  const config = { ...base, staging_branch: 'staging' };
+  const config = { ...base, staging_branch: 'staging', ...(labels ? { labels } : {}) };
   const h = harness({
     gitlab, config,
     setup: (w) => {
+      setup(w);
       w.issue({ number: 10, title: 'Ten', body: '## Effort\n\n3\n', state: 'merged' });
       w.issue({ number: 50, title: 'Open one', body: '## Depends on\n\n- None\n', labels: ['in progress'], assignees: ['ana'] });
       w.review({ number: 30, base: 'staging', body: 'Closes #10', merged: true, mergedAt: '2026-11-20T10:00:00Z', commits: ['2026-11-20T04:00:00Z', '2026-11-20T06:00:00Z'] });
@@ -72,6 +73,17 @@ for (const gitlab of [false, true]) {
     assert.match(html, /Review rounds/);
     assert.match(html, /#50/, 'an Issue in progress is in «Who does what now»');
     assert.doesNotMatch(html, /https?:\/\//);
+  });
+
+  // Issue #546: the dashboard command reads a renamed «waits for you» from huddle.json and lists that Issue as in progress.
+  test(`[${name}] an Issue with a renamed «waits for you» is in «Who does what now», end to end`, async () => {
+    const setup = (w) => w.issue({ number: 51, title: 'Waits for the person', body: '## Depends on\n\n- None\n', labels: ['espera tus pasos'], assignees: ['ana'] });
+    const renamed = mk({ gitlab, labels: { waits: 'espera tus pasos' }, setup });
+    assert.equal(await run(['dashboard', '--no-open'], renamed.h.ctx), 0, renamed.h.errText());
+    assert.match(renamed.written.get('/repo/.huddle/dashboard/index.html'), /#51/);
+    const plain = mk({ gitlab, setup });
+    assert.equal(await run(['dashboard', '--no-open'], plain.h.ctx), 0, plain.h.errText());
+    assert.doesNotMatch(plain.written.get('/repo/.huddle/dashboard/index.html'), /#51/, 'without the rename it is not a Huddle start label');
   });
 
   test(`[${name}] with no way to get API prices the page is still written and says «no price»`, async () => {

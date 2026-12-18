@@ -5,6 +5,30 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.16] - 2026-12-17
+
+Every change merged after the `v1.0.15` tag (PRs #536, #540, #541, #543, #545, #547, #548, #550, #552, #554 and #556).
+
+### Added
+
+- The Coach's watch wakes when a step starts waiting for the person: a new step list, or the next step after one is closed, wakes `huddle queue --wait` once under the key `step:#<issue>:<step>`, and the session asks it as `/huddle-steps` does. A step already told stays quiet; one that still waits is asked again at the next wake. The Codex watch queues the same keys. Review, decision and triage keys are unchanged (Issue #537).
+- The status label `waits for you`: while an Issue's step list waits for the person, the board shows it instead of `in progress`, so the Issue no longer looks as if its Player were still working. After the last step is done or skipped on a list that ends with `resume`, `in progress` comes back; otherwise the usual rules decide. The labels pass puts it on and takes it off (one added by hand is reverted), reads the steps only of the Issues in progress or waiting for you, and the label can be renamed under `labels.waits` in `huddle.json` (Issue #538).
+- A Player's finished work is never hidden as a draft: `/huddle-play` opens the PR/MR ready for review when the work is done, keeps a draft only for the stop for a dependency, posts steps when the person must judge or try something first, and names a draft as a draft in its status answers. A draft PR/MR of an `in progress` Issue that waits for no dependency, decision, steps or pause is now told to the Player by `huddle next` (`drafts` in `--json`) and listed for the Coach by `huddle queue` (`drafts` in `--json`) with «#N: its PR #P is a draft: mark it ready for review, or post steps if the person must act»; the Coach's watch tells it once under the key `draft:<pr>` (Issue #539).
+
+### Fixed
+
+- An Issue labelled `waits for you` counts as started in `huddle unstick` and the dashboard, the same as `in progress`: the dashboard lists it with the work in progress, and `huddle unstick` no longer names it among the Issues that wait for an interrupted Issue's shared file. A renamed `labels.waits` behaves the same (Issue #542).
+- The hidden-draft check stays quiet and safe when a read fails: a watch round that cannot read the open PRs/MRs, or the comments or a dependency of a draft's Issue, keeps the told `draft:<pr>` key, so the next good round does not wake the Coach again for the same draft; and `huddle queue` prints one line for an Issue the draft check cannot read and still lists everything else. A draft that really stops being hidden still lets its key go (Issue #544).
+- `huddle unstick` inspects an Issue labelled `waits for you` the same way as one `in progress`: its branch, commits and open PR/MR are read, so an interrupted session or a holder that no longer answers is reported there too. One with no branch is not sent back to `assigned` (no `empty-start`: its steps wait). A renamed `labels.waits` in `huddle.json` is now checked end to end for `huddle unstick` and the dashboard (Issue #546).
+- `huddle unstick` never offers to resume work that waits on purpose for the person's steps: a `waits for you` Issue whose step list still has a pending step, and whose session ended, is reported as `waits-for-steps` («it waits for the person's step k of n») instead of `interrupted` or `gone-holder`, with nothing to apply. `--fix` leaves it alone, `--apply interrupted` and `--apply gone-holder` find no such finding and change nothing, and `--apply waits-for-steps` is refused. Once the last step is closed, and for Issues with other labels, the findings are as before (Issue #549).
+- A `waits-for-steps` finding is only reported by `/huddle-unstick`, never asked: `huddle unstick --json` marks a finding with nothing to apply with `"nothing": true`, the skill says in one line which step the Issue waits for and that the person's steps go through `/huddle-steps`, and docs/design.md §24 lists the finding in its table. Before, the Coach would have been asked a question with no real options (Issue #551).
+- An Issue that waits for the person's steps shows `waits for you` also in a repo set up before that label existed. A scoped labels run (`huddle labels --issue <n>`, and the one inside `huddle steps <n> --post/--done/--skip/--failed`) creates `waits for you` (or its renamed `labels.waits` name) when it is missing, before adding it, as it already did for `paused`. A start label comes off only once its replacement is on: if adding `waits for you` fails, the Issue keeps `in progress` and the run says one line. An Issue that already fell to `assigned` this way (a step list with a pending step, and its machine claim or its branch on the remote as a sign it was started) gets `waits for you` back at the next labels run, full or scoped; an Issue never started, such as one with only a checkout-choice preflight list, stays `assigned` (Issue #553).
+- docs/design.md §22 describes the labels pass as it runs since Issue #553: it also reads the step list of an `assigned` Issue with a sign of a start (its machine claim or its branch on the remote) and gives it `waits for you` back while a step is pending; a scoped run creates a missing `waits for you` or `paused` label before adding it; and a start label comes off only once its replacement is on. A docs test checks the three rules (Issue #555).
+
+### Changed
+
+- Huddle's own repository turns on `decision_timeout_minutes` (2 minutes) in its `huddle.json`, so a decision that waits that long wakes its Coach's watch once more. Only this repository's configuration changes; the plugin's behaviour does not (Issue #535).
+
 ## [1.0.15] - 2026-12-13
 
 Every change merged after the `v1.0.14` tag (PRs #526, #527, #530 and #531).

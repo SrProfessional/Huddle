@@ -122,10 +122,77 @@ test('a human step hold prevents review and automatic branch-update requests whi
     closedBlocker(hh.world);
     hh.world.review({ number: 51, head: 'a1b2c3d' });
   } });
-  assert.equal(await run(['queue', '--wait', '300'], h.ctx), 0);
+  assert.equal(await run(['queue', '--wait', '300', '--seen', 'step:#47:1'], h.ctx), 0);
   assert.equal(h.rounds(), 1);
   assert.deepEqual(JSON.parse(h.text()).waiting.map(({ issue }) => issue), [42]);
   assert.equal(h.world.commentsOf(51).length, 0, 'no update request was posted while held');
+});
+
+// Issue #537: a step that starts waiting for the person wakes the watch once, with the key `step:#<issue>:<step>`.
+const STEP = (what) => ({ do: what, see: 'The Editor is visible.', else: 'Send the error to the Coach.' });
+const stepsIssue = (w) => w.issue({ number: 70, title: 'Needs the tablet', body: MANAGED, assignees: ['SrProfessional'], labels: ['in progress'] });
+const postSteps = (w) => w.comment(70, { id: 970, author: 'ana', createdAt: '2026-11-02T09:00:00Z', body: stepsBody({
+  reason: 'Only the Coach has the tablet',
+  steps: [STEP('Open the Editor.'), STEP('Press Play.')],
+}) });
+
+test('a step list posted while the watch runs wakes it once, with the step key', async () => {
+  const h = looping({ setup: (w) => { stepsIssue(w); decision(w); }, then: (hh) => postSteps(hh.world) });
+  assert.equal(await run(['queue', '--wait', '300', '--seen', '#47'], h.ctx), 0);
+  assert.equal(h.rounds(), 1, 'it slept once before the list was posted');
+  const out = JSON.parse(h.text());
+  assert.equal(out.waiting.length, 1);
+  assert.deepEqual([out.waiting[0].waits, out.waiting[0].issue, out.waiting[0].step, out.waiting[0].of, out.waiting[0].do], ['step', 70, 1, 2, 'Open the Editor.']);
+});
+
+test('a step already told (--seen step:#<issue>:<step>) does not wake the watch', async () => {
+  const h = looping({ setup: (w) => { stepsIssue(w); postSteps(w); decision(w); }, rounds: 2 });
+  await run(['queue', '--wait', '300', '--seen', '#47,step:#70:1'], h.ctx).catch(() => {});
+  assert.equal(h.rounds(), 2);
+  assert.doesNotMatch(h.text(), /waiting/);
+});
+
+test('when the told step is marked done and the next one waits, the watch wakes once more', async () => {
+  const h = looping({ setup: (w) => { stepsIssue(w); postSteps(w); }, then: async (hh) => { await run(['steps', '70', '--done'], hh.ctx); hh.out.length = 0; } });
+  assert.equal(await run(['queue', '--wait', '300', '--seen', 'step:#70:1'], h.ctx), 0);
+  assert.equal(h.rounds(), 1);
+  const out = JSON.parse(h.text());
+  assert.deepEqual(out.waiting.map((w) => [w.waits, w.issue, w.step]), [['step', 70, 2]]);
+});
+
+test('a told step key is dropped once its step no longer waits, so a later list that reaches that step wakes the watch once', async () => {
+  const one = (id, createdAt, what) => (w) => w.comment(70, { id, author: 'ana', createdAt, body: stepsBody({ reason: 'Only the Coach has the tablet', steps: [STEP(what)] }) });
+  let n = 0;
+  const h = harness({
+    setup: (w) => { stepsIssue(w); one(970, '2026-11-02T09:00:00Z', 'Open the Editor.')(w); },
+    sleep: async () => {
+      n += 1;
+      if (n === 1) { await run(['steps', '70', '--done'], h.ctx); h.out.length = 0; return; }
+      if (n === 2) { one(971, '2026-11-06T09:00:00Z', 'Press Play.')(h.world); return; }
+      throw STOP;
+    },
+  });
+  h.ctx.updateCachePath = '/data/huddle-update.json';
+  assert.equal(await run(['queue', '--wait', '300', '--seen', 'step:#70:1'], h.ctx), 0);
+  assert.equal(n, 2, 'quiet while the told step waited and after it closed; woke after the new list');
+  const out = JSON.parse(h.text());
+  assert.deepEqual(out.waiting.map((w) => [w.waits, w.issue, w.step, w.do]), [['step', 70, 1, 'Press Play.']]);
+});
+
+test('the review, decision and triage keys are unchanged next to a step', async () => {
+  const h = looping({ setup: (w) => { review(w); decision(w); stepsIssue(w); postSteps(w); } });
+  assert.equal(await run(['queue', '--wait', '300', '--seen', 'step:#70:1'], h.ctx), 0);
+  assert.deepEqual(JSON.parse(h.text()).waiting.map((w) => w.issue), [42, 47]);
+});
+
+test('in Codex the step key is in the message, and a step already delivered is not queued again', async () => {
+  const messages = [];
+  const h = looping({ setup: (w) => { stepsIssue(w); postSteps(w); }, rounds: 3 });
+  h.ctx.codexQueue = (thread, message) => { messages.push(message); return { queued: true, resumed: false }; };
+  await run(['queue', '--wait', '300', '--codex-thread', 'watch-thread'], h.ctx).catch(() => {});
+  assert.equal(h.rounds(), 3);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /seen keys: step:#70:1\)/);
 });
 
 test('a Codex notice queued without resuming keeps the Coach watch alive and is not queued twice', async () => {
