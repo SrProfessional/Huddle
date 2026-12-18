@@ -112,10 +112,11 @@ test('a «Results 0.3.0» table with GitHub and GitLab columns covers the new pa
   assert.ok(!smoke.includes('11. Clean up'), '«Clean up» moved to 12');
 });
 
-test('the versions are 1.0.15 and the CHANGELOG has an «Unreleased» section (it may hold entries) above «1.0.15»', () => {
-  for (const f of ['package.json', '.claude-plugin/plugin.json']) assert.equal(JSON.parse(readFileSync(path.join(root, f), 'utf8')).version, '1.0.15', f);
+test('the versions are 1.0.16 and the CHANGELOG has an «Unreleased» section (it may hold entries) above «1.0.16»', () => {
+  for (const f of ['package.json', '.claude-plugin/plugin.json']) assert.equal(JSON.parse(readFileSync(path.join(root, f), 'utf8')).version, '1.0.16', f);
   const m = JSON.parse(readFileSync(path.join(root, '.claude-plugin/marketplace.json'), 'utf8'));
-  assert.ok(m.plugins.every((p) => p.version === '1.0.15'));
+  assert.ok(m.plugins.every((p) => p.version === '1.0.16'));
+  assert.match(readFileSync(path.join(root, 'README.md'), 'utf8'), /this checkout is Huddle 1\.0\.16\./);
   const c = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.0\] - \d{4}-\d{2}-\d{2}/);
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.11\] - \d{4}-\d{2}-\d{2}/);
@@ -123,7 +124,9 @@ test('the versions are 1.0.15 and the CHANGELOG has an «Unreleased» section (i
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.13\] - \d{4}-\d{2}-\d{2}/);
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.14\] - \d{4}-\d{2}-\d{2}/);
   assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.15\] - \d{4}-\d{2}-\d{2}/);
-  assert.ok(c.indexOf('## [Unreleased]') < c.indexOf('## [1.0.15]'));
+  assert.match(c, /## \[Unreleased\]\r?\n[\s\S]*?## \[1\.0\.16\] - \d{4}-\d{2}-\d{2}/);
+  assert.ok(c.indexOf('## [Unreleased]') < c.indexOf('## [1.0.16]'));
+  assert.ok(c.indexOf('## [1.0.16]') < c.indexOf('## [1.0.15]'));
   assert.ok(c.indexOf('## [1.0.15]') < c.indexOf('## [1.0.14]'));
   assert.ok(c.indexOf('## [1.0.14]') < c.indexOf('## [1.0.13]'));
   assert.ok(c.indexOf('## [1.0.13]') < c.indexOf('## [1.0.12]'));
@@ -140,6 +143,15 @@ test('the versions are 1.0.15 and the CHANGELOG has an «Unreleased» section (i
   const notes = c.slice(c.indexOf('## [1.0.8]'), c.indexOf('## [1.0.7]'));
   // Every PR merged since v1.0.7 is named by its Issue.
   for (const issue of [424, 427, 431]) assert.ok(notes.includes(`#${issue}`), `missing release notes for #${issue}`);
+  const notes1016 = c.slice(c.indexOf('## [1.0.16]'), c.indexOf('## [1.0.15]'));
+  for (const issue of [535, 537, 538, 539, 542, 544, 546, 549, 551, 553, 555]) assert.ok(notes1016.includes(`Issue #${issue}`), `1.0.16 covers Issue #${issue}`);
+  for (const pr of [536, 540, 541, 543, 545, 547, 548, 550, 552, 554, 556]) assert.ok(notes1016.includes(`#${pr}`), `the 1.0.16 header names PR #${pr}`);
+  assert.match(smoke, /^### Results 1\.0\.16$/m);
+  assert.ok(smoke.indexOf('### Results 1.0.16') < smoke.indexOf('### Results 1.0.15'));
+  const pending1016 = smoke.slice(smoke.indexOf('### Results 1.0.16'), smoke.indexOf('### Results 1.0.15'));
+  assert.match(pending1016, /\| Section \| GitHub \| GitLab \| Notes \|/);
+  for (const row of ['#537', '#538', '#553', '#539', '#544', '#542', '#546', '#549', '#551']) assert.ok(pending1016.includes(row), `the 1.0.16 block names ${row}`);
+  assert.ok(!/✔|✅|\[x\]/i.test(pending1016), 'the 1.0.16 results block has no box ticked before the Coach runs the smoke test');
   const notes1015 = c.slice(c.indexOf('## [1.0.15]'), c.indexOf('## [1.0.14]'));
   for (const issue of [524, 525, 528, 529]) assert.ok(notes1015.includes(`Issue #${issue}`), `1.0.15 covers Issue #${issue}`);
   for (const pr of [526, 527, 530, 531]) assert.ok(notes1015.includes(`#${pr}`), `the 1.0.15 header names PR #${pr}`);
