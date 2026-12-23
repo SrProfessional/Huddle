@@ -29,6 +29,7 @@ function repo({ names = ['done'], dirty = [], trackedDeps = [], merged = names, 
     if (a === 'fetch') { if (failFetch) throw fail('could not resolve host'); return ''; }
     if (a === 'symbolic-ref') throw fail('no origin/HEAD');
     if (a === 'rev-parse') { if (args.at(-1) === `${base}^{commit}`) return 'sha-base\n'; throw fail('bad ref'); }
+    if (a === 'ls-files' && b === '-v') return ''; // the index, with its hidden files (Issue #577): the tests below use a real one
     if (a === 'ls-files') return trackedDeps.some((n) => opts.cwd === wtPath(n)) ? 'node_modules/index.js\n' : '';
     if (a === 'status') return dirty.some((n) => opts.cwd === wtPath(n)) ? ' M file.js\n' : '';
     if (a === 'merge-base') { if (merged.some((n) => args[2] === `sha-${n}`)) return ''; throw fail('not an ancestor'); }
@@ -759,4 +760,204 @@ test('real git: uncommitted work in a worktree inside a merged one survives, als
   fs.rmSync(path.dirname(work), { recursive: true, force: true });
   await clean(1);
   assert.ok(!fs.existsSync(a), out.join('\n'));
+}));
+
+// --- Issue #577: a file found nowhere else keeps the folder. Real git; every value in an environment file is made up -----------------------
+
+const SECRET = 'FAKE_KEY=not-a-real-value';
+
+/** realRepo with ignored environment files and builds, and `make(name)`: a merged worktree. `clean(hours)` runs it with every worktree touched that long ago. */
+const localRepo = (fn) => realRepo(async (r) => {
+  const { app, git, out, context } = r;
+  fs.appendFileSync(path.join(app, '.git', 'info', 'exclude'), '.env*\ndist/\n*.cache\n');
+  const dirs = {};
+  const heads = {};
+  const put = (root, rel, text = SECRET) => { const file = path.join(root, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
+  const make = (name, { at = path.join(app, '.claude', 'worktrees', name), files = {} } = {}) => {
+    git(app, 'worktree', 'add', at, '-b', name, 'main');
+    for (const [rel, text] of Object.entries({ [`${name}.txt`]: name, ...files })) put(at, rel, text);
+    git(at, 'add', '-f', '-A');
+    git(at, 'commit', '-m', name);
+    git(app, 'merge', '--no-ff', '-m', `merge ${name}`, name);
+    git(app, 'push', 'origin', 'main');
+    heads[name] = git(at, 'rev-parse', 'HEAD');
+    dirs[name] = at;
+    return at;
+  };
+  const clean = async (hours, { args = ['clean'], change = () => {} } = {}) => {
+    out.length = 0;
+    for (const dir of Object.values(dirs).filter((d) => fs.existsSync(path.join(d, '.git')))) {
+      const t = new Date(Date.now() - hours * 60 * MINUTE);
+      fs.utimesSync(path.join(git(dir, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD'), t, t);
+    }
+    const names = Object.keys(dirs);
+    const ctx = context();
+    ctx.createPlatform = async () => ({ mergedReviews: async () => names.map((n, i) => ({ number: i + 1, base: 'main', head: n, body: `Closes #${i + 20}` })), reviewHead: async (n) => heads[names[n - 1]] });
+    change(ctx);
+    assert.equal(await run(args, ctx), 0);
+    const text = out.join('\n');
+    assert.ok(!text.includes('FAKE_KEY') && !text.includes('not-a-real-value'), 'the content is never said');
+    return text;
+  };
+  const line = (dir) => out.find((l) => l.startsWith(`kept ${dir}: `)) ?? '';
+  await fn({ ...r, put, make, clean, line, dirs });
+});
+
+test('real git: an ignored environment file that is missing from the main checkout or differs there keeps the folder; an identical one does not', () => localRepo(async ({ app, put, make, clean, line }) => {
+  for (const hours of [1, 72]) {
+    const kept = { root: '.env', named: '.env.local', deep: 'apps/web/.env.production', built: 'dist/server/.env' };
+    const dirs = Object.fromEntries(['same', 'differs', 'longer', 'builds', ...Object.keys(kept)].map((n) => [n, make(`${n}${hours}`)]));
+    for (const [n, rel] of Object.entries(kept)) put(dirs[n], rel);
+    put(app, 'same/.env.test');
+    put(dirs.same, 'same/.env.test');
+    put(app, 'both/.env', 'FAKE_KEY=another-value-xxxx');
+    put(dirs.differs, 'both/.env', 'FAKE_KEY=not-a-real-value-x');
+    put(dirs.longer, 'both/.env', 'FAKE_KEY=another-value-xxxx\nMORE=1');
+    for (const rel of ['dist/app.js', 'x.cache', '.env/bin/python', 'node_modules/dep/.env', 'packages/a/node_modules/dep/.env.example']) put(dirs.builds, rel);
+    const text = await clean(hours);
+    for (const n of ['same', 'builds']) assert.ok(!fs.existsSync(dirs[n]), `${n} goes: ${text}`);
+    for (const [n, rel] of Object.entries(kept)) {
+      assert.ok(fs.existsSync(path.join(dirs[n], rel)), `${n} stays: ${text}`);
+      assert.ok(line(dirs[n]).includes(`${rel} (not in the main checkout)`), line(dirs[n]));
+    }
+    for (const n of ['differs', 'longer']) assert.ok(line(dirs[n]).includes('both/.env (differs from the one in the main checkout)'), line(dirs[n]));
+  }
+}));
+
+test('real git: a tracked environment file does not keep the folder, and several files are all named, up to five', () => localRepo(async ({ put, make, clean, line }) => {
+  const tracked = make('tracked', { files: { '.env.example': 'KEY=' } });
+  const many = make('many');
+  for (let i = 1; i <= 7; i++) put(many, `p${i}/.env`);
+  await clean(72);
+  assert.ok(!fs.existsSync(tracked));
+  for (let i = 1; i <= 5; i++) assert.ok(line(many).includes(`p${i}/.env`), line(many));
+  assert.match(line(many), /and 2 more$/);
+}));
+
+test('real git: an edited tracked file hidden from git status keeps the folder; a hidden one with no edit, or gone, does not', () => localRepo(async ({ git, put, make, clean, line }) => {
+  for (const hours of [1, 72]) {
+    const files = { 'conf/settings.json': '{"a":1}\n', '-odd [name].txt': 'x\n' };
+    const flags = ['--skip-worktree', '--assume-unchanged'];
+    const edited = flags.map((flag, i) => {
+      const dir = make(`edited${i}h${hours}`, { files });
+      git(dir, 'update-index', flag, 'conf/settings.json');
+      put(dir, 'conf/settings.json', '{"a":2}\n');
+      assert.equal(git(dir, 'status', '--porcelain'), '', 'git does not show it');
+      return dir;
+    });
+    const untouched = flags.map((flag, i) => {
+      const dir = make(`same${i}h${hours}`, { files });
+      git(dir, 'update-index', flag, '--', 'conf/settings.json', '-odd [name].txt');
+      if (i === 0) fs.rmSync(path.join(dir, 'conf', 'settings.json')); // as a sparse checkout does
+      return dir;
+    });
+    const text = await clean(hours);
+    for (const dir of edited) {
+      assert.equal(fs.existsSync(dir) && fs.readFileSync(path.join(dir, 'conf', 'settings.json'), 'utf8'), '{"a":2}\n', text);
+      assert.ok(line(dir).includes('conf/settings.json (edited, but hidden from git status)'), line(dir));
+    }
+    for (const dir of untouched) assert.ok(!fs.existsSync(dir), text);
+  }
+}));
+
+test('real git: a hidden file that differs only by what git converts on commit is not an edit', () => localRepo(async ({ git, put, make, clean, line }) => {
+  const files = { '.gitattributes': '*.txt text eol=lf\n', 'a.txt': 'one\ntwo\n', 'b.txt': 'one\n' };
+  const same = make('same', { files });
+  put(same, 'a.txt', 'one\r\ntwo\r\n');
+  const edited = make('edited', { files });
+  put(edited, 'a.txt', 'one\r\ntwo\r\n');
+  put(edited, 'b.txt', 'two\r\n');
+  for (const dir of [same, edited]) git(dir, 'update-index', '--assume-unchanged', 'a.txt', 'b.txt');
+  const text = await clean(72);
+  assert.ok(!fs.existsSync(same), text);
+  assert.ok(line(edited).includes('b.txt (edited') && !line(edited).includes('a.txt'), line(edited));
+}));
+
+test('real git: a link is not followed out of the worktree, and a link in the main checkout to the worktree is not a copy', { skip: process.platform === 'win32' && 'links need a privilege on Windows' }, () => localRepo(async ({ tmp, app, git, put, make, clean, line }) => {
+  const outside = path.join(tmp, 'outside');
+  put(outside, '.env');
+  const linked = make('linked');
+  fs.symlinkSync(path.join(outside, '.env'), path.join(linked, '.env'));
+  fs.symlinkSync(outside, path.join(linked, 'x.cache'));
+  fs.symlinkSync('nowhere', path.join(linked, '.env.gone'));
+  const inside = make('inside');
+  fs.symlinkSync('real.cache', path.join(inside, '.env'));
+  put(inside, 'real.cache');
+  const lent = make('lent');
+  fs.symlinkSync(put(lent, '.env.lent'), path.join(app, '.env.lent'));
+  // A tracked link pointed somewhere else, and a tracked file turned into a link: the link itself is the edit.
+  const relinked = make('relinked', { files: { 'file.txt': 'x' } });
+  fs.symlinkSync('one', path.join(relinked, 'link'));
+  git(relinked, 'add', 'link');
+  git(relinked, 'commit', '-m', 'link');
+  git(app, 'merge', '--no-ff', '-m', 'again', 'relinked');
+  git(app, 'push', 'origin', 'main');
+  git(relinked, 'update-index', '--skip-worktree', 'link', 'file.txt');
+  for (const [name, to] of [['link', 'two'], ['file.txt', path.join(outside, '.env')]]) {
+    fs.rmSync(path.join(relinked, name));
+    fs.symlinkSync(to, path.join(relinked, name));
+  }
+  const text = await clean(72);
+  assert.ok(!fs.existsSync(linked), text);
+  assert.equal(fs.readFileSync(path.join(outside, '.env'), 'utf8'), SECRET, 'what the link leads to stays');
+  assert.ok(line(inside).includes('.env (not in the main checkout)'), text);
+  assert.ok(line(lent).includes('.env.lent (not in the main checkout)'), text);
+  assert.match(line(relinked), /file\.txt \(edited.*link \(edited/);
+}));
+
+test('real git: an environment file that is a named pipe is never read, and keeps the folder', { skip: process.platform === 'win32' && 'no named pipes on disk', timeout: 60000 }, () => localRepo(async ({ app, put, make, clean, line }) => {
+  const dir = make('piped');
+  put(app, '.env', '');
+  assert.equal(spawnSync('mkfifo', [path.join(dir, '.env')]).status, 0);
+  await clean(72);
+  assert.match(line(dir), /\.env \(differs/);
+}));
+
+test('real git: a check that fails keeps the folder', () => localRepo(async ({ make, put, clean, line }) => {
+  const dir = make('done');
+  for (const hours of [1, 72]) {
+    const text = await clean(hours, { change: (ctx) => { const git = ctx.git; ctx.git = (a, o) => { if (a[0] === 'ls-files' && a[1] === '-v') throw new Error(SECRET); return git(a, o); }; } });
+    assert.ok(fs.existsSync(dir), text);
+    assert.match(line(dir), /could not check it for files found nowhere else/);
+  }
+  if (process.platform !== 'win32' && process.getuid() !== 0) {
+    const closed = path.dirname(put(dir, 'dist/closed/.env'));
+    fs.chmodSync(closed, 0);
+    try { await clean(72); } finally { fs.chmodSync(closed, 0o755); }
+    assert.match(line(dir), /could not check it for files found nowhere else/);
+  }
+}));
+
+test('real git: an environment file or a hidden edit that appears while clean runs is seen by the last check, before and after the packages go', () => localRepo(async ({ git, put, make, clean, line }) => {
+  const appear = [(dir) => put(dir, '.env'), (dir) => { git(dir, 'update-index', '--skip-worktree', 'huddle.json'); put(dir, 'huddle.json', '{}'); }];
+  for (const hours of [1, 72]) for (const [i, change] of appear.entries()) for (const late of [false, true]) {
+    const dir = make(`w${hours}${i}${late}`);
+    const dep = put(dir, 'node_modules/dep/index.js', 'x');
+    const text = await clean(hours, { change: (ctx) => {
+      let done = false;
+      const { rm } = ctx;
+      ctx.measure = (p) => { if (!late && !done && p.startsWith(dir)) { done = true; change(dir); } return { bytes: 1, newest: 0 }; };
+      ctx.rm = async (p) => { await rm(p); if (late && p.startsWith(dir)) change(dir); };
+    } });
+    assert.match(line(dir), i ? /huddle\.json \(edited/ : /\.env \(not in/, text);
+    assert.equal(fs.existsSync(dep), !late);
+  }
+}));
+
+test('real git: a finished worktree inside a finished one goes, and the outer one in the next run; an unfinished inner one keeps it', () => localRepo(async ({ git, app, put, make, clean, line }) => {
+  for (const hours of [1, 72]) {
+    const outer = make(`outer${hours}`);
+    const inner = make(`inner${hours}`, { at: path.join(outer, '.claude', 'worktrees', 'inner') });
+    const env = put(inner, '.env');
+    await clean(hours);
+    assert.ok(fs.existsSync(env));
+    assert.match(line(inner), /\.env \(not in the main checkout\)/);
+    assert.match(line(outer), /another worktree is inside it/);
+    fs.rmSync(env);
+    const first = await clean(hours);
+    assert.ok(!fs.existsSync(inner), first);
+    const second = await clean(hours);
+    assert.ok(!fs.existsSync(outer), second);
+    assert.equal(git(app, 'worktree', 'list').split('\n').length, 1);
+  }
 }));
