@@ -568,6 +568,10 @@ test('a killed run whose folder somebody works in already is left to them', () =
   assert.equal(r.code, 1);
   assert.match(r.text, /mine\.txt/);
   assert.deepEqual(everything(dir), before);
+  repo.git(dir, 'add', 'mine.txt'); fs.rmSync(path.join(dir, 'mine.txt')); // now only git's index has it
+  assert.match((await repo.command(['worktree', 'next'])).text, /mine\.txt/);
+  assert.equal(repo.git(dir, 'show', ':mine.txt'), 'mine');
+  put(dir, 'mine.txt', 'mine');
   repo.git(dir, 'add', '-A'); repo.git(dir, 'commit', '-m', 'mine');
   assert.match((await repo.ask('next')).text, /next already has its own/);
   assert.equal(read(dir, 'mine.txt'), 'mine');
