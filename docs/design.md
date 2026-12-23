@@ -560,6 +560,9 @@ because only the platform tells which folders are finished. A folder at the stag
   else is there, each file with the hash of its content (what a hook of the project changed, for example), and that counts too, while the content is still that one. One other file (staged, edited, untracked
   or ignored) keeps the whole folder as it is, and the error names the file. When another Issue asks, it gets its folder, and the line names the one that stays half way and why.
 
+A folder that stays half way is never reused, also not by the run that found it so, and `huddle clean` keeps it: `kept <path>: a run of huddle worktree stopped half way in it; the next one puts it right,
+or says what is in the way`. Once that file is gone, the next `huddle worktree` takes it back, and then it is a finished folder like any other.
+
 So a run killed while it goes back is finished the same way. The error for a folder that Huddle left half way says that, and not «already exists», which is for a folder that is not Huddle's to touch: it says which one it is and why.
 
 *One session at a time.* Between the move and the switch a folder looks finished to everybody else, so `worktree` and each deletion of `clean` hold one lock for the repo, in the shared folder
@@ -625,7 +628,9 @@ platform is only visible after a fetch. A failure (offline) is not an error: it 
 
 **How it removes.** `node_modules` first, with `fs.rm` (`recursive`, `force`, `maxRetries`, which copes with Windows file
 locks and deep trees); then `git worktree remove <path>` **without `--force`** (git itself refuses an unclean worktree: a
-second guard); then `git worktree prune`, except while a reuse is half way. Git also refuses a worktree where a submodule was ever filled, so that is checked before anything is deleted, and it is
+second guard); then `git worktree prune`, except while git would forget a folder that was killed inside its move (Issue #586). That is a folder with a note
+that is not where git has it and is at its old path, at the new one or at a free one next to the old. A folder that is at none of them was deleted by somebody, and holds nothing back. When one of those
+places cannot be looked at (no permission, a disk that is not mounted), or the process of the note lives, the prune waits for a later run. `huddle worktree` prunes with the same rule. Git also refuses a worktree where a submodule was ever filled, so that is checked before anything is deleted, and it is
 `kept <path>: it has submodules, and git does not remove a worktree with those`, whole (Issue #586). Tracked `node_modules` files are left to Git. A failure on one worktree (a file in use, another session) is
 `kept <path>: could not remove: <first line>` and the run goes on. The local branch is **not** deleted.
 
