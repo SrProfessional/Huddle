@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '../../lib/cli/run.mjs';
 import { loadConfig } from '../../lib/cli/config.mjs';
+import { realContext } from '../../lib/cli/main.mjs';
 import { CONFIG, harness } from './harness.mjs';
 
 const MAIN = '/home/ana/app';
@@ -239,12 +240,13 @@ test('real git: clean removes finished worktrees but preserves ignored local dat
     for (const d of [done, unmerged, dirty, codexDone, codexLocal, codexIgnoredFile]) old(d);
     git(app, 'push', 'origin', 'main');
 
-    const dry = spawnSync(process.execPath, [BIN, 'clean', '--dry-run'], { cwd: app, env: ENV, encoding: 'utf8' });
+    // --no-fetch: the merged branches are pushed already, and this process must never call a real gh.
+    const dry = spawnSync(process.execPath, [BIN, 'clean', '--dry-run', '--no-fetch'], { cwd: app, env: ENV, encoding: 'utf8' });
     assert.equal(dry.status, 0, dry.stderr);
     assert.ok(dry.stdout.includes(`would remove ${codexDone}`));
     for (const dir of [codexLocal, codexIgnoredFile]) assert.ok(dry.stdout.includes(`kept ${dir}: ignored local files`), dry.stdout);
 
-    const r = spawnSync(process.execPath, [BIN, 'clean'], { cwd: app, env: ENV, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [BIN, 'clean', '--no-fetch'], { cwd: app, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!fs.existsSync(done), 'the finished worktree is gone, with its node_modules');
     assert.ok(!fs.existsSync(codexDone), 'the ignored root dependency directory is disposable');
@@ -294,10 +296,12 @@ test('clean registers a private temporary directory, lists ownership and age, an
   });
   assert.equal(await run(['clean', '--temp-dir'], h.ctx), 0);
   const owned = h.text();
-  assert.match(owned, /\/huddle-tmp-[a-f0-9]+-Aa012z$/);
+  assert.match(owned, /\/hd-[a-f0-9]{6}-Aa012z$/);
   const prefix = path.basename(owned).slice(0, -6);
   const marker = h.ctx.readFile(path.join(owned, '.huddle-temp'));
-  assert.equal(marker, prefix);
+  assert.match(marker, /^huddle-tmp-[a-f0-9]{12}-$/, 'the whole id of the repo is in the marker');
+  assert.equal(marker.slice(11, 17), prefix.slice(3, 9));
+  const older = path.join(tempRoot, `${marker}Ol012z`); // the name Huddle gave before Issue #566
   const fresh = path.join(tempRoot, `${prefix}Fr012z`);
   const missingMarker = path.join(tempRoot, `${prefix}No012z`);
   const other = path.join(tempRoot, 'huddle-tmp-other-Ot012z');
@@ -305,6 +309,7 @@ test('clean registers a private temporary directory, lists ownership and age, an
   const checkout = path.join(tempRoot, `${prefix}Git12z`);
   const link = path.join(tempRoot, `${prefix}Lk012z`);
   scratch.set(owned, { marker, touchedAt: 0 });
+  scratch.set(older, { marker, touchedAt: 0 });
   scratch.set(fresh, { marker, touchedAt: h.ctx.now() });
   scratch.set(missingMarker, { marker: null, touchedAt: 0 });
   scratch.set(other, { marker: prefix, touchedAt: 0 });
@@ -324,15 +329,15 @@ test('clean registers a private temporary directory, lists ownership and age, an
   assert.deepEqual(r.removedDirs, []);
 
   assert.equal(await run(['clean'], h.ctx), 0);
-  assert.deepEqual(r.removedDirs, [owned]);
+  assert.deepEqual(r.removedDirs, [owned, older]);
   assert.deepEqual(r.gitCalls(['worktree', 'prune']), []);
 
   assert.equal(await run(['clean', '--remove-temp-dir', missingMarker], h.ctx), 1);
   assert.equal(await run(['clean', '--remove-temp-dir', checkout], h.ctx), 1);
   assert.equal(await run(['clean', '--remove-temp-dir', link], h.ctx), 1);
-  assert.deepEqual(r.removedDirs, [owned]);
+  assert.deepEqual(r.removedDirs, [owned, older]);
   assert.equal(await run(['clean', '--remove-temp-dir', fresh], h.ctx), 0);
-  assert.deepEqual(r.removedDirs, [owned, fresh]);
+  assert.deepEqual(r.removedDirs, [owned, older, fresh]);
 });
 
 test('clean leaves tracked node_modules to git rather than damaging a clean worktree', async () => {
@@ -398,4 +403,283 @@ test('clean rechecks ignored Codex data after removing the disposable dependenci
   assert.match(h.text(), /kept .*\/done\/app: ignored local files/);
   assert.deepEqual(r.removedDirs, [path.join(codex, 'node_modules')]);
   assert.deepEqual(r.gitCalls(['worktree', 'remove']), []);
+});
+
+// --- Issue #566: a merged Issue gives its disk back at once ------------------------------------------------------------------------------
+
+const AT = Date.parse('2026-11-11T12:00:00Z');
+const MINUTE = 60 * 1000;
+
+/** One worktree `done` touched an hour ago, whose PR #7 (Closes #5) was merged at its head. `reviews`/`heads` are what the platform answers. */
+function merged({ reviews, heads = { 7: 'sha-done' }, touched = AT - 60 * MINUTE, marks, session, waits, failing = false, config = CONFIG, ...over } = {}) {
+  const { h, r } = setup(over, config);
+  const asked = [];
+  reviews ??= [{ number: 7, base: 'main', head: 'done', body: 'Closes #5', mergedAt: '2026-11-11T11:30:00Z', mergeSha: 'm7' }];
+  const files = { builders: marks, waits };
+  const read = h.ctx.readFile;
+  Object.assign(h.ctx, {
+    touchedAt: () => touched, session: { tool: 'claude', id: session ?? null }, isAlive: (pid) => pid === 4242,
+    measure: (p) => ({ bytes: p.endsWith('node_modules') ? 400e6 : 20e6, newest: 0 }),
+    readFile: (p) => (files.builders && /builders/.test(p) ? JSON.stringify(files.builders) : files.waits && /huddle-waits-[a-f0-9]+\.beat$/.test(p) ? JSON.stringify(files.waits) : read(p)),
+    createPlatform: async () => {
+      if (failing) throw new Error('offline');
+      return {
+        mergedReviews: async (base, opts) => { asked.push(['mergedReviews', base, opts]); return reviews; },
+        reviewHead: async (n) => { asked.push(['reviewHead', n]); if (!heads[n]) throw new Error('no head'); return heads[n]; },
+        issueState: async () => ({ open: true, merged: false }),
+      };
+    },
+  });
+  return { h, r, asked, removed: () => r.gitCalls(['worktree', 'remove']).map((c) => c.args.at(-1)) };
+}
+
+test('a merged Issue gives its worktree back with no 24-hour wait, and clean says how much space', async () => {
+  const m = merged();
+  assert.equal(await run(['clean'], m.h.ctx), 0);
+  assert.deepEqual(m.removed(), [wtPath('done')]);
+  assert.match(m.h.text(), new RegExp(`removed ${wtPath('done')} \\(gave back about 420 MB\\)`));
+  assert.match(m.h.text().split('\n').at(-1), /^1 removed, 0 kept\. Gave back about 420 MB\.$/);
+  for (const c of m.r.calls) assert.ok(!c.args?.includes('--force') && !c.args?.includes('-f'), 'no --force');
+});
+
+test('a squash merge counts too: the head is the merged head, though it is no ancestor of the base', async () => {
+  const m = merged({ merged: [] });
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual(m.removed(), [wtPath('done')]);
+});
+
+test('what must be kept stays, although its branch had a merged PR/MR', async () => {
+  const pr = (extra) => [{ number: 7, base: 'main', head: 'done', body: 'Closes #5', mergedAt: 'x', mergeSha: 'm', ...extra }];
+  const cases = {
+    'a new branch with no commit (its head is the tip of the base)': [{ reviews: pr({ head: 'other' }) }, /24 hours/],
+    'a head that moved after the merge': [{ heads: { 7: 'sha-older' } }, /24 hours/],
+    'uncommitted or untracked files': [{ dirty: ['done'] }, /24 hours|uncommitted/],
+    'the merged head cannot be read': [{ heads: {} }, /24 hours/],
+    'the platform cannot be read': [{ failing: true }, /24 hours/],
+    'when it was touched cannot be read': [{ touched: null }, /24 hours/],
+    'touched a few minutes ago by nobody known': [{ touched: AT - 5 * MINUTE }, /session/],
+    'another session took the Issue a few minutes ago': [{ marks: { 5: { session: 's2', tool: 'claude', at: AT - 5 * MINUTE } }, session: 's1' }, /session/],
+    'a session waits for the Issue': [{ waits: { 5: { at: AT, pid: 4242 } } }, /session/],
+  };
+  for (const [name, [over, reason]] of Object.entries(cases)) {
+    const m = merged(over);
+    assert.equal(await run(['clean'], m.h.ctx), 0, name);
+    assert.deepEqual(m.removed(), [], name);
+    assert.deepEqual(m.r.removedDirs, [], name);
+    assert.match(m.h.text(), reason, name);
+    assert.doesNotMatch(m.h.text(), /Gave back/i, name);
+  }
+});
+
+test('the newest merged PR/MR of the branch is the one that counts', async () => {
+  const review = (number) => ({ number, base: 'main', head: 'done', body: 'Closes #5', mergedAt: 'x', mergeSha: 'm' });
+  const m = merged({ reviews: [review(9), review(7)], heads: { 9: 'sha-newer', 7: 'sha-done' } });
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual(m.removed(), []);
+});
+
+test('the default and the staging branch are never an Issue\'s branch', async () => {
+  const m = merged({ names: ['develop'], reviews: [{ number: 7, base: 'staging', head: 'develop', body: '', mergedAt: 'x' }], heads: { 7: 'sha-develop' }, base: 'origin/staging', config: { ...CONFIG, default_branch: 'develop', staging_branch: 'staging' } });
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual(m.removed(), []);
+});
+
+test('the session that worked the Issue gives its worktree back right after the merge; the automatic clean of the hook waits', async () => {
+  const mine = { marks: { 5: { session: 's1', tool: 'claude', at: AT - MINUTE } }, session: 's1', touched: AT - MINUTE };
+  const m = merged(mine);
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual(m.removed(), [wtPath('done')]);
+  const quiet = merged(mine);
+  await run(['clean', '--quiet'], quiet.h.ctx);
+  assert.deepEqual(quiet.removed(), []);
+});
+
+test('with a staging branch, the PR/MR merged into staging is the one asked about, in one read for every worktree', async () => {
+  const names = ['a', 'b', 'wip'];
+  const m = merged({
+    names, merged: [], base: 'origin/staging', config: { ...CONFIG, staging_branch: 'staging' }, heads: { 1: 'sha-a', 2: 'sha-b' },
+    reviews: [{ number: 1, head: 'a', body: '' }, { number: 2, head: 'b', body: '' }],
+  });
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual(m.removed(), [wtPath('a'), wtPath('b')]);
+  assert.deepEqual(m.asked.filter((a) => a[0] === 'mergedReviews').map((a) => a[1]), ['staging']);
+  assert.deepEqual(m.asked.filter((a) => a[0] === 'reviewHead'), [['reviewHead', 1], ['reviewHead', 2]], 'only the branches with a merged PR/MR');
+});
+
+test('--no-fetch asks the platform nothing, and neither does a run where nothing could go early', async () => {
+  const offline = merged();
+  await run(['clean', '--no-fetch'], offline.h.ctx);
+  assert.deepEqual([offline.asked, offline.removed()], [[], []]);
+  const old = merged({ touched: 0 });
+  await run(['clean'], old.h.ctx);
+  assert.deepEqual(old.asked, []);
+  assert.deepEqual(old.removed(), [wtPath('done')]);
+});
+
+test('a merged worktree that a session took again while clean ran is kept', async () => {
+  const m = merged();
+  // The plan sees it idle; it is measured right before the last check, which sees a new touch.
+  const measure = m.h.ctx.measure;
+  m.h.ctx.measure = (p) => { m.h.ctx.touchedAt = () => AT; return measure(p); };
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual([m.removed(), m.r.removedDirs], [[], []]);
+  assert.match(m.h.text(), /kept .*done: merged, but a session worked in it/);
+});
+
+test('looking at a recent worktree never takes git\'s index lock, so a live commit there cannot fail', async () => {
+  const m = merged();
+  const git = m.h.ctx.git;
+  const locks = [];
+  m.h.ctx.git = (args, opts) => { if (args[0] === 'status') locks.push(process.env.GIT_OPTIONAL_LOCKS); return git(args, opts); };
+  const before = process.env.GIT_OPTIONAL_LOCKS;
+  await run(['clean'], m.h.ctx);
+  assert.ok(locks.length && locks.every((v) => v === '0'), String(locks));
+  assert.equal(process.env.GIT_OPTIONAL_LOCKS, before);
+});
+
+test('the space counts what was really deleted: the packages, when git then keeps the folder', async () => {
+  const m = merged({ failRemove: ['done'] });
+  await run(['clean'], m.h.ctx);
+  assert.match(m.h.text(), /0 removed, 1 kept\. Gave back about 400 MB\./);
+});
+
+test('a size that cannot be read never stops the removal', async () => {
+  const m = merged();
+  m.h.ctx.measure = () => { throw new Error('EACCES'); };
+  await run(['clean'], m.h.ctx);
+  assert.deepEqual(m.removed(), [wtPath('done')]);
+  assert.match(m.h.text(), /1 removed, 0 kept\.$/);
+});
+
+/** A throwaway repo on disk with a real git and a fake platform. Everything lives under one temporary folder of the test, also ~/.huddle and TMPDIR. */
+function realRepo(fn) {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-')));
+  const ENV = envFor(tmp);
+  const git = (cwd, ...args) => {
+    const r = spawnSync('git', args, { cwd, env: ENV, encoding: 'utf8' });
+    assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const app = path.join(tmp, 'app');
+  const temp = path.join(tmp, 't');
+  for (const d of ['o.git', 'app', 't']) fs.mkdirSync(path.join(tmp, d));
+  git(path.join(tmp, 'o.git'), 'init', '--bare', '-b', 'main');
+  git(app, 'init', '-b', 'main');
+  fs.writeFileSync(path.join(app, 'huddle.json'), JSON.stringify(CONFIG));
+  fs.writeFileSync(path.join(app, '.gitignore'), 'node_modules\n.claude/worktrees/\n');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-m', 'first');
+  git(app, 'remote', 'add', 'origin', path.join(tmp, 'o.git'));
+  git(app, 'push', '-u', 'origin', 'main');
+  const out = [];
+  const err = [];
+  const context = () => Object.assign(realContext(app, out), {
+    err: (s) => err.push(s), tempRoot: temp, sharedDir: path.join(tmp, 'shared'), updateCachePath: path.join(tmp, 'shared', 'huddle-update.json'),
+    codexWorktrees: path.join(tmp, 'codex'), session: { tool: 'claude', id: null }, createPlatform: async () => { throw new Error('no platform'); },
+  });
+  const done = () => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+  return Promise.resolve().then(() => fn({ tmp, app, temp, git, out, err, context })).finally(done);
+}
+
+test('real git: only the worktree at its merged head goes early; new, moved, dirty and untracked ones stay', () => realRepo(async ({ app, git, out, context }) => {
+  const make = (name, { commit = true } = {}) => {
+    const dir = path.join(app, '.claude', 'worktrees', name);
+    git(app, 'worktree', 'add', dir, '-b', name, 'main');
+    fs.mkdirSync(path.join(dir, 'node_modules', 'dep'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'node_modules', 'dep', 'index.js'), 'x'.repeat(200000));
+    if (commit) { fs.writeFileSync(path.join(dir, `${name}.txt`), name); git(dir, 'add', '-A'); git(dir, 'commit', '-m', name); }
+    return dir;
+  };
+  const names = ['done', 'moved', 'dirty', 'untracked', 'busy'];
+  const dirs = Object.fromEntries(names.map((n) => [n, make(n)]));
+  const heads = Object.fromEntries(names.map((n, i) => [i + 1, git(dirs[n], 'rev-parse', 'HEAD')]));
+  for (const n of names) git(app, 'merge', '--no-ff', '-m', `merge ${n}`, n);
+  git(app, 'push', 'origin', 'main');
+  fs.writeFileSync(path.join(dirs.moved, 'more.txt'), 'after the merge');
+  git(dirs.moved, 'add', '-A');
+  git(dirs.moved, 'commit', '-m', 'not pushed');
+  fs.writeFileSync(path.join(dirs.dirty, 'dirty.txt'), 'edited');
+  fs.writeFileSync(path.join(dirs.untracked, 'notes.txt'), 'mine');
+  dirs.fresh = make('fresh', { commit: false });
+  // An hour ago, but for the one a session just touched.
+  for (const [n, dir] of Object.entries(dirs)) {
+    const t = new Date(Date.now() - (n === 'busy' ? 1 : 60) * MINUTE);
+    fs.utimesSync(path.join(git(dir, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD'), t, t);
+  }
+  const ctx = context();
+  ctx.createPlatform = async () => ({
+    mergedReviews: async () => names.map((n, i) => ({ number: i + 1, base: 'main', head: n, body: `Closes #${i + 20}` })),
+    reviewHead: async (n) => heads[n],
+  });
+  assert.equal(await run(['clean'], ctx), 0);
+  assert.ok(!fs.existsSync(dirs.done), out.join('\n'));
+  for (const n of ['moved', 'dirty', 'untracked', 'busy', 'fresh']) assert.ok(fs.existsSync(path.join(dirs[n], 'node_modules', 'dep', 'index.js')), `${n} stays whole`);
+  assert.match(out.join('\n'), /1 removed, 5 kept\. Gave back about \d+(\.\d+)? (kB|MB)\./);
+  assert.equal(git(app, 'rev-parse', 'done'), heads[1], 'the local branch stays');
+}));
+
+test('real files: a test run\'s folder goes when the run ends, with the repos its tests made in it', () => realRepo(async ({ app, temp, git, out, err, context }) => {
+  assert.equal(await run(['clean', '--temp-dir', '--tests'], context()), 0);
+  const dir = out.at(-1);
+  assert.match(path.basename(dir), /^hd-[a-f0-9]{6}-[a-zA-Z0-9]{6}$/, 'short: macOS allows 104 bytes for a socket path');
+  fs.mkdirSync(path.join(dir, 'left', 'repo'), { recursive: true });
+  git(path.join(dir, 'left', 'repo'), 'init');
+  fs.writeFileSync(path.join(dir, 'left', 'big'), 'x'.repeat(2e6));
+  assert.equal(await run(['clean', '--remove-temp-dir', dir], context()), 0, err.join('\n'));
+  assert.ok(!fs.existsSync(dir));
+  assert.match(out.at(-1), /gave back about \d+(\.\d+)? MB/i);
+
+  // A worktree of this very repo in there may hold work: never deleted, not even from a test folder.
+  assert.equal(await run(['clean', '--temp-dir', '--tests'], context()), 0);
+  const held = out.at(-1);
+  git(app, 'worktree', 'add', path.join(held, 'base'), '-b', 'base-run', 'main');
+  assert.equal(await run(['clean', '--remove-temp-dir', held], context()), 1);
+  assert.match(err.join('\n'), /worktree of this repo/);
+  assert.ok(fs.existsSync(path.join(held, 'base', 'huddle.json')));
+
+  // A scratch folder that is not for tests keeps today's rule for any checkout.
+  assert.equal(await run(['clean', '--temp-dir'], context()), 0);
+  const scratch = out.at(-1);
+  fs.mkdirSync(path.join(scratch, 'clone'));
+  git(path.join(scratch, 'clone'), 'init');
+  assert.equal(await run(['clean', '--remove-temp-dir', scratch], context()), 1);
+  assert.ok(fs.existsSync(path.join(scratch, 'clone', '.git')));
+}));
+
+test('real files: clean takes a test folder left by a stopped run after 24 hours, and nothing Huddle did not create', () => realRepo(async ({ temp, git, out, context }) => {
+  const make = async () => { assert.equal(await run(['clean', '--temp-dir', '--tests'], context()), 0); return out.at(-1); };
+  const left = await make();
+  git(left, 'init');
+  const strangers = ['hd-abcdef-Aa012z', `${path.basename(left).slice(0, -6)}Zz012z`, 'huddle-clean-x1', 'playwright-1'].map((n) => path.join(temp, n));
+  for (const d of strangers) fs.mkdirSync(d);
+  fs.writeFileSync(path.join(strangers[0], '.huddle-temp'), 'not ours');
+
+  assert.equal(await run(['clean', '--no-fetch'], context()), 0);
+  assert.ok(fs.existsSync(left), 'a run may still use it');
+
+  const later = context();
+  later.now = () => new Date(Date.now() + 25 * 60 * MINUTE);
+  assert.equal(await run(['clean', '--no-fetch'], later), 0);
+  assert.ok(!fs.existsSync(left), out.join('\n'));
+  for (const d of strangers) assert.ok(fs.existsSync(d), `${d} is not Huddle's`);
+}));
+
+test('--tests only goes with --temp-dir', async () => {
+  for (const args of [['clean', '--tests'], ['clean', '--tests', '--dry-run'], ['clean', '--remove-temp-dir', '/x', '--tests']]) {
+    const { h } = setup();
+    assert.equal(await run(args, h.ctx), 2, args.join(' '));
+  }
+});
+
+test('the skills run the tests in a folder of their own, and give the disk back at the end of an Issue', () => {
+  const skill = (f) => fs.readFileSync(path.resolve(path.dirname(BIN), '..', 'skills', f), 'utf8');
+  const verify = skill('huddle-verify/SKILL.md');
+  assert.match(verify, /clean --temp-dir --tests/);
+  assert.match(verify, /trap '.*clean --remove-temp-dir "\$T"' EXIT/, 'also when the run failed or was stopped');
+  assert.match(verify, /TMPDIR="\$T" TMP="\$T" TEMP="\$T"/);
+  assert.match(verify, /run them as before and say so once/);
+  for (const f of ['huddle-play/SKILL.md', 'huddle-play/parallel.md', 'huddle-review/SKILL.md']) {
+    assert.match(skill(f), /«Test runs leave nothing behind» of `huddle-verify`/, f);
+    assert.match(skill(f), /clean` from the main checkout[^\n]*(?:\n[^\n]*)?in one line[^\n]*how much space it gave back/, f);
+  }
 });

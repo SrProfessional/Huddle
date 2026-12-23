@@ -21,7 +21,7 @@ If a helper needs your OK for a command, the question appears here. To use fewer
 
 ## 2. One subagent per Issue
 
-Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispose of the returned folder with `huddle clean --remove-temp-dir <path>` (§16).
+Use `huddle clean --temp-dir` for temporary baselines and logs. After use, dispose of the returned folder with `huddle clean --remove-temp-dir <path>` (§16). Each subagent runs the tests in a folder of their own that goes with the run: «Test runs leave nothing behind» of `huddle-verify` (Issue #566).
 
 **The model check (Issue #468).** Before a subagent starts or resumes an Issue that lists a model in `next --json` (`models`), the session runs `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" models <n> --session "<model>"` with the model it is using, and a subagent runs it with its own. On exit 1 it adds no label and no branch and ends with «⛔ Issue #N stopped: it needs <models>; this session uses <model>. Switch with /model and run /huddle-play <n> again.» (see «The model check» of SKILL.md). When the model is not known, ask the person; never guess. The Issue keeps waiting for a session with the right model.
 
@@ -78,7 +78,8 @@ When `used` is above `capacity` (a request came back), nothing new starts: wait 
   If SendMessage is not available here, or the subagent's ID is lost (a new session, an old wait that died), launch a new background
   subagent with that same message instead: it works in the Issue's existing worktree. When it ends, go back to step 3.
 - **An interrupted Issue** (`kind: "interrupted"`, no Coach request): continue it the same way, with the message «#<n> was interrupted: run `huddle take <n>`, then follow «Continue an Issue» of SKILL.md for #<n>: in the folder `take` names, if it holds uncommitted changes, commit them first (never a secret; in the main checkout, only this Issue's own changes) and never reset, clean, stash or recreate it; then run the tests, finish what the Issue asks and open the PR/MR». `take` marks this session as its worker, so no other session offers it. When `take` says that it is being worked on again, change nothing.
-- **The Issue is finished** (its PR/MR was merged, or the Issue was closed): say so in one line, run `huddle next --json` again,
+- **The Issue is finished** (its PR/MR was merged, or the Issue was closed): run `huddle clean` from the main checkout once its subagent has ended (Issue #566: a merged Issue gives
+  its worktree back at once), say in one line that it is finished and how much space it gave back, or why its worktree was kept, run `huddle next --json` again,
   and follow «After a completion wake» below before ending the turn.
 
 ## 5. Keep watching: the Player's watch (Issue #248)

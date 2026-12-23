@@ -188,3 +188,54 @@ test('clean includes registered Codex worktrees and keeps unfinished or foreign 
     assert.match(result[worktree.path].reason, reason);
   }
 });
+
+// --- Issue #566: a merged Issue gives its worktree back at once -------------------------------------------------------------------------
+
+/** One worktree touched an hour ago, whose merged PR/MR is known; a test breaks one thing. */
+const early = (over = {}, extra = {}, asked = []) => plan([wt('h1', extra)], {
+  touchedAt: () => NOW - HOUR, isMerged: () => true, mergedReview: (w) => { asked.push(w.head); return true; }, ...over,
+})[0];
+
+test('merged at its own head: removed with no 24-hour wait, also when the merge was a squash', () => {
+  assert.equal(early().remove, true);
+  assert.equal(early({ isMerged: () => false }).remove, true);
+  assert.equal(early({ isMerged: () => false, touchedAt: () => NOW - 48 * HOUR }).remove, true);
+});
+
+test('with no merged PR/MR at its head, today\'s rules decide, the 24 hours included', () => {
+  assert.match(early({ mergedReview: () => false }).reason, /24 hours/);
+  assert.match(early({ mergedReview: undefined }).reason, /24 hours/);
+  assert.match(early({ mergedReview: () => false, isMerged: () => false, touchedAt: () => NOW - 48 * HOUR }).reason, /not merged/);
+  assert.equal(early({ mergedReview: () => false, touchedAt: () => NOW - 48 * HOUR }).remove, true);
+});
+
+test('a reason from mergedReview (a live session) keeps the worktree and is said', () => {
+  const r = early({ mergedReview: () => 'a session works in it' });
+  assert.equal(r.remove, false);
+  assert.equal(r.reason, 'a session works in it');
+});
+
+test('the merged PR/MR is not even asked about when anything else keeps the worktree', () => {
+  const cases = [
+    [{ isClean: () => false }, {}],
+    [{ touchedAt: () => null }, {}],
+    [{ baseFound: false }, {}],
+    [{ cwd: wt('h1').path }, {}],
+    [{}, { locked: true }],
+    [{}, { prunable: true }],
+    [{}, { branch: null, detached: true }],
+    [{}, { head: null }],
+    [{}, { path: '/home/ana/elsewhere/h1' }],
+  ];
+  for (const [over, extra] of cases) {
+    const asked = [];
+    assert.equal(early(over, extra, asked).remove, false, JSON.stringify([Object.keys(over), extra]));
+    assert.deepEqual(asked, [], JSON.stringify([Object.keys(over), extra]));
+  }
+});
+
+test('ignored local files still keep a Codex worktree, merged or not', () => {
+  const codexRoot = '/home/ana/.codex/worktrees';
+  const r = early({ codexRoot, hasProtectedIgnored: () => true }, { path: `${codexRoot}/h1/app` });
+  assert.equal(r.remove, false);
+});
