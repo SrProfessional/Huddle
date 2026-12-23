@@ -360,6 +360,279 @@ test('a hook of the project that fails after git switched the branch does not fa
   onlyTheBase(repo, repo.at('two'), 'two');
 }));
 
+// --- the switch: from there on the folder is not as it was, and a failure or a kill must neither lose it nor hand it over half made ---------------
+
+/** The base moves on after `old` was finished: the switch has a file to change, one to write in a new folder and one to delete. */
+function moveBase({ app, git, put }) {
+  put(app, 'big.bin', 'new '.repeat(5000)); put(app, 'fresh/new.txt', 'new');
+  git(app, 'rm', '-q', 'gone.txt');
+  git(app, 'add', '-A'); git(app, 'commit', '-m', 'later'); git(app, 'push', 'origin', 'main');
+}
+const finishOld = (repo) => repo.finish('old', { files: { 'big.bin': 'old '.repeat(5000), 'gone.txt': 'gone' } });
+const isSwitch = (a, branch) => a.includes('switch') && a.includes(branch) && !a.includes('--discard-changes');
+const isWayBack = (a) => a.includes('--discard-changes') || a.includes('reset') || a.includes('restore');
+const adminOf = (dir) => read(dir, '.git').replace('gitdir: ', '').trim();
+const noteFile = (dir) => path.join(adminOf(dir), 'huddle-reuse.json');
+const isAsItWas = (repo, dir, before) => {
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(repo.git(dir, 'symbolic-ref', 'HEAD'), 'refs/heads/old');
+  assert.equal(repo.git(dir, 'status', '--porcelain'), '');
+  assert.ok(!has(noteFile(dir)));
+};
+/** A `git switch` to `branch` that leaves the tree half made, as a full disk does. */
+const FULL = {
+  'after HEAD moved': (dir, real) => { real(); fs.writeFileSync(path.join(dir, 'big.bin'), 'new new'); return ''; },
+  'before HEAD moved': (dir) => { fs.writeFileSync(path.join(dir, 'big.bin'), 'new new'); put(dir, 'fresh/new.txt', ''); throw new Error('error: unable to write file big.bin: No space left on device'); },
+};
+
+test('a hook that changes a tracked file: the reuse is undone, the folder is as it was, and the Issue gets a new one', { skip: WINDOWS && 'a shell script' }, () => inRepo(async (repo) => {
+  const dir = finishOld(repo);
+  moveBase(repo);
+  const before = snapshot(dir);
+  fs.chmodSync(put(repo.app, '.git/hooks/post-checkout', '#!/bin/sh\necho changed >> big.bin\n'), 0o755);
+  assert.match((await repo.ask('next')).text, /^Folder: new .*the one of old could not be used/);
+  isAsItWas(repo, dir, before);
+  assert.equal(repo.git(repo.at('next'), 'symbolic-ref', 'HEAD'), 'refs/heads/next');
+  fs.rmSync(path.join(repo.app, '.git/hooks/post-checkout'));
+  assert.match((await repo.ask('later')).text, /^Folder: reused /, 'it is still a finished folder');
+  onlyTheBase(repo, repo.at('later'), 'later');
+}));
+
+for (const [when, broken] of Object.entries(FULL)) {
+  const full = (repo, { alsoBack = false } = {}) => (ctx) => {
+    const { git } = ctx;
+    ctx.git = (a, o) => {
+      if (isSwitch(a, 'next')) return broken(repo.at('next'), () => git(a, o));
+      if (alsoBack && isWayBack(a)) throw new Error('error: unable to write file: No space left on device');
+      return git(a, o);
+    };
+  };
+
+  test(`a disk that fills up during the switch, ${when}: undone, and the Issue gets a new folder`, () => inRepo(async (repo) => {
+    const dir = finishOld(repo);
+    moveBase(repo);
+    const before = snapshot(dir);
+    assert.match((await repo.ask('next', { change: full(repo) })).text, /^Folder: new .*the one of old could not be used/);
+    isAsItWas(repo, dir, before);
+    onlyTheBase(repo, repo.at('next'), 'next');
+    assert.deepEqual(repo.folders(), ['next', 'old']);
+  }));
+
+  test(`the way back fails too, ${when}: the Issue still gets a new folder, and the next run repairs the other one`, () => inRepo(async (repo) => {
+    finishOld(repo);
+    moveBase(repo);
+    assert.match((await repo.ask('next', { change: full(repo, { alsoBack: true }) })).text, /^Folder: new .*the one of old could not be used/);
+    onlyTheBase(repo, repo.at('next'), 'next');
+    assert.deepEqual(repo.folders(), ['next', 'old']);
+    assert.match((await repo.ask('later')).text, /^Folder: reused .*the one of old/);
+    onlyTheBase(repo, repo.at('later'), 'later');
+  }));
+}
+
+test('nothing at all can be put back: a clear error, and no later run calls that folder a good one', () => inRepo(async (repo) => {
+  finishOld(repo);
+  moveBase(repo);
+  const change = (ctx) => {
+    const { git } = ctx;
+    ctx.git = (a, o) => {
+      if (isSwitch(a, 'next')) return FULL['after HEAD moved'](repo.at('next'), () => git(a, o));
+      if (isWayBack(a) || (a[0] === 'symbolic-ref' && a.includes('refs/heads/old'))) throw new Error('error: No space left on device');
+      return git(a, o);
+    };
+  };
+  for (let i = 0; i < 2; i++) {
+    const r = await repo.command(['worktree', 'next'], { change });
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /worktrees.old.*next.*not as a new one/);
+    assert.doesNotMatch(r.text, /nothing was changed/);
+  }
+  assert.match((await repo.ask('next')).text, /^Folder: reused /);
+  onlyTheBase(repo, repo.at('next'), 'next');
+  assert.deepEqual(repo.folders(), ['next']);
+}));
+
+test('a tag with the name of a branch does not stop the reuse', () => inRepo(async (repo) => {
+  finishOld(repo);
+  moveBase(repo);
+  for (const tag of ['next', 'old']) repo.git(repo.app, 'tag', tag, 'main~1');
+  assert.match((await repo.ask('next')).text, /^Folder: reused /);
+  const dir = repo.at('next');
+  assert.equal(repo.git(dir, 'symbolic-ref', 'HEAD'), 'refs/heads/next');
+  assert.equal(repo.git(dir, 'rev-parse', 'HEAD'), repo.git(repo.app, 'rev-parse', 'origin/main'));
+  assert.equal(repo.git(dir, 'status', '--porcelain'), '');
+}));
+
+/** The folder that a run killed in the middle of `git switch` leaves at the new path: some files of the new base, git's lock, and the note with a dead process. */
+async function killed(repo, { moved = false } = {}) {
+  finishOld(repo);
+  moveBase(repo);
+  const target = repo.at('next');
+  let dead = false;
+  await repo.command(['worktree', 'next'], { change: (ctx) => {
+    const { git } = ctx;
+    ctx.git = (a, o) => {
+      if (dead) throw new Error('killed');
+      if (!isSwitch(a, 'next')) return git(a, o);
+      dead = true;
+      if (moved) git(a, o);
+      else { fs.writeFileSync(path.join(target, 'big.bin'), 'new new'); put(target, 'fresh/new.txt', 'new'); fs.rmSync(path.join(target, 'gone.txt')); put(adminOf(target), 'index.lock', ''); }
+      throw new Error('killed');
+    };
+  } });
+  assert.ok(has(target, 'big.bin'), 'it stays at the new path');
+  const note = JSON.parse(fs.readFileSync(noteFile(target), 'utf8'));
+  fs.writeFileSync(noteFile(target), JSON.stringify({ ...note, pid: 99999999 }));
+  return target;
+}
+const everything = (dir) => [snapshot(dir), has(adminOf(dir), 'index.lock'), read(adminOf(dir), 'HEAD')];
+
+for (const moved of [false, true]) {
+  test(`a run killed during the switch, ${moved ? 'after' : 'before'} HEAD moved, is finished by the next one`, () => inRepo(async (repo) => {
+    const dir = await killed(repo, { moved });
+    if (moved) {
+      const before = everything(dir);
+      assert.match((await repo.ask('other')).text, /^Folder: new /);
+      assert.deepEqual(everything(dir), before, 'another Issue leaves it: a session of this one may be in it');
+      repo.git(repo.app, 'worktree', 'remove', '--force', repo.at('other'));
+    }
+    assert.match((await repo.ask('next')).text, /^Folder: reused .*the one of old/);
+    onlyTheBase(repo, dir, 'next');
+    assert.equal(read(dir, 'big.bin'), read(repo.app, 'big.bin'));
+    assert.ok(!has(noteFile(dir)) && !has(adminOf(dir), 'index.lock'));
+    assert.deepEqual(repo.folders(), ['next']);
+    assert.ok(has(dir, 'node_modules/a/index.js'), 'the packages stay');
+  }));
+}
+
+test('a real kill in the middle of git switch is finished by the next run', { skip: WINDOWS && 'no process groups' }, () => inRepo(async (repo) => {
+  const { tmp, app, git, shared, reviews, at } = repo;
+  finishOld(repo);
+  put(app, '.gitattributes', 'slow.txt filter=slow\n'); put(app, 'slow.txt', 'slow');
+  moveBase(repo);
+  const flag = path.join(tmp, 'flag');
+  git(app, 'config', 'filter.slow.smudge', `touch '${flag}'; sleep 60; cat`);
+  const url = (rel) => JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname, '../..', rel)).href);
+  const script = put(tmp, 'ask.mjs', `import { run } from ${url('lib/cli/run.mjs')};
+import { realContext } from ${url('lib/cli/main.mjs')};
+const reviews = ${JSON.stringify(reviews)};
+const shared = ${JSON.stringify(shared)};
+await run(['worktree', 'next'], Object.assign(realContext(process.cwd(), []), { sharedDir: shared, updateCachePath: shared + '/u.json', session: { tool: 'claude', id: null }, startDetached: () => 1,
+  createPlatform: async () => ({ mergedReviews: async () => reviews, reviewHead: async (n) => reviews.find((r) => r.number === n).sha }) }));`);
+  const child = spawn(process.execPath, [script], { cwd: app, stdio: 'ignore', detached: true }); // a group of its own: the kill reaches this process, its git and the filter, nothing else
+  const closed = once(child, 'close');
+  try {
+    for (let i = 0; i < 600 && !has(flag); i++) await new Promise((r) => { setTimeout(r, 50); });
+    assert.ok(has(flag), 'git is writing the files');
+  } finally { process.kill(-child.pid, 'SIGKILL'); }
+  await closed;
+  assert.ok(has(adminOf(at('next')), 'index.lock'), 'this is the state of a kill');
+  git(app, 'config', 'filter.slow.smudge', 'cat');
+  assert.match((await repo.ask('next')).text, /^Folder: reused /);
+  onlyTheBase(repo, at('next'), 'next');
+  assert.deepEqual(repo.folders(), ['next']);
+}));
+
+test('what a killed run left is never discarded when its process lives, there is no note, or something there is not git\'s own', () => inRepo(async (repo) => {
+  const dir = await killed(repo);
+  const first = fs.readFileSync(noteFile(dir), 'utf8');
+  const refused = async (why, reason) => {
+    const before = everything(dir);
+    const r = await repo.command(['worktree', 'next']);
+    assert.equal(r.code, 1, `${why}: ${r.text}`);
+    assert.ok(r.text.includes(dir), `${why}: the error says which folder: ${r.text}`);
+    assert.match(r.text, reason, why);
+    assert.match((await repo.ask(`other${why.length}`)).text, /^Folder: new /, `${why}: another Issue does not take it either`);
+    assert.deepEqual(everything(dir), before, `${why}: nothing was touched`);
+  };
+  fs.writeFileSync(noteFile(dir), JSON.stringify({ ...JSON.parse(first), pid: process.pid }));
+  await refused('its process lives', /another session/);
+  fs.rmSync(noteFile(dir));
+  await refused('there is no note', /uncommitted changes/);
+  fs.writeFileSync(noteFile(dir), '{"pid":');
+  await refused('a note that was cut short', /uncommitted changes/);
+  fs.writeFileSync(noteFile(dir), first);
+  for (const [file, text] of [['notes/idea.txt', 'mine'], ['web/.env', SECRET], ['dist/app.js', 'mine'], ['fresh/new.txt', 'new and mine'], ['web/package.json', '{"mine":1}']]) {
+    const old = has(dir, file) ? read(dir, file) : null;
+    put(dir, file, text);
+    await refused(`a file of somebody, ${file}`, new RegExp(file.replaceAll('.', '\\.')));
+    if (old === null) fs.rmSync(path.join(dir, file.split('/')[0] === 'web' ? file : file.split('/')[0]), { recursive: true }); else put(dir, file, old);
+  }
+  assert.match((await repo.ask('next')).text, /^Folder: reused /, 'and without them it is taken');
+}));
+
+test('a killed run whose folder somebody works in already is left to them', () => inRepo(async (repo) => {
+  const dir = await killed(repo, { moved: true });
+  put(dir, 'mine.txt', 'mine');
+  const before = everything(dir);
+  const r = await repo.command(['worktree', 'next']);
+  assert.equal(r.code, 1);
+  assert.match(r.text, /mine\.txt/);
+  assert.deepEqual(everything(dir), before);
+  repo.git(dir, 'add', '-A'); repo.git(dir, 'commit', '-m', 'mine');
+  assert.match((await repo.ask('next')).text, /next already has its own/);
+  assert.equal(read(dir, 'mine.txt'), 'mine');
+}));
+
+test('a folder that cannot be taken at the new path: the error says which one and why', () => inRepo(async (repo) => {
+  repo.work('open');
+  repo.git(repo.app, 'worktree', 'move', repo.at('open'), repo.at('next'));
+  const r = await repo.command(['worktree', 'next']);
+  assert.equal(r.code, 1);
+  assert.match(r.text, /next already exists.*the folder of open.*(no merged|not merged)/);
+  assert.ok(has(repo.at('next'), 'open.txt'));
+}));
+
+// --- the line of the packages tells the truth ----------------------------------------------------------------------------------------------
+
+test('a reused folder names the scripts of the project that did not run there, as a new one does', () => inRepo(async (repo) => {
+  const { app, git, install } = repo;
+  put(app, 'package.json', json({ scripts: { postinstall: 'node gen.mjs', prepare: 'husky' } }));
+  put(app, 'package-lock.json', lock(DEPS)); git(app, 'commit', '-am', 'scripts');
+  const dir = repo.finish('old');
+  put(dir, 'dist/client.js', 'what postinstall made');
+  const said = /did not run here: postinstall, prepare of the root folder\.$/;
+  const reused = await repo.ask('next');
+  assert.match(reused.lines[0], /^Folder: reused /);
+  assert.match(reused.lines[1], /already installed in the root folder, web; nothing to install; /);
+  assert.match(reused.lines[1], said);
+  install(app); install(app, 'web');
+  const old = new Date(Date.now() - HOUR);
+  fs.utimesSync(path.join(app, 'node_modules/.package-lock.json'), old, old);
+  assert.match((await repo.ask('other')).lines[1], said, 'the same words');
+  assert.doesNotMatch((await repo.command(['packages', repo.at('next')])).text, /did not run/, 'asked later, by a session that may have run them, it says nothing of them');
+}));
+
+test('kept packages with a link of a full path that leads out of the folder are not called installed', () => inRepo(async (repo) => {
+  const { app, at } = repo;
+  const link = (dir, name, to) => { put(dir, `${to}/index.js`, 'x'); fs.symlinkSync(path.join(dir, to), path.join(dir, 'node_modules', name), 'junction'); };
+  const dir = repo.finish('old');
+  link(dir, 'ws', 'web');
+  fs.rmSync(path.join(dir, 'web/index.js'));
+  const { lines } = await repo.ask('next');
+  assert.match(lines[0], /^Folder: reused /);
+  assert.match(lines[1], /already installed in web; still to install: the root folder/);
+  assert.ok(!has(at('next'), 'node_modules') && has(at('next'), 'web/node_modules/a/index.js') && has(at('next'), 'web/package.json'));
+  // With another folder that has them, they are shared again. A link out of the repo is not followed when its folder goes.
+  repo.install(app); repo.install(app, 'web');
+  put(repo.at('next'), 'two.txt'); repo.git(at('next'), 'add', '-A'); repo.git(at('next'), 'commit', '-m', 'two');
+  repo.install(at('next'));
+  put(repo.tmp, 'far/keep.txt', 'keep');
+  fs.symlinkSync(path.join(repo.tmp, 'far'), path.join(at('next'), 'node_modules/far'), 'junction');
+  repo.merge('next');
+  assert.match((await repo.ask('third')).lines[1], /reused in the root folder \(2, from the main checkout\).*already installed in web; nothing to install/);
+  assert.equal(read(repo.tmp, 'far/keep.txt'), 'keep');
+}));
+
+test('the packages of a workspace go with the ones of its project', () => inRepo(async (repo) => {
+  const { app, git, at } = repo;
+  put(app, 'packages/ui/package.json', '{}'); git(app, 'add', '-A'); git(app, 'commit', '-m', 'ui');
+  const dir = repo.finish('old');
+  put(dir, 'packages/ui/node_modules/x/index.js');
+  fs.symlinkSync(path.join(dir, 'web'), path.join(dir, 'packages/ui/node_modules/web'), 'junction');
+  assert.match((await repo.ask('next')).lines[1], /already installed in web; still to install: the root folder \(no other folder/);
+  for (const f of ['node_modules', 'packages/ui/node_modules']) assert.ok(!has(at('next'), f), f);
+}));
+
 // --- what the person gets ------------------------------------------------------------------------------------------------------------------
 
 test('a finished folder is reused: the packages stay, everything else of the previous Issue goes, and the branch starts from the newest base', () => inRepo(async (repo) => {
