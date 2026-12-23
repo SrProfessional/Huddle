@@ -8,6 +8,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Added
 
 - `huddle packages [<folder>]`: a new Issue's folder starts with the packages that npm installed in another folder of the repo, without using the disk again. The Player's session runs it right after `git worktree add`. It fills each `node_modules`, in the root and in subfolders, from a folder whose lock file is byte for byte the same and whose install is complete, only with copies that share the disk until a file changes. Where that is not possible it copies nothing and the session installs as before; one line says what was reused and what must still be installed. It works on macOS with APFS, where the system's `clonefile` makes the copies through `osascript`, and on Linux with Btrfs or XFS; on Windows and ext4 the session installs as before (Issue #576).
+- `huddle limit`: how many subagents may work at once on this computer, one number of the person's own for all their repos on the machine. It shows the number in use, whether it was chosen, and the recommended one with its reason: half the cores or a third of the memory in GB, the lower of the two, from 2 to 16. `huddle limit <n>` sets it, `huddle limit none` means no limit, `huddle limit reset` goes back to the recommended one, and `--json` gives the same data. It is kept in `~/.huddle/limit.json`, never in the repo. The work does not follow the number yet: `huddle capacity` and the effort points decide as before (Issue #568).
 
 ### Changed
 
