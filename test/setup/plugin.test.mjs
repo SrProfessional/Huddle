@@ -63,7 +63,8 @@ test('only the Coach merges: review says so, start never merges and uses wait/ta
 test('every command runs as node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" <command>: a team repo has no bin/huddle and no huddle on the PATH', () => {
   const full = /node "(\$\{CLAUDE_PLUGIN_ROOT\}|<new folder>)\/bin\/huddle"/g;
   for (const name of SKILLS) {
-    const rest = read(`skills/${name}/SKILL.md`).replace(full, '<HUDDLE>');
+    const rest = read(`skills/${name}/SKILL.md`).replace(full, '<HUDDLE>')
+      .replace("5. Run the plugin's huddle doctor and fix what you can.", ''); // the install prompt, word for word: an AI reads it with no Huddle yet (Issue #579)
     assert.doesNotMatch(rest, /bin\/huddle/, `${name}: bin/huddle outside the full command`);
     assert.doesNotMatch(rest, /\bhuddle (wait|take|doctor|labels|pending|hook|update|queue)\b/, `${name}: bare huddle command`);
   }

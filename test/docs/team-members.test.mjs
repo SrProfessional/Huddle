@@ -66,15 +66,13 @@ test('the skill checks the whole assignees array, not one line, and gives both P
   assert.match(t, /--title "Team: add <login>" or "Team: remove <login>"/);
 });
 
-test('the skill prints the message for the new person: both install commands, the login command and, on GitLab, the git credential step', () => {
+test('the skill prints the message for the new person: the install prompt, which signs them in, and the link to the steps by hand', () => {
   const t = read('skills/huddle-team/SKILL.md');
   assert.match(t, /claude plugin marketplace add SrProfessional\/Huddle/);
   assert.match(t, /claude plugin install huddle@huddle/);
-  assert.match(t, /gh auth login/);
-  assert.match(t, /glab auth login/);
-  const gitlabDoc = read('docs/gitlab.md');
-  const credential = gitlabDoc.match(/git config --global --add credential\.https:\/\/gitlab\.com\.helper "[^"]+"/)[0];
-  assert.ok(t.includes(credential), 'the credential step is the one of docs/gitlab.md');
+  assert.match(t, /If gh or glab is not signed in, start its browser sign-in/);
+  assert.match(t, /https:\/\/github\.com\/SrProfessional\/Huddle#install/);
+  assert.match(read('site/install.md'), /--setup-git-credential-helper/, 'the credential step of GitLab is in the page that the prompt names');
 });
 
 test('the skill and the CLI agree on the steps for the Coach', () => {

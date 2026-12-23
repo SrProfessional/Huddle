@@ -21,9 +21,9 @@ test('the setup report tells the Coach to send every Player the two install comm
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('huddle-setup SKILL.md says the same', () => {
+test('huddle-setup SKILL.md gives one message for every Player, the install prompt of the huddle-team skill, in place of the two commands (Issue #579)', () => {
   const t = readFileSync(fileURLToPath(new URL('../../skills/huddle-setup/SKILL.md', import.meta.url)), 'utf8');
   assert.match(t, /every Player/i);
-  assert.match(t, /claude plugin marketplace add SrProfessional\/Huddle/);
-  assert.match(t, /claude plugin install huddle@huddle/);
+  assert.match(t, /\*\*one message\*\* to send to every Player/);
+  assert.match(t, /skills\/huddle-team\/SKILL\.md/);
 });

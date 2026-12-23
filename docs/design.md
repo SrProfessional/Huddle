@@ -68,7 +68,7 @@ huddle/
     huddle-review/SKILL.md        the Coach reviews a PR/MR and posts the request or merges
     huddle-decide/SKILL.md        the Coach answers a «needs decision»
     huddle-watch/SKILL.md         the Coach's session checks every few minutes what waits for it and reviews it
-  hooks/hooks.json                SessionStart (startup|resume) -> bin/huddle hook
+  hooks/hooks.json                SessionStart (startup|resume|clear) -> bin/huddle hook
   bin/huddle                      one CLI: labels | wait | take | pending | queue | hook | doctor (and progress, areas, team, clean, update, notice)
   lib/
     core/                         pure logic, no network (today: issue-status.mjs, review-requests.mjs)
@@ -1521,8 +1521,9 @@ described above.
 about: Huddle recommends a number from the data of the computer, asks for it once, and reminds the person in every session that asking is enough to change it.
 
 - **The reminder.** The session-start hook gives every session whose login is the Coach or a Player, with or without a role yet, one line to say in the person's language, in its
-  first message and once: «Huddle: up to 5 subagents work at once on this computer (the recommended number). You can change it any time just by asking (for example «use 8 at
-  once»); a high number runs many subagents, which can slow the computer and fill its disk.» «The recommended number» is there while nothing was chosen. The same line carries an
+  first message and once: «Huddle: up to 5 subagents work at once on Issues and, apart, up to 5 on reviews, in each repo (the recommended number). You can change it any
+  time just by asking (for example «use 8 at once»); a high number runs many subagents, which can slow the computer and fill its disk.» It does not read like one total for the
+  computer (Issue #579). «The recommended number» is there while nothing was chosen. The same line carries an
   almost full disk, a slow computer, and a cap of the session's own tool that is below the number (above). The hook gives it as context and not as its own visible message,
   because its text is English: the session says it in the language of the person. It writes nothing and starts no process (`limitAtStart` in `lib/cli/run.mjs`).
 - **The question.** `huddle limit --ask [--json]` gives it (`limitQuestion` in `lib/setup/questions.mjs`): the recommended number first with its reason (cores, memory and free
@@ -1556,9 +1557,11 @@ in Huddle is the number the person gets, so `huddle limit <n>` also raises the c
 - `huddle limit none` writes 1000 in both. `reset`, `--anyway` and a look at the number write nothing: nobody chose a number.
 - **It never lowers a value and changes nothing else.** The value is replaced, or one line is added, in the text itself: comments, order, spacing and the other keys stay,
   and the result is read again before it is written. The file is replaced in one step with the same permissions, through a link when it is one, and what the tool saved
-  meanwhile is kept. The file as it was stays next to it as `<file>.huddle-backup`, one only, from the last change, with the same permissions: it can hold secrets.
+  meanwhile is kept. Each read of the file compares the cap again, and it is read once more just before the new file takes its place, so of two changes at the same moment
+  the higher number stays (Issue #579). The file as it was stays next to it as `<file>.huddle-backup`, one only, from the last change, with the same permissions: it can hold secrets.
 - **What is left alone:** a file that is not valid TOML or JSON, that is not UTF-8, that its owner made read-only, or that cannot be written. Nothing in it changes, the
-  text gives the reason and the exact line to add, and the number of `huddle limit` is saved all the same.
+  text gives the reason and the exact line to add, and the number of `huddle limit` is saved all the same. The reason is the real one (Issue #579): not valid TOML or JSON, a
+  number in quotes, no permission to read it, a folder in its place. An inline table over several lines or with a comma at the end, which Codex reads, is edited like any other.
 - **What it says:** what changed and where, that it applies to all the projects of the person, and that a new Codex chat or a restarted Claude Code is needed.
   `huddle limit` and `huddle doctor` show the cap of each tool and say when it is below the number, or when the project's own `.codex/config.toml`, which Codex puts before
   the person's, is; that file belongs to the repo, so Huddle only reads it. `--json` has `caps: { codex, claude, project }`, each `{ file, cap, below }`, with `raised`,
@@ -1827,6 +1830,7 @@ same time, on two plans.
   start it with `codex --no-daemon` (or the extension's executable on Windows), choose «Review hooks» at «Hooks need review», then
   review and trust Huddle's `SessionStart` command. Codex skips an untrusted hook, and a changed hook needs trust again. Trust was given
   this way on 2026-11-20 and checked with a `codex exec` run with no bypass: the model quoted the hook's line.
+  `huddle doctor` says whether it is trusted (Issue #579, below).
 - **The model.** A ChatGPT account may refuse the model set in the Player's `config.toml` («The 'gpt-5.5' model is not supported when using
   Codex with a ChatGPT account»); `codex debug models` lists the ones offered.
 - **Waking a Codex session (Issue #201).** `codex queue --thread <id> --message <text>` queues a message into a session; with the session
@@ -1912,6 +1916,28 @@ own tables kept, the Huddle ones added once; a hand-written `huddle` marketplace
 machine: trusting the project, that one command, and trusting the hook (#207). `huddle doctor` shows a «codex» line when `findCodex` finds a
 Codex: ✔ when its `CODEX_HOME/plugins/cache/huddle` exists, ⚠ with the command otherwise, and a Claude Code session start says the ⚠ once per
 repo. Not checked: whether the VS Code extension runs the upgrade by itself when it opens the repo.
+
+**The doctor says whether the hook is trusted (Issue #579).** Without the trust Huddle looks installed in Codex and never starts, and Codex says nothing in the chat of VS Code.
+So `huddle doctor` has a «codex hook» line next to «Huddle is installed in Codex too», with the steps in plain words. There is none on a computer with no Codex, or with no
+Huddle in it. Checked in the [documentation](https://learn.chatgpt.com/docs/hooks) and in the source of Codex 0.180.0 (`codex-rs/hooks/src/engine/discovery.rs`,
+`plugin_trust.rs` and `plugin_fingerprint.rs`), and against the answers of a real Codex 0.180.0-alpha.5 in an empty `CODEX_HOME`:
+
+- The trust is in the person's `config.toml`, in `[hooks.state."huddle@huddle:hooks/hooks.json:session_start:0:0"]`. `trusted_hash` is of what `hooks.json` declares (the start
+  sources, the command, the timeout). Since Codex 0.164 `trusted_content_hash` is of all the files of the installed plugin, so **every update of Huddle asks for the trust again**.
+  A trust from before 0.164 has only the first; a newer Codex then notes the files it finds the first time in `.hook-trust/`.
+- `hookTrust` in `lib/setup/codex-config.mjs` computes both for the version that Codex runs. ✔ only when all that Codex keeps matches. No trust, one that belongs to another version, and
+  a hook that was turned off are ⚠, each with its text. What cannot be read, or is written in a way that Huddle does not know, is «could not check», with the reason, never ✔.
+- It does not start Codex to ask it: that could write the note of `.hook-trust/`, which is part of the trust. Huddle never writes the trust and never suggests a way around it: it
+  is a security control of Codex, and only the person gives it.
+
+**A session that starts with `/clear` (Issue #579).** Both tools start a new session with the source `clear`, so the matcher of `hooks/hooks.json` is `startup|resume|clear`, in one
+entry: each start has one source, so the hook runs once. The session has a new id. Its role is chosen again when it is needed, as in any new session; the number of `huddle limit`
+is not asked again, and a watch that already runs is not started twice. `compact` and `fork` stay out: the conversation goes on there.
+
+**One message for a new Player (Issue #579).** Decided by the Coach on 2026-12-22: installing takes one pasted prompt and no manual work. `/huddle-team` and `/huddle-setup` give the
+Coach one message with the install prompt of the README (Issue #567), which works in both tools; the steps by hand are only a link. The message is in one place,
+`skills/huddle-team/SKILL.md`, and a test compares its prompt with the README. After a first setup it is sent once the setup's PR/MR is merged, because the prompt looks for
+`huddle.json` on the default branch.
 
 **The Coach in Codex, end to end (Issue #214).** On 2026-11-20, on the Coach's machine, a Claude Code session played #214 as the Player and
 opened PR #220 while the Coach's watch ran in Codex. From Claude Code, `huddle status` said «watch: on, in Codex» and `queue --wait` refused:
