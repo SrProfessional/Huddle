@@ -24,9 +24,10 @@ test('first-day.section.html names /huddle-play and /huddle-update', () => {
   for (const s of ['/huddle-play', '/huddle-update']) assert.ok(firstDay.includes(s), `first-day.section.html does not name ${s}`);
 });
 
-test('guide.html and first-day.section.html name /plugins and do not say the extension has no /plugin command', () => {
+test('guide.html names /plugins, first-day.section.html links to the steps by hand, and none says the extension has no /plugin command', () => {
+  assert.ok(guide.includes('/plugins'), 'guide.html does not name /plugins');
+  assert.match(firstDay, /the steps by hand, is at <a href="https:\/\/srprofessional\.github\.io\/Huddle\/get-started\/">/);
   for (const [name, t] of [['guide.html', guide], ['first-day.section.html', firstDay]]) {
-    assert.ok(t.includes('/plugins'), `${name} does not name /plugins`);
     assert.doesNotMatch(t, /has no <code>\/plugin<\/code>|no <code>\/plugin<\/code> command|has no \/plugin|no \/plugin command/, `${name} still says the extension has no /plugin`);
   }
 });

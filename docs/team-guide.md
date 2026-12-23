@@ -11,7 +11,7 @@ explains them. New here? Read [the first day](first-day.md) first, and [the role
 One task is one Issue, one branch and one pull request (merge request on GitLab). Each Issue carries the exact prompt to
 paste into the session (Claude Code or Codex), so every session starts with the same goal, limits and tests.
 
-## The seven labels
+## The labels
 
 The status of an Issue lives in its labels. Nobody sets them by hand: `huddle labels` does, run by the sessions, from each
 Issue's «Depends on» section and from the comments. There is no cloud labels job by default.
@@ -31,8 +31,10 @@ uses `--needs-decision`). If it fails, the session says one line and goes on; th
 | `ready` | Everything it depends on is merged. Waiting for someone. |
 | `assigned` | A Player has it. Not started. |
 | `in progress` | A session is working on it. |
+| `waits for you` | It waits for steps that only the person can do (`/huddle-steps`). |
 | `in review` | A PR/MR is open and waits for the Coach. |
 | `blocked` | It waits for a dependency (an Issue that is not merged yet) or for a shared file (an active Issue of the same Player has one of its allowed files). The reason is in the output of `huddle next` and `huddle labels`. |
+| `paused` | The Coach paused it (`huddle pause`). |
 | `needs decision` | The session asked the Coach and waits. |
 | `changes requested from Coach` | The Coach asked for changes and nobody has taken the request yet. |
 
@@ -44,16 +46,35 @@ The names can be changed under `labels` in `huddle.json`.
 
 Each Issue says how big it is under «Effort»: **1** small, **2** medium, **3** large (2 when it says nothing). `/huddle-issue` suggests it
 from the Issue's own files, tests and migrations, and warns when an Issue is too big and should be split into parts. `huddle effort <n>`
-shows it. It decides how many Issues a Player works on at once.
+shows it. It is for planning and for the dashboard's costs; it limits nothing.
 
-**Several Issues at once.** Each Player has a **capacity** of 5 points by default (`capacity`, or `capacity_per_person`, in
-`huddle.json`, set by the Coach). `/huddle-play` with no number works on as many of your assigned Issues as fit, each in a background
-subagent with a clean context, so no Issue pays for another one's context. Work in review uses no room, two Issues that share a file
-never run at once, and the next one starts when room frees. An Issue that waits only for a file held by another one uses no points either: `huddle next` lists it apart as «waits for files», and it counts again when the other one is done. The files of an active Issue hold against every Player, not only you: an Issue of yours that shares a file with someone else's running Issue waits («shares <file> with #n, which runs for <login>»), shows `blocked` on the board, and never uses their points or yours. `huddle next` shows what starts and what waits, and why. You can only
-**lower** your capacity, on your machine: `huddle capacity 3` (and `huddle capacity reset`). Keep that session open: closing it stops the
-subagents. Design Issues stay in a session of their own.
+## How many Issues at once
 
-**Pausing an Issue.** The Coach can pause one with `huddle pause <n> --reason "staging on hold"` and put it back with `huddle pause <n> --off`; only the Coach's login can. A pause is a comment on the Issue, not a label, so the board does not change. While it lasts the Issue gives its points back, `huddle next` lists it apart as «paused» and never offers it to start or resume, and its allowed files never keep another Issue waiting: a pause frees them, even when the Issue has commits (`huddle next` then tells you to update its branch from the base when it comes back, since a merge conflict may wait for you). The allowed files of work parked with no command (below) keep another Issue waiting only if it already has a branch with commits. Pausing does not close, unassign or stop the work: the branch and the PR stay as they are. Work that waits is parked the same way with no command: an Issue with `needs decision`, or whose PR is a draft that waits for an open dependency. An Issue with changes requested from the Coach is never parked, because the Player has to act on it.
+One number of yours says how many Issues may run at the same time on your computer, in each repo, and, apart, how many reviews the Coach's session
+runs. Huddle recommends one for your computer (half its cores or a third of its memory in GB, the lower of the two, from 2 to 16).
+
+- **To change it, ask your session:** «use 8 at once», or «no limit». By hand it is `huddle limit 8`, `huddle limit none`, or `huddle limit reset`
+  for the recommended one. `huddle limit` alone shows it. It is yours, not in `huddle.json`: the
+  same number goes for each of your repos on that computer.
+- **What it counts.** Each active Issue counts one, large or small, and each running review counts one. Work in review, paused, waiting for a file,
+  for a decision or for your steps uses no room.
+- **What a high number costs.** A high number can make the computer slow, and each Issue uses disk. When the computer is slow Huddle says so
+  and stops nothing.
+- **An almost full disk stops new work.** With less than 5 GB free no new Issue or review starts, and what runs goes on. It starts again at 6 GB.
+  `huddle limit --anyway` goes on for 24 hours all the same.
+- **Claude Code and Codex have a cap of their own.** When you choose a number above it, or «no limit», Huddle raises it and keeps a copy of the
+  settings file. It never lowers it. Restart the tool, or open a new Codex chat, when it says so. With the recommended number, when you chose nothing or
+  went back to it with `huddle limit reset`, Huddle changes no cap: `huddle limit` says when one is lower, and choosing that same number (for example
+  `huddle limit 5`) raises it.
+
+`/huddle-play` with no number works on as many of your assigned Issues as that number allows, each in a background subagent with a clean context,
+and starts the next one when room frees. Keep that session open: closing it stops the subagents. Design Issues stay in a session of their own.
+Two Issues that share a file never run at once, also when the other one is someone else's: yours shows `blocked` until that one is done.
+`huddle next` shows what starts and what waits, and why. Merges are always one at a time.
+
+`capacity`, `capacity_per_person` and `review_capacity` in an older `huddle.json` no longer limit anything.
+
+**Pausing an Issue.** The Coach can pause one with `huddle pause <n> --reason "staging on hold"` and put it back with `huddle pause <n> --off`; only the Coach's login can. A pause is a comment on the Issue, and the board shows it as `paused`. While it lasts the Issue uses no room, `huddle next` lists it apart as «paused» and never offers it to start or resume, and its allowed files never keep another Issue waiting: a pause frees them, even when the Issue has commits (`huddle next` then tells you to update its branch from the base when it comes back, since a merge conflict may wait for you). The allowed files of work parked with no command (below) keep another Issue waiting only if it already has a branch with commits. Pausing does not close, unassign or stop the work: the branch and the PR stay as they are. Work that waits is parked the same way with no command: an Issue with `needs decision`, or whose PR was turned into a draft because it waits for an open dependency. An Issue with changes requested from the Coach is never parked, because the Player has to act on it.
 
 ## The Coach does not stop to ask
 
@@ -62,16 +83,16 @@ it found, a Player's technical question), says in one line what it decided and w
 (what users see or do, a feature's scope, priorities), money, accounts or secrets, security or privacy, deleting work or data, and
 production.
 
+The `CLAUDE.md` block has «Standing orders of the Coach»: in the Coach's own sessions, merging a reviewed Issue PR/MR into staging,
+`huddle land`, the labels, and the PRs/MRs of `/huddle-update` and `/huddle-team` need no confirmation. Only `/huddle-release` (staging to
+production) asks. A Coach who also works on an Issue (a team of one) goes on from the PR/MR to the review and the merge by itself.
+
 ## Prices
 
 Run `plan claude=max5 codex=plus` once to save the subscriptions you personally use, then `prices --json` for the API-price
 source and date plus every plan. API prices refresh daily from OpenRouter, fall back to LiteLLM, and keep the last good copy for offline
 work. Unknown models say `no price`; Huddle never invents one. The Coach can put a negotiated per-seat price or seat count under `plans`
 in `huddle.json`.
-
-The `CLAUDE.md` block has «Standing orders of the Coach»: in the Coach's own sessions, merging a reviewed Issue PR/MR into staging,
-`huddle land`, the labels, and the PRs/MRs of `/huddle-update` and `/huddle-team` need no confirmation. Only `/huddle-release` (staging to
-production) asks. A Coach who also works on an Issue (a team of one) goes on from the PR/MR to the review and the merge by itself.
 
 ## Dependencies
 
@@ -102,7 +123,7 @@ review and merge role.
 1. The Coach writes the Issue (`/huddle-issue`).
 2. `huddle labels`, run by the Coach's session, assigns it when it is ready.
 3. The Player runs `/huddle-play <n>`. The session works test first, touching only the allowed files.
-4. It opens the PR/MR with `Closes #N`, the real test counts and «What was NOT done», and ends with «✅ Issue #N finished». Next to the
+4. It opens the PR/MR ready for review, never as a hidden draft, with `Closes #N`, the real test counts and «What was NOT done», and ends with «✅ Issue #N finished». Next to the
    counts it records what it tested: `Tested head:` (the commit the full suite ran on) and `Tested base:` (the base commit merged into it).
 5. The Coach reviews (`/huddle-review`): it reads the change, checks the doubtful cases, and either requests changes or approves and merges.
    It trusts the Player's recorded run and repeats no tests while that run matches the PR/MR (or only docs changed since) and has no failure.
@@ -169,6 +190,11 @@ Claude Code was closed, run `/huddle-play <n>`). The session never closes the Is
 
 **A question that waits is asked again (Issue #335).** The Coach's session asks every real question as a multiple choice (with «Other»), never as a paragraph, also when you ask «is there anything to decide?». If you do not answer, it asks again at the start of each turn and each watch wake, saying «asked at <time>, still waiting»; it records each ask with `huddle asked <n>`, and `huddle queue` shows «asked <n> times, last at <time>». While a decision waits, only the Issue that waits for it, what depends on it («Depends on») and what shares an allowed file with it stay put; reviews and merges of other work go on.
 
+**A time limit for decisions, if the team wants one.** With `decision_timeout_minutes` in `huddle.json`, a question about what users see or do that nobody answered in that
+time is answered by the Coach's session with the option the Player recommended, and the Issue says «Decided after N minutes without an answer». It is
+never done for money, accounts, secrets, security, privacy, deleting work or data, or production. Without that setting a question waits until
+the Coach answers.
+
 ## Issues change only through a session
 
 Every change to an Issue goes through a Huddle session: creating it (`/huddle-issue`, `/huddle-bug`), editing it, closing it, reopening it, and merging its PR/MR. Nobody merges, closes, reopens or edits an Issue by hand on the website or from a phone. The session runs `huddle labels` after the change, so the board stays right with no cloud job.
@@ -209,10 +235,11 @@ a design task never changes code.
 - **After the merge,** the review offers the follow-up build Issue «Build <screen> from design #N», with `- #N` under
   «Depends on» and the `design/` folder as its spec.
 
-## Why one or two sessions
+## Why not ten at once
 
-Many sessions at once slow the machine (each runs tests and builds), split your attention until your answers get rushed,
-and fill the Coach's queue with half-reviewed PRs. More speed comes from more Players, not more windows.
+The number of [How many Issues at once](#how-many-issues-at-once) looks after the computer. Your attention is the other limit: each Issue asks
+questions, and with too many your answers get rushed and the Coach's queue fills with half-reviewed PRs. Start with the recommended number, and raise
+it when you answer without hurry. More speed also comes from more Players.
 
 ## Progress
 
@@ -306,7 +333,7 @@ next session start says a request is pending. `/huddle-watch` is turned on by ha
 way (`huddle queue --wait`), so it uses no Claude tokens while nothing waits, and wakes the Coach's session only when something
 waits. Without it, the Coach's session start says what waits for them. `/huddle-watch always` keeps it on: it starts again in each of
 the Coach's sessions of that repo on that machine (a mark on the machine, not a file of the repo), until `/huddle-watch off`. When several
-PRs/MRs wait, the watch reviews them at once, each in a background subagent, within `review_capacity` effort points (default 5), and still
+PRs/MRs wait, the watch reviews them at once, each in a background subagent, as many as `huddle limit` allows, and still
 merges them one at a time, checking each one again against the updated base. A PR/MR that no longer merges cleanly is not reviewed: the
 watch itself, with no Claude tokens, asks the Player to bring in the base branch (a «🔁 Changes requested» comment, picked up by the
 Player's wait as any request). To check from any terminal that the watch and the waits are alive, run `huddle status` (or
@@ -316,46 +343,63 @@ Player's wait as any request). To check from any terminal that the watch and the
 
 ## Old worktrees clean themselves
 
-Each Issue runs in a Git worktree. In a project with dependencies, each worktree can have its own `node_modules`.
-Huddle cleans finished worktrees under the main checkout's `.claude/worktrees/` on Windows, macOS and Linux. Worktrees outside `.claude/worktrees/`,
-including worktrees managed by Codex, are left for the tool that created them.
+Each Issue runs in a folder of its own, a Git worktree. When the Issue is finished, Huddle removes that folder and gives the disk back, on Windows,
+macOS and Linux: the ones under the main checkout's `.claude/worktrees/`, and the ones that Codex made for this repo.
+A few stay for the next Issues, and one with unsaved work or its own `.env` file always stays.
 
-**When.** Each time a session starts, in the background: it never slows the start down. You can also run it yourself:
+**When.** Each time a session starts, in the background, and when a session learns that its Issue was merged. You can also run it yourself:
 
 ```text
 huddle clean --dry-run
 huddle clean
 ```
 
-The first only says what it would do. Each worktree gets a line: `removed <folder>` or `kept <folder>: <why>`.
+The first only says what it would do. Each worktree gets a line: `removed <folder>` or `kept <folder>: <why>`. The last line says how much disk it gave back.
 
-**What it removes.** Only a worktree under `.claude/worktrees/` that passes every check:
+**What goes, and how soon.**
 
-- its HEAD is an ancestor of `origin/<staging_branch>` when `staging_branch` is set in `huddle.json`
-  (if that ref is missing, cleanup keeps all worktrees). Without a staging branch, Huddle checks
-  `origin/<default_branch>`, then `origin/HEAD`, then `origin/master`, and uses the first ref that exists.
-- nothing in it is uncommitted;
-- nobody touched it for 24 hours (a branch that was just created is also «merged», and must not go);
-- it is not locked, and it is not the folder the command runs in.
+- **Right after its PR/MR is merged** (a squash merge counts too), when the folder is exactly at the merged commit, nothing in it is uncommitted or
+  untracked, and no session works in it.
+- **Otherwise after 24 hours** with no change, when its commits are in the staging branch (or the default branch when there is none) and nothing is
+  uncommitted. A folder that somebody took up again after the merge also waits 24 hours.
+- **A few stay for the next Issues.** `huddle worktree` gives a new Issue the folder of a finished one, with its packages installed. With the active ones
+  they are never more than your `huddle limit` (5 with no limit), and they go after 24 hours, or at once with less than 5 GB of disk free.
 
-**What it keeps, and why.** Anything unmerged or with unsaved changes, always. A PR that was merged with *squash* is not
-recognised (git cannot see it), so that worktree stays: remove it by hand with `git worktree remove <folder>`. The local branch
-is never deleted. Before judging, it runs `git fetch`; offline, it judges with what it already has.
+**What it keeps, and why.** Anything unmerged or not saved in Git, always. Also a folder with a `.env` file that the main checkout does not have or has
+different, with an edit that `git status` does not show, with another worktree or a submodule inside, or that is locked or in use. The local
+branch is never deleted. Offline, it judges with what it already has.
 
-**Turn it off.** Put `"clean_worktrees": false` in `huddle.json`: the session start stops doing it, and `huddle clean` still works by hand.
+**The packages of a new folder.** `huddle packages` fills it with the npm packages that another folder of the repo already has, without using the disk again,
+on a Mac (APFS) and on Linux with Btrfs or XFS. On other disks the session installs them as usual.
+
+**Turn it off.** Put `"clean_worktrees": false` in `huddle.json`: the session start stops doing it, each Issue gets a new folder, and `huddle clean` still works by hand.
 
 ## Installing Huddle
 
-Every Player installs Huddle once on their own machine, then types `/reload-plugins` in the open session (or restarts Claude Code if the skills do not show up). With the `claude` command, in a terminal run
-`claude plugin marketplace add SrProfessional/Huddle` and `claude plugin install huddle@huddle` (in the CLI, `/plugin marketplace add ...`
-and `/plugin install ...` work too). With only the VS Code extension, which puts no `claude` command in the terminal, type `/plugins`,
-add the marketplace `SrProfessional/Huddle` in the **Marketplaces** tab and install `huddle` from the **Plugins** tab with **Install for
-this project** (not «Install for you»), once per clone. The Coach sends both routes to each Player after `/huddle-setup`. A Player
-(or the Coach) who works in OpenAI Codex installs it the Codex way instead: see [A mixed team](#a-mixed-team-claude-code-and-codex).
+Each person does this once, on their own computer, and it works the same for the Coach. Copy this prompt. Paste it into Claude Code or Codex, opened in the team's
+project.
 
-The `.claude/settings.json` snippet that setup writes is only a helper. It enables the plugin for the project and, in the
-CLI, registers the marketplace silently, only after the trust dialog of that folder itself. When a parent folder is already
-trusted there is no dialog and it is not used, and it is not documented for the VS Code extension. `huddle doctor` shows
+```text
+Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me. Do every step yourself and talk to me in my language. Ask me only what you cannot find out, one question at a time.
+
+1. Check git, Node 22 or newer, and gh (GitHub) or glab (GitLab). Tell me what is missing, then install it.
+2. If gh or glab is not signed in, start its browser sign-in and tell me what to click. Never ask me for a token or a password.
+3. Install the plugin for the tool you are:
+   Claude Code: claude plugin marketplace add SrProfessional/Huddle, then claude plugin install huddle@huddle
+   Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
+4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
+5. Run the plugin's huddle doctor and fix what you can.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
+
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md
+```
+
+The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex
+([the steps](#trust-huddles-startup-hook-in-codex)). Nobody needs a list of commands: `/huddle-team` and `/huddle-setup` give the Coach one message to
+send, with this same prompt. To do it yourself, see «Install by hand» in the [README](../README.md#install), which also says what the
+`.claude/settings.json` lines of the project do.
+
+`huddle doctor` checks the result. It has
 a «plugin» line so a Player can check their own machine. Its «login» line tells two failures apart: «`gh`/`glab` is not
 installed or not on the PATH of this terminal» (with the install command for the system, and on Windows «open a new
 terminal, or reload the PATH») and «is not logged in» (with `gh auth login` or `glab auth login`, plus `--hostname <host>`
@@ -364,7 +408,7 @@ when `huddle.json` has a host). The SessionStart hook stays silent in both cases
 ## The Player keeps working by itself
 
 `/huddle-play` (`$huddle-play` in Codex) with no number works like the Coach's watch: it first resumes what the Coach answered, then
-starts what fits in the capacity, and then **keeps watching** with no tokens; when an Issue can start or the Coach answers one, the session
+starts what your `huddle limit` allows, and then **keeps watching** with no tokens; when an Issue can start or the Coach answers one, the session
 wakes and goes on. Leave the session open and the computer on; `huddle next --wait-off` stops it, and `huddle status` shows it as
 «player watch». One per person and repo on a machine.
 
@@ -417,7 +461,7 @@ it runs («The watch already runs in Codex…»). `huddle status` names the tool
 in another session says so and asks «Take over?»; on a yes it starts with `--take-over`. The automatic start of `/huddle-watch always`
 never takes over.
 
-**One login on two machines.** A Player may work from two computers on the same account (a Windows PC and a Mac, say). Huddle tells them apart: `huddle machine` shows each one's id and name, and an Issue started or taken on a machine is claimed there with a comment on the Issue. The capacity counts only the work of this machine, `huddle next` lists the Issues that run on the other one apart and never offers them again, and the files they hold still keep a clashing Issue waiting. To move an Issue to this machine, run `/huddle-play <n>` here.
+**One login on two machines.** A Player may work from two computers on the same account (a Windows PC and a Mac, say). Huddle tells them apart: `huddle machine` shows each one's id and name, and an Issue started or taken on a machine is claimed there with a comment on the Issue. The limit counts only the work of this machine, `huddle next` lists the Issues that run on the other one apart and never offers them again, and the files they hold still keep a clashing Issue waiting. To move an Issue to this machine, run `/huddle-play <n>` here.
 
 **When nothing seems to move.** If the Player's chat says no Issue can start, ask it to run `huddle next`: when nothing can start or resume it ends with a «Stalled» block that says, for each Issue, who must act (the Coach's decision or review, a step only you can do, another Issue or a shared file, a pause) and names a circle of waits («circular wait: #a → #b → #a») with the link to break. `huddle status` repeats it in one line, and the Player's watch tells it once each time the reasons change (its first round is the baseline).
 
@@ -434,20 +478,19 @@ stays in English.
 
 **What stays in Claude Code:** Design Issues and the review of a design PR (they need Claude Design). In Codex they stop with one line.
 
-**Adapted but not yet tried live in Codex:** `/huddle-bug`, `/huddle-areas`, `/huddle-team`, playing several Issues in parallel
-(`$huddle-play` alone), and GitLab. They are written for Codex and should work; tell the Coach if one does not.
+**Not yet tried live in Codex:** `/huddle-bug`, `/huddle-areas`, `/huddle-team`, several Issues in parallel, and GitLab. They are written for
+Codex and should work; tell the Coach if one does not.
 
 **In Codex the skills start with `$`:** `$huddle-play <n>`, `$huddle-watch`, `$huddle-review` and so on, where Claude Code has
 `/huddle-…`. Codex has no `/reload-plugins`: after installing or updating Huddle, open a new chat.
 
 **A repo set up with Huddle comes nearly ready in Codex.** `/huddle-setup` and `/huddle-update` write `.codex/config.toml`, which declares
 Huddle for Codex in that repo only. On a machine where Codex is new, open the repo in Codex, trust the project when it asks, and run
-`codex plugin marketplace upgrade huddle` once in a terminal in the repo; then trust the hook once (step 4 below). A Claude Code session
+`codex plugin marketplace upgrade huddle` once in a terminal in the repo; then [trust the hook](#trust-huddles-startup-hook-in-codex). A Claude Code session
 says once when this machine has Codex but no Huddle in it, and `huddle doctor` shows a «codex» line.
 
-On macOS, follow the [Mac setup steps](#set-up-huddle-on-a-mac-with-codex).
-
-**Setting up a Player's Codex, once** (written for someone with no technical background):
+**Setting up a Player's Codex, once.** The [install prompt](#installing-huddle) does it, pasted in the Codex chat; then only the trust of the hook is yours.
+By hand (on a Mac, start with the [Mac setup steps](#set-up-huddle-on-a-mac-with-codex)):
 
 1. 🙋 Install Codex: in VS Code, open **Extensions**, search «Codex», install the one by OpenAI and sign in.
 2. 🙋 Open a terminal (**Terminal → New Terminal**) and paste:
@@ -461,35 +504,52 @@ On macOS, follow the [Mac setup steps](#set-up-huddle-on-a-mac-with-codex).
    $codex = (Get-ChildItem "$HOME\.vscode\extensions\openai.chatgpt-*\bin\*\codex.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
    & $codex plugin marketplace add SrProfessional/Huddle; & $codex plugin add huddle@huddle
    ```
-3. 🙋 Open the repo folder in VS Code, then choose **Terminal → New Terminal**. The Codex chat in VS Code has no `/hooks`; use this
-   terminal Codex once to trust the hook. Paste:
+3. 🙋 [Trust Huddle's startup hook](#trust-huddles-startup-hook-in-codex).
+4. 🙋 Let Codex reach GitHub or GitLab: when Codex asks to run `git push`, `gh`, `glab` or `huddle` with network access, approve it.
+   Codex's sandbox has no network, so without that the PR cannot be opened and the wait cannot see the Coach's answer.
+5. Work as usual: `$huddle-play <n>`. When the PR is open, the session waits in the background with no tokens
+   (`huddle wait <n> --codex`); when the Coach answers, the open Codex chat gets a message and goes on by itself.
+
+**Updating Huddle in Codex:** `codex plugin marketplace upgrade huddle`, then `codex plugin add huddle@huddle`, then open a new chat.
+The hook then needs your trust again, in terminal Codex: [the steps](#trust-huddles-startup-hook-in-codex). The Coach runs
+`$huddle-update` in each repo (`/huddle-update` in Claude Code), as after any update.
+
+### Trust Huddle's startup hook in Codex
+
+The hook is the small command that starts Huddle with each chat. Codex asks each person to approve it, and nobody can do that for you, not even the AI. Until you do,
+Codex skips it without telling you. Do it once per computer, and again after each Huddle update, because Codex trusts exactly the files it
+saw. The Codex chat in VS Code has no `/hooks`, so this is done in terminal Codex, which shares its settings.
+
+🙋 Only you
+
+1. Open a terminal in the repo (in VS Code, **Terminal → New Terminal**) and start Codex:
    ```text
    codex --no-daemon
    ```
-   On Windows, if `codex` is not recognized, paste the line that finds the extension's Codex, then start it:
+   You should see: Codex opens. If you see something else: on Windows, when `codex` is not recognized, paste this, which finds the Codex of the VS Code extension:
    ```text
    $codex = (Get-ChildItem "$HOME\.vscode\extensions\openai.chatgpt-*\bin\*\codex.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
    & $codex --no-daemon
    ```
-   Do not leave off `--no-daemon`: without it, Codex stops with «this CLI has no complete local package».
-4. 🙋 When terminal Codex shows «Hooks need review», choose **Review hooks**. Go to the **SessionStart** row: the list does not name the
-   plugin, so Huddle is the row with **Review 1**. Press Enter. Check that its command is
-   `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" hook` and its plugin is `huddle`, then trust it.
-5. 🙋 You should see: **SessionStart** has **Active 1** and **Review 0**. Press Esc, type `/exit`, then open a new Codex chat in the
-   repo. The hook runs when that session starts. If you see something else, leave with `/exit` and repeat steps 3 and 4, checking that
-   you opened the terminal in the repo folder.
-6. 🙋 Let Codex reach GitHub or GitLab: when Codex asks to run `git push`, `gh`, `glab` or `huddle` with network access, approve it.
-   Codex's sandbox has no network, so without that the PR cannot be opened and the wait cannot see the Coach's answer.
-7. Work as usual: `$huddle-play <n>`. When the PR is open, the session waits in the background with no tokens
-   (`huddle wait <n> --codex`); when the Coach answers, the open Codex chat gets a message and goes on by itself.
+   With «this CLI has no complete local package», `--no-daemon` was left out.
+2. If it says **Hooks need review**, choose **Review hooks** and press Enter. If not, type `/hooks` and press Enter.
+   You should see: a list with **SessionStart** in it, and the columns **Installed**, **Active** and **Review**.
+3. Go to **SessionStart** with the arrow keys and press Enter.
+   You should see: one or more rows, and the details of the selected one below them.
+4. Go to the row whose **Source** is `Plugin - huddle@huddle`. Its **Command** ends in `/bin/huddle" hook`.
+   If you see something else: the rows do not say the name of the plugin. Move with the arrow keys and read **Source** each time.
+5. Press `t`. The last line of the screen shows that key: «t trust». Press it only in this screen: in the first list, `t` trusts the hooks of every plugin.
+   You should see: **Trust** now says `Trusted`.
+6. Press Esc until the list closes, type `/exit`, and open a new Codex chat in the repo.
+   You should see: Huddle introduces itself. If you see something else: ask for `huddle doctor`; its «codex hook» line says what is missing.
 
-**Updating Huddle in Codex:** `codex plugin marketplace upgrade huddle`, then `codex plugin add huddle@huddle`, then open a new chat. A
-changed hook needs trust again, so repeat steps 3–5 in terminal Codex (not the VS Code chat, which has no `/hooks`). The Coach then runs
-`$huddle-update` in each repo (`/huddle-update` in Claude Code), as after any update.
+These are the words and the key of Codex 0.180.0. If yours looks different, read the last line of the screen: it names the keys.
 
 ### Set up Huddle on a Mac with Codex
 
-The setup below for terminal Codex on macOS and the VS Code extension is adapted for Huddle but not yet tried live end to end. For the desktop app notification test, see [the verified macOS desktop connection](#verified-macos-desktop-connection).
+The [install prompt](#installing-huddle) does most of this for you. These are the steps by hand, for terminal Codex and the VS Code extension. On macOS the two
+install commands ran live in Codex, and a Player's watch woke its chat through one special connection; the whole way from an empty Mac to a first Issue has no
+record yet. For that connection, see [the verified macOS desktop connection](#verified-macos-desktop-connection).
 
 1. 🙋 **Install Homebrew.** If you need it, follow the installation and **Next steps** at [Homebrew](https://brew.sh/). Homebrew installs tools on your Mac.
    You should see: The installer finishes and tells you how to make `brew` available in Terminal (the app where you paste commands).
@@ -560,35 +620,18 @@ The setup below for terminal Codex on macOS and the VS Code extension is adapted
     You should see: Codex reports that it added Huddle.
     If you see something else: If it cannot find Huddle, repeat the marketplace refresh.
 
-12. 🙋 **Open terminal Codex.** In the repo terminal, paste this command before reviewing the hook (a command that runs when a chat starts).
-    ```text
-    codex --no-daemon
-    ```
-    You should see: Codex opens in the repo and may say **Hooks need review**.
-    If you see something else: If it cannot find the command, reopen the terminal after installing the Codex command.
-
-13. 🙋 **Trust Huddle's startup hook.** In terminal Codex, type this command. Select **SessionStart**, open Huddle's row, confirm that it runs `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" hook` for the `huddle` plugin, and choose **Trust**.
-    ```text
-    /hooks
-    ```
-    You should see: **SessionStart** shows the Huddle hook as active.
+12. 🙋 **Trust Huddle's startup hook.** Follow [these steps](#trust-huddles-startup-hook-in-codex) in the same terminal. They open `/hooks` and end with `/exit`.
+    You should see: Huddle's hook under **SessionStart** says **Trusted**.
     If you see something else: If the Huddle row is missing, check that you started Codex in the repo after installing Huddle.
 
-14. 🙋 **Leave terminal Codex.** Press Esc to return to the chat, then type this command.
-    ```text
-    /exit
-    ```
-    You should see: You are back at the terminal prompt.
-    If you see something else: If the hook list is still open, press Esc again first.
-
-15. 🙋 **Set your personal language if the team has none.** Run the following in the terminal for Spanish. Change `es` to your own language code if needed.
+13. 🙋 **Set your personal language if the team has none.** Run the following in the terminal for Spanish. Change `es` to your own language code if needed.
     ```text
     node ~/.codex/plugins/cache/huddle/huddle/*/bin/huddle language es
     ```
     You should see: Huddle confirms your language.
     If you see something else: If several versions are installed, replace `*` with the installed version you want to use.
 
-16. 🙋 **Start a new Codex chat.** In the repo, open a new Codex chat in VS Code or terminal Codex.
+14. 🙋 **Start a new Codex chat.** In the repo, open a new Codex chat in VS Code or terminal Codex.
     You should see: Huddle introduces itself when the chat starts.
     If you see something else: If it does not, review the Huddle hook again in terminal Codex.
 
@@ -615,13 +658,12 @@ Only the Coach changes the team (see [the roles](roles.md)). Adding a person tak
 1. **They can be assigned.** They are a collaborator (GitHub) or a member with at least the Developer role (GitLab). If
    not, Huddle can never assign them an Issue, and it stays `ready`.
 2. **Their login is in `assignees`** in `huddle.json`, merged through a PR/MR like any change.
-3. **Their machine is ready.** `gh` (or `glab`) is logged in with `gh auth login` (or `glab auth login`), and the plugin is
-   installed once, with the two terminal commands `claude plugin marketplace add SrProfessional/Huddle` and
-   `claude plugin install huddle@huddle`, or with `/plugins` in the VS Code extension (**Install for this project**). On GitLab, Git must also use `glab` to push (see [the GitLab notes](gitlab.md)).
+3. **Their computer is ready.** They paste the [install prompt](#installing-huddle) into Claude Code or Codex. It installs what is missing, signs them in and
+   installs Huddle.
 
 **The easy way: `/huddle-team`.** It asks add or remove and the login, runs the command below, commits `huddle.json` on a
 new branch and opens a PR/MR called «Team: add `<login>`». It never merges and never commits to the default branch. At the
-end it prints the message to send the new person, with the commands of step 3.
+end it prints the message to send the new person, with the install prompt.
 
 **The command, if you prefer it by hand:**
 
@@ -657,7 +699,7 @@ close an Issue when its PR merges into the default branch, so Huddle closes it i
 session runs `huddle land <pr>` (`huddle land <pr> --check` first looks without changing anything). It is safe to run twice. If an Issue
 is still open although its PR was merged into staging, `huddle labels` says so with one line; it never closes the Issue by itself,
 so an Issue you reopened on purpose after a failed test in staging stays open. Old worktrees are cleaned once their work is merged
-into staging. Setup, update and team PRs keep going to the default branch. With no staging branch, none of this changes.
+into staging, and a few stay for the next Issues. Setup, update and team PRs keep going to the default branch. With no staging branch, none of this changes.
 
 ### Tested in staging, then the release
 
@@ -700,10 +742,9 @@ same text in the chat, in your language, as the first thing in its answer, then 
 stamp (`skillShownAt` in the same cache file), so a terminal session that used the hook's notice does not silence them, and they never
 use the hook's day. `huddle notice [--json]` is read-only and needs no login.
 
-**Each project updates on its own.** Huddle is installed per project (`/huddle-setup` writes it in the project's `.claude/settings.json`),
-so update inside each project where Huddle is used: run the two commands from the project's folder, with `--scope project` on
-`claude plugin update`, and type `/reload-plugins` (restart Claude Code if the new skills do not show up). A project can be on an older version than another; `claude plugin list` shows the
-version of each installation and its scope.
+**The plugin is yours, the files are the project's.** The install prompt installs Huddle for you, in all your projects on that computer, so one update of
+the plugin is enough. If you installed it for one project only («Install for this project» in VS Code), update it in that project, with `--scope project`.
+`claude plugin list` shows the version and the scope. The project's own Huddle files are updated once per project, by the Coach, with `/huddle-update`.
 
 **Doctor.** `huddle doctor` has a `version` line: ✔ `huddle 0.4.0 (latest)`; ⚠ `huddle 0.3.0, latest is 0.4.0` with the
 two commands; or ⚠ `could not check the latest release` when offline. It is a warning, never a failure.
@@ -715,11 +756,11 @@ note when only the version number differs and there is nothing to refresh.
 **Auto-update.** Turn it on once per person: `/plugin` → **Marketplaces** → `huddle` → **Enable auto-update**. The VS Code
 extension uses `/plugins`. `/huddle-setup` does not write `"autoUpdate": true` in the project's `.claude/settings.json`:
 the Claude Code docs only say clearly that managed settings can enforce it for a marketplace, and a project setting was
-not proven to work, so each person turns it on (it is a step in the [first-day guide](first-day.md)). Until then the
+not proven to work, so each person who wants it turns it on. Without it the
 notice above is the safety net.
 
 **One command: `/huddle-update`.** It does everything, in this order: the version notice; the plugin (`claude plugin marketplace update huddle`
-then `claude plugin update huddle@huddle --scope project`, run for you); the project's files, in a worktree and a branch of their own
+then `claude plugin update huddle@huddle`, with the scope it finds, run for you); the project's files, in a worktree and a branch of their own
 (`huddle-update-<version>`), using the **new** version's templates, so you never change branch; the pending questions; and the PR.
 It ends by telling you to type `/reload-plugins` in the open session (in the terminal and in VS Code); if the new skills do not show up, restart
 Claude Code (close `claude` and open it again; in VS Code, «Player: Reload Window» or close VS Code and open it again). If the `claude`

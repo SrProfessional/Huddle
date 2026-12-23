@@ -47,12 +47,12 @@ test('GitLab docs: token stays protected, MR pipelines skip, labels lag up to 10
   for (const f of ['README.md', 'docs/gitlab.md', 'docs/team-guide.md', 'docs/first-day.md', 'docs/roles.md']) {
     assert.doesNotMatch(read(f), /push[^.\n]*updates it at once/i, f);
   }
-  assert.match(read('README.md'), /up to 10 minutes[^.]*also after a push/s);
+  assert.match(read('README.md'), /\]\(docs\/gitlab\.md#the-schedule\)/, 'the README sends to it');
 });
 
 // --- every command in the docs exists in the CLI or the skills ---------------------------------------------------------------
 
-const CLI = ['assign', 'labels', 'wait', 'take', 'asked', 'pending', 'queue', 'progress', 'areas', 'team', 'land', 'tested', 'release', 'clean', 'packages', 'worktree', 'limit', 'update', 'notice', 'hook', 'doctor', 'effort', 'next', 'capacity', 'status', 'language', 'usage', 'plan', 'prices', 'machine', 'pause', 'conflicts', 'steps', 'resume', 'models', 'harness', 'unstick'];
+const CLI = ['assign', 'labels', 'wait', 'take', 'asked', 'pending', 'queue', 'progress', 'areas', 'team', 'land', 'tested', 'release', 'clean', 'packages', 'worktree', 'limit', 'update', 'notice', 'hook', 'doctor', 'effort', 'next', 'capacity', 'status', 'language', 'usage', 'plan', 'prices', 'machine', 'pause', 'conflicts', 'steps', 'resume', 'models', 'harness', 'unstick', 'role'];
 const skills = readdirSync(path.join(root, 'skills')).filter((d) => existsSync(path.join(root, 'skills', d, 'SKILL.md')));
 
 /** The text inside code fences and inline code spans: where commands are written. */

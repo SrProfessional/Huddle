@@ -57,7 +57,8 @@ Before step 6, or if a step fails or a command is missing, read https://srprofes
 ```
 
 Everyone does this once, on their own computer: the same prompt sets up a new project or joins a team that already uses
-Huddle. The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex. It
+Huddle. The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex, once
+and again after each Huddle update ([the steps](docs/team-guide.md#trust-huddles-startup-hook-in-codex)). It
 says what it will install before it installs it, and never asks for a token or a password.
 [site/install.md](site/install.md) has the details written for the AI: each system, each tool, GitLab and what to do when a step fails.
 
@@ -89,8 +90,8 @@ codex plugin marketplace add SrProfessional/Huddle
 codex plugin add huddle@huddle
 ```
 
-Then trust the Huddle hook once. The Codex chat in VS Code has no `/hooks`: do it in terminal Codex, which uses the
-same configuration, and open a new chat. The [team guide has the steps](docs/team-guide.md#a-mixed-team-claude-code-and-codex), also for
+Then [trust Huddle's startup hook](docs/team-guide.md#trust-huddles-startup-hook-in-codex). The Codex chat in VS Code has no `/hooks`: do it in
+terminal Codex, which uses the same configuration. The [team guide](docs/team-guide.md#a-mixed-team-claude-code-and-codex) also helps with
 a `codex` command that is not found. Codex's sandbox has no network, so approve it when Codex asks to run `git push`, `gh`,
 `glab` or `huddle`.
 
@@ -103,11 +104,14 @@ a `codex` command that is not found. Codex's sandbox has no network, so approve 
 
 Anyone may work in [OpenAI Codex](https://developers.openai.com/codex) instead of Claude Code, with the same Issues, the same rules (Huddle
 writes them into `AGENTS.md` too) and the same `huddle` command. The Coach can work in Codex too: the watch, the reviews and the releases.
-The skills start with `$` there: `$huddle-play <n>`, `$huddle-watch`. In Codex, `$huddle-play` fills the Player's capacity in parallel
-(one subagent per Issue) and the Coach's watch reviews independent PRs in parallel.
+The skills start with `$` there: `$huddle-play <n>`, `$huddle-watch`. In Codex, `$huddle-play` works on several Issues in parallel,
+up to [your limit](#how-many-at-once) (one subagent per Issue), and the Coach's watch reviews independent PRs in parallel.
 
 Design Issues and the review of a design PR stay in Claude Code (they need Claude Design). Not yet tried live in Codex: `/huddle-bug`,
-`/huddle-areas`, `/huddle-team`, playing several Issues in parallel, and GitLab.
+`/huddle-areas`, `/huddle-team`, several Issues in parallel, and GitLab.
+
+On macOS, the two install commands ran live in Codex, and a Player's watch woke its chat through
+[one special connection](docs/team-guide.md#verified-macos-desktop-connection). The whole way from an empty Mac to a first Issue has no record yet.
 
 **One watch per repo per machine**, whatever the tool. Huddle keeps its watch marks in `~/.huddle` on that machine: a second session
 reports where the watch is running, and asks «Take over?» if its owner goes quiet while it reviews. If you use two
@@ -145,6 +149,17 @@ git clone https://github.com/SrProfessional/Huddle.git
 claude --plugin-dir ./Huddle
 ```
 
+## How many at once
+
+One number of yours, `huddle limit`, says how many Issues may run at the same time on your computer, in each repo, and, apart, how many
+reviews. It counts work, not its size: a large Issue counts one, like a small one. Huddle recommends a number for your computer.
+
+- **To change it, ask:** «use 8 at once», or «no limit». By hand: `huddle limit 8`, `huddle limit none`, or `huddle limit reset` for the recommended one.
+- **A high number** can make the computer slow, and each Issue uses disk. With less than 5 GB free, Huddle starts nothing new until there is room.
+- **Claude Code and Codex have a cap of their own.** When you choose a number above it, Huddle raises it to match.
+
+The [team guide](docs/team-guide.md#how-many-issues-at-once) has the details.
+
 ## Quickstart for GitHub
 
 The [install prompt](#install) does steps 1 to 5 for you. By hand they take about five minutes, in the repo you want to run with Huddle. You are the Coach.
@@ -152,35 +167,27 @@ The [install prompt](#install) does steps 1 to 5 for you. By hand they take abou
 1. Open Claude Code in the repo with the plugin loaded (see [Install](#install)) and create a branch:
    `git switch -c huddle-setup`.
 2. Run `/huddle-setup`. It asks for the platform (`github`), the host (empty for github.com), the project (`owner/repo`),
-   the login of the Coach and the logins of the Players.
-3. It writes `huddle.json`, the Issue and PR templates and the Huddle block of `CLAUDE.md`. There is no cloud labels job:
-   the sessions keep the labels right. Nothing outside the markers of that block is touched.
-4. Run `huddle doctor`. It should show ✔ for the file, the login, the Coach and the labels. If a label is missing,
-   run `huddle labels` once.
+   the login of the Coach, the logins of the Players, the staging branch if there is one, and the team's language.
+3. It writes `huddle.json`, the Issue and PR templates, the Huddle block of `CLAUDE.md` and `AGENTS.md`, and the lines that turn Huddle on in
+   `.claude/settings.json` and `.codex/config.toml`. There is no cloud labels job: the sessions keep the labels right.
+4. Run `huddle doctor`. No line should start with ✖, and each line says what to do. If a label is missing, run `huddle labels` once.
 5. Commit, push and open a PR with the setup files. Merge it: you are the only one who merges.
 6. Write the first task with `/huddle-issue`. The Player opens Claude Code in their clone and runs `/huddle-play <n>`
-   with the Issue number (or pastes the «Prompt for Claude Code» of the Issue).
+   with the Issue number.
 
 Next: [the first day](docs/first-day.md).
 
 ## Quickstart for GitLab
 
-The [install prompt](#install) does this for you too. By hand it is the same five minutes: with no cloud labels job (the default) there is nothing extra to do on GitLab.
+The [install prompt](#install) does this for you too. By hand, follow the steps above, with these differences:
 
-1. Open Claude Code in the project with the plugin loaded and create a branch: `git switch -c huddle-setup`.
-2. Run `/huddle-setup`. Answer `gitlab`, the host (empty for gitlab.com, or for example `gitlab.example.com`), the project
-   path (groups allowed, such as `team/app`), the Coach and the Players.
-3. It writes `huddle.json`, `.gitlab/issue_templates/Task.md` and `.gitlab/merge_request_templates/Default.md`, and
-   inserts the Huddle block in `CLAUDE.md`.
-4. Run `huddle doctor`, then `huddle labels` if a label is missing.
-5. **The schedule:** none by default. The sessions keep the labels right, so there is no cloud labels job and no schedule. Only a project that
-   wrote a `labels_job` other than `sessions` in `huddle.json` by hand needs one: see [the GitLab guide](docs/gitlab.md#the-schedule). With
-   such a job, a label it fixes can take up to 10 minutes to change, also after a push, when no session has fixed it first.
-6. **The token:** also only for a hand-written cloud job: a project access token with the `api` scope, stored as the masked,
-   protected CI variable `HUDDLE_TOKEN`.
-7. Commit, push and open a merge request. Merge it.
+- `/huddle-setup` gets `gitlab`, the host (empty for gitlab.com, or for example `gitlab.example.com`) and the project
+  path (groups allowed, such as `team/app`). The templates go to `.gitlab/`.
+- You open a merge request instead of a pull request.
+- There is no schedule and no token to set up: the sessions keep the labels right. Only a project that wrote a `labels_job` other than
+  `sessions` in `huddle.json` by hand needs [a schedule](docs/gitlab.md#the-schedule) and the masked, protected CI variable `HUDDLE_TOKEN`.
 
-Steps 5 and 6 in detail, and everything about self-managed servers: [docs/gitlab.md](docs/gitlab.md).
+Everything about GitLab and self-managed servers: [docs/gitlab.md](docs/gitlab.md).
 
 ## The cycle
 
@@ -188,24 +195,27 @@ From an idea to merged code, step by step:
 
 1. **The Coach plans and splits the work.** They define what gets built, write the spec and split it into tasks that
    do not step on each other: each one touches different files.
-2. **The Coach creates the Issue with its prompt ready.** Each task is an Issue with the exact prompt to paste into
-   Claude Code, the files that may and may not be touched, and the tests that must pass.
-3. **The Player opens a session and pastes the prompt.** There is no need to explain the project: `CLAUDE.md` and the
-   team docs already give the session its context.
+2. **The Coach creates the Issue with its prompt ready.** Each task is an Issue with the exact prompt for the session,
+   the only files it may touch, and the tests that must pass.
+3. **The Player starts it with `/huddle-play <n>`.** There is no need to explain the project: `CLAUDE.md` (`AGENTS.md` in Codex) and the
+   Issue already give the session its context.
 4. **The Player answers the AI's questions and decides.** This is where the value is. The session asks what the Issue
    does not settle: what to do in an unusual case, what text the user sees, what to prioritize. Each answer is a
    decision, and the quality of the result depends on it.
-5. **Claude Code writes the test, the code and opens the pull request.** First the failing test, then the code that makes
-   it pass. The pull request lists the tests it ran with their real results. The session ends with a message that starts
+5. **The session writes the test, the code and opens the pull request.** First the failing test, then the code that makes
+   it pass. The pull request is open for review from the start, not a hidden draft, and lists the tests it ran with their real results and the
+   exact version they ran on. The session ends with a message that starts
    with «✅ Issue #N finished»: the link, what was not done and your next step. If you do not see that message, the session
    is not over.
 6. **CI filters.** The automatic tests run on every pull request. If something fails, it does not reach review.
-7. **The Coach reviews, merges and defines what comes next.** Anything that touches production (the real database,
+7. **The Coach reviews, merges and defines what comes next.** The review trusts the Player's recorded test run and repeats tests only when
+   something changed since. Anything that touches production (the real database,
    deployments, keys) is done only by the Coach.
 
 When a session cannot go on without a decision, it does not guess. It pushes what is done, writes the question on the
-Issue with the options and a recommendation, and stops. The Coach answers there, and the session continues on the
-same branch.
+Issue with the options and a recommendation, and stops. The Coach answers in their own session, and the Player's session continues on the
+same branch. A team can also set a time after which the recommended option is taken: see
+[When the session cannot go on](docs/team-guide.md#when-the-session-cannot-go-on).
 
 ## Who does what
 
@@ -231,9 +241,9 @@ The Issue template makes every task arrive complete, so anyone's session starts 
 | Part | What it says |
 |---|---|
 | Goal | What we want to achieve and why, in a few lines. |
-| Prompt for Claude Code | The text to paste into Claude Code, with the steps, the branch and how to open the pull request. |
-| Allowed files | The only things the session may touch. |
-| Forbidden files | What is not touched. If it needs to be, the session asks first. |
+| Depends on | The Issues that must be merged first. |
+| Prompt for Claude Code | What the session does, in Claude Code or Codex: the steps, the branch and how to open the pull request. |
+| Allowed files | The only files the session may touch. If it needs another one, it asks first. |
 | Contract or spec | The document that rules over the code. |
 | Tests | What must pass before opening the pull request, with its counts. |
 
@@ -251,8 +261,8 @@ for later.
 different. With the prompt written by the Coach, they all start with the same goal, the same limits and the same
 tests.
 
-**Clear limits, fewer collisions.** Allowed and forbidden files let several people move forward at once without stepping
-on each other, and tell the AI where not to go.
+**Clear limits, fewer collisions.** The list of allowed files lets several people move forward at once without stepping
+on each other, and tells the AI where to stay.
 
 **Production in a single pair of hands.** Nobody on the team needs keys or access to the real database. A mistake in one
 session cannot touch what customers use.
@@ -300,7 +310,9 @@ session cannot touch what customers use.
 | `huddle progress [--json]` | Anyone | Shows how far each area (milestone) has come, as a percentage, and the total. |
 | `huddle areas [list \| set \| assign \| check]` | Coach | The mechanics behind `/huddle-areas`: lists the areas, creates or updates a milestone, puts an Issue in an area, and reports what needs fixing. Every write prints its change first and has `--dry-run` (see [Define the areas](docs/team-guide.md#define-the-areas-with-huddle-areas)). |
 | `huddle team [add <login> [--anyway] \| remove <login>]` | Coach | Lists the team with ✔/✖ for «exists» and «can be assigned», or adds or removes an assignee in `huddle.json` (see [Add or remove someone](docs/team-guide.md#add-or-remove-someone)). |
-| `huddle clean [--dry-run] [--no-fetch]` | Anyone, the hook | Removes finished Claude Code and Codex worktrees of this repo (clean, merged into its configured base and untouched for 24 hours) and this repo's marked Huddle temporary folders that have been untouched for 24 hours. Starts by itself when a session opens (see [Old worktrees clean themselves](docs/team-guide.md#old-worktrees-clean-themselves)). |
+| `huddle clean [--dry-run] [--no-fetch]` | Anyone, the hook | Removes the folders (worktrees) of finished Issues, of Claude Code and Codex, and this repo's old temporary folders. A folder goes right after its PR/MR is merged when nothing in it would be lost, else after 24 hours untouched; a few stay for the next Issues. Starts by itself when a session opens (see [Old worktrees clean themselves](docs/team-guide.md#old-worktrees-clean-themselves)). |
+| `huddle worktree <branch>` | Session, `/huddle-play` | Gives an Issue its folder: one that a finished Issue left, or a new one, and says which. |
+| `huddle packages [<folder>]` | Session, `/huddle-play` | Fills a new folder with the npm packages that another folder of the repo already has, without using the disk again (macOS with APFS, Linux with Btrfs or XFS). Where it cannot, it says so and the session installs them. |
 | `huddle land <pr> [--check]` | Coach, `/huddle-review` | With a staging branch (`staging_branch` in `huddle.json`): after a PR/MR is merged into staging, closes the Issues its body names (`Closes #N`) as completed; `--check` only looks. Safe to run twice; it never reopens an Issue. |
 | `huddle tested <issue>` | Coach, `/huddle-release` | With a staging branch: after an Issue landed in staging (closed, its PR merged there), posts the comment `✅ Tested in staging` on it and adds the label `tested in staging`. The comment is the evidence, the label only shows it; a mark older than the Issue's last staging merge is invalid. |
 | `huddle release [--json]` | Anyone, `/huddle-release` | With a staging branch: lists what is in staging and not yet released (merged PRs whose merge commit is not in the default branch) with their Issues, which of them are tested, and two warnings (commits that belong to no listed Issue; the default branch ahead of staging). Read-only. |
@@ -315,11 +327,15 @@ session cannot touch what customers use.
 | `huddle next [--json]` | Player | Which of your assigned Issues start now and which wait, by your `huddle limit` (work in review uses no room; two Issues that share a file never run at once). When something waits only for room, or for `max_open_per_person`, it says so. Read-only. |
 | `huddle status [--json]` | Coach, Player | Whether the watch and the review waits are alive on this machine: each one's last check, from the heartbeat it leaves every round (stale when it is older than twice its interval plus a minute: its session is closed or stopped). No network, no login. `huddle doctor` shows the same lines. |
 | huddle `resume [--json] [--at <time>] [--scheduled <job>] [--clear]` and `resume --statusline` | Coach, Player | Keeps the next reset time of your Claude Code usage limit on this machine and says what the session schedules: one one-shot resume at reset + 1 minute, so a Coach's watch or a Player's `/huddle-play` picks up again by itself after the limit runs out, with no message from you. The skills run it and create the job (Claude Code only; Codex does not resume by itself). With no reset time known it says so and schedules nothing; it never guesses one. `huddle status` and `huddle doctor` show «resume scheduled at <time> (limit resets at <time>)». No network, no login. With `huddle resume --statusline` it is a status line command (Issue #455): it reads Claude Code's status line JSON on stdin, records `rate_limits.five_hour.resets_at` and prints «Huddle · limit resets <time> · resume <time>», reading no credential and never failing. It is opt-in (Issues #455, #457): `/huddle-update` and `/huddle-setup` ask once, as a multiple choice, whether to turn it on for this machine; only after you choose does `huddle update --accept status-line` write the `statusLine` setting to `.claude/settings.local.json`, of the main checkout, which is per machine and git-ignored (through `.git/info/exclude` when needed, so no tracked file changes), never to the committed `.claude/settings.json` (the command holds this machine's own path). An existing status line is chained, never replaced, and a no is remembered on this machine. To remove it, delete the `statusLine` key from `.claude/settings.local.json`. |
-| `huddle limit [<n>\|none\|reset] [--json]` | Coach, Player | How many Issues, or reviews, may run at once on this computer: your own number, for all your repos here, and the only one that holds work back. Alone it shows the number in use and the recommended one for your computer, with the reason. `<n>` sets it, `none` means no limit, `reset` goes back to the recommended one. Above the recommended number the computer may get slow, and each Issue uses disk. |
-| `huddle capacity` | Coach, Player | Another name for `huddle limit`. `capacity`, `capacity_per_person` and `review_capacity` in `huddle.json` no longer limit anything. |
+| `huddle limit [<n>\|none\|reset]` | Coach, Player | How many Issues may run at once on this computer, in each repo, and, apart, how many reviews: see [How many at once](#how-many-at-once). Alone it shows the number in use and the recommended one, with the reason. `huddle capacity` is its older name. |
+| `huddle limit --anyway [off]` | Coach, Player | Lets new work start for 24 hours with the disk almost full; `off` cancels it. |
+| `huddle pause <n> [--reason "<why>"]`, `huddle pause <n> --off` | Coach | Pauses an Issue, which gives its room and its files back, or takes it up again. |
+| `huddle conflicts [--apply]` | Coach | Lists the open Issues that share a file, and settles their order once (see [Planned file conflicts](docs/team-guide.md#planned-file-conflicts)). |
+| `huddle role [coach\|player\|both]`, `huddle language [<language>]`, `huddle machine [<name>]` | Anyone | Your role, your chat language and the name of this computer. |
+| `huddle plan <tool>=<plan>`, `huddle prices`, `huddle usage [--team]` | Anyone | Your subscription, the API prices in use, and the tokens spent (see [What the dashboard shares](docs/team-guide.md#what-the-dashboard-shares)). |
 | `huddle update [--check] [--dry-run] [--json] [--answer key=value...]` | Coach | The mechanics behind `/huddle-update`: refreshes the repo's files and `setup_version` with no login and no network. With a question the repo has not answered it changes nothing and exits 3; `--check` and `--dry-run` write nothing. |
 | `huddle notice [--json]` | Anyone, the skills | Says the «newer Huddle» notice when a newer release exists and the skills have not shown it in 24 hours (its own stamp, apart from the hook's). `/huddle-play` and `/huddle-update` begin with it, so it shows in VS Code too. Read-only, no login, always exit 0. |
-| `huddle hook` | Claude Code | Runs when a session starts and says if a request is pending, and the progress in one line. |
+| `huddle hook` | Claude Code, Codex | Runs when a session starts and says if a request is pending, and the progress in one line. |
 | `huddle doctor` | Anyone | Checks `huddle.json`, the login, the Coach, the labels, whether each assignee can be assigned and whether each login of the optional `planners` list (people who plan the work without being the Coach; written by hand in `huddle.json`, empty by default) is a collaborator. |
 
 ## What the plugin adds

@@ -1,17 +1,17 @@
 # Roles
 
 Huddle has two roles. The Coach's login is `coach` in `huddle.json`; the Players are `assignees`. Roles are
-about people, not about the AI: every person has their own Claude Code session.
+about people, not about the AI: every person has their own session, in Claude Code or Codex, and one person can have both roles.
 
 ## Coach
 
-One person per repo. They lead the work with the help of their own Claude Code session.
+One person per repo. They lead the work with the help of their own session.
 
 | Does | Skill |
 |---|---|
-| Installs Huddle and keeps its block and templates up to date. | `/huddle-setup` |
+| Sets Huddle up in the repo, once, and keeps its files up to date. | `/huddle-setup`, `/huddle-update` |
 | Writes the Issues, each with «Depends on» and a «Prompt for Claude Code». | `/huddle-issue` |
-| Answers every «❓ Decision for the Coach». | `/huddle-decide` |
+| Answers every «❓ Decision for the Coach», and sees all that waits. | `/huddle-decide`, `/huddle-pending` |
 | Reviews each PR (MR on GitLab), asks for changes or merges. | `/huddle-review` |
 | Lets the session check every few minutes what waits and review it (the Coach's order to merge; decisions and bug triage stay with the person). It waits in the background, with no Claude tokens while nothing waits. | `/huddle-watch`, `huddle queue` |
 | With a staging branch: marks an Issue as tested in staging, and releases staging to the default branch. Only the Coach (or a login in `testers`, by writing the comment `✅ Tested in staging`) marks; only the Coach releases: [A staging branch](team-guide.md#a-staging-branch). | `/huddle-release`, `huddle tested`, `huddle release` |
@@ -41,14 +41,20 @@ Takes an Issue, works on its own branch and answers what the session asks.
 
 | Does | Skill or command |
 |---|---|
-| Starts an Issue, or continues it after the Coach answered. | `/huddle-play <n>` |
+| Starts an Issue, or continues it after the Coach answered. With no number, works on several at once. | `/huddle-play <n>` |
 | Sees if the Coach left a request. | `huddle pending` |
 | Checks the setup. | `huddle doctor` |
 
 A Player's session never merges, never touches the default branch, production or secrets, and touches only the
 Issue's allowed files. If something does not fit, it stops and asks.
 
-**Load:** one or two active Issues per person. `max_open_per_person` in `huddle.json` makes `huddle labels` respect that when it assigns.
+## How many at once
+
+One number of yours says how many Issues may run at the same time on your computer, in each repo, and, apart, how many reviews. Huddle recommends
+one for your computer. To change it, ask your session «use 8 at once» (`huddle limit 8`), or «no limit». A high number can make the computer slow, and each Issue
+uses disk. Claude Code and Codex have a cap of their own. When you choose a number above it, Huddle raises it. The [team guide](team-guide.md#how-many-issues-at-once) has the details.
+
+`max_open_per_person` in `huddle.json` is another thing: how many open Issues `huddle labels` gives to one person.
 
 ## Issues change only through a session
 
