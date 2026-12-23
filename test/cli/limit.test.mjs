@@ -107,6 +107,13 @@ test('the real ctx says the cores and the memory of the machine', () => {
   assert.ok(memory > 0);
 });
 
+test('no file under lib/ has a raw NUL: grep would take it as binary and find nothing in it', () => {
+  const lib = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'lib');
+  const files = fs.readdirSync(lib, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+  assert.ok(files.length > 20);
+  assert.deepEqual(files.filter((f) => fs.readFileSync(f).includes(0)).map((f) => path.relative(lib, f)), []);
+});
+
 test('replaceFile puts a whole new file in place of the old one, never writing into it', () => inTemp((dir) => {
   const file = path.join(dir, 'new', 'limit.json');
   replaceFile(file, 'old');
@@ -135,7 +142,7 @@ test('replaceFile tries again while another program holds the file, and a failur
 
 test('several sessions that set the number at once leave one whole file with one of their numbers', () => inTemp(async (dir) => {
   const huddle = (...args) => new Promise((resolve) => {
-    const child = spawn(process.execPath, [BIN, 'limit', ...args], { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir }, windowsHide: true });
+    const child = spawn(process.execPath, [BIN, 'limit', ...args], { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir, CODEX_HOME: path.join(dir, '.codex'), CLAUDE_CONFIG_DIR: path.join(dir, '.claude') }, windowsHide: true });
     let text = '';
     child.stdout.on('data', (d) => { text += d; });
     child.stderr.on('data', (d) => { text += d; });
