@@ -5,6 +5,14 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Changed
+
+- `/huddle-release` reads the cloud checks of the release PR/MR before it asks for the word to merge. When one failed, the question says so, what is new since the last release, and whether it is a fault of the product or only of the test; with a new failure, or one that may be a fault of the product, it recommends to fix it first. A project with no cloud checks sees no difference (Issue #599).
+
+### Fixed
+
+- Huddle's own tests pass on Windows and Linux again, and also run on each PR into staging. The failures were in the tests, not in Huddle: on Windows a folder with a unique file, an edit or a live session stayed, and the line about the trust of the Codex hook was right (Issue #599).
+
 ## [1.0.17] - 2026-12-23
 
 Every change merged after the `v1.0.16` tag (PRs #561, #563, #565, #575, #578, #580, #581, #582, #583, #584, #585, #587, #588, #589, #590, #591, #593 and #595).
