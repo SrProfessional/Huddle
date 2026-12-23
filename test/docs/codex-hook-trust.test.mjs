@@ -21,10 +21,10 @@ test('Codex hook trust is done in terminal Codex, never through /hooks in the VS
   assert.match(flat(guide), /Hooks need review/);
   assert.match(flat(guide), /Review hooks/);
   assert.match(flat(guide), /SessionStart/);
-  assert.match(flat(guide), /Review 1/);
-  assert.match(flat(guide), /node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/huddle" hook/);
-  assert.match(flat(guide), /plugin `huddle`/i);
-  assert.match(flat(guide), /Active 1.*Review 0/);
+  // Issue #573: what Codex 0.180.0 shows. The row does not name the plugin, and the command has its whole path.
+  assert.match(flat(guide), /\*\*Source\*\* is `Plugin - huddle@huddle`/);
+  assert.match(flat(guide), /ends in `\/bin\/huddle" hook`/);
+  assert.match(flat(guide), /Press `t`.*`Trusted`/);
   assert.match(flat(guide), /Esc.*\/exit/);
 });
 
@@ -34,7 +34,7 @@ test('Codex update repeats terminal hook trust and the design records the live v
 
   assert.match(flat(guide), /Updating Huddle in Codex:/);
   assert.match(flat(guide), /terminal Codex/);
-  assert.match(flat(guide), /trust again/i);
+  assert.match(flat(guide), /needs your trust again/i);
   assert.match(flat(design), /terminal Codex/);
   assert.match(flat(design), /2026-11-20/);
   assert.match(flat(design), /codex exec.*no bypass/i);
