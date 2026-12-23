@@ -36,8 +36,9 @@ step: call `spawn_agent` once for each Issue one right after the other, without 
 Use `followup_task` or `send_message` to continue a subagent (step 4). As soon as one subagent ends, re-read `next --json` and start the
 next Issue that fits, without waiting for the others. If this Codex client cannot run subagents in the background (`spawn_agent` is not in
 the tool list, or it fails), tell the Player in one line, with the evidence (the tool list or the error), and use the closest supported way,
-several Codex threads (one per Issue, each running this same prompt); never a silent sequential fallback. Each Issue's worktree needs no
-dependency install: Huddle has no runtime dependencies, so a worktree is ready after `git worktree add` (measured in the PR of #404).
+several Codex threads (one per Issue, each running this same prompt); never a silent sequential fallback. Right after
+`git worktree add`, each subagent runs `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" packages` in its worktree and installs only what the line
+names under «still to install» (Issue #576, «Start an Issue» of SKILL.md).
 
 **While Codex subagents work (Issue #402).** Keep this turn active until every subagent has finished or been explicitly interrupted.
 Wait for updates with `wait_agent` in bounded intervals while work runs. At each completion or wait timeout, re-read `next --json`

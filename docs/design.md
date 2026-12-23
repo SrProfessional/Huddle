@@ -499,6 +499,27 @@ run again right before each deletion, on a fresh list of all the worktrees. `git
 commit there fail. After the merge, the session that worked the Issue leaves the worktree and runs `clean` from the main checkout, and so does the
 Coach's after `huddle land`.
 
+**A new worktree starts with the installed packages (Issue #576).** Right after `git worktree add`, the session runs `huddle packages [<folder>]` (default: the
+worktree it is in). It needs only git and Node's file system, no login. For every tracked `package-lock.json` or `npm-shrinkwrap.json`, in the root and in
+subfolders, it fills the `node_modules` next to it from the first other worktree of the repo, the main checkout first, that has the same folder with
+
+- the same lock file, byte for byte, and
+- a complete install of it. npm writes `node_modules/.package-lock.json`, the list of what it installed, at the end: it must be there, have everything the lock
+  file asks for in the same version, nothing else, and match the folders on disk. An optional package may be missing: npm leaves out what is for another system or
+  did not build, and calls the install complete. With scripts of the project's own (`postinstall`, `prepare`…), which npm runs after that list, the list must be
+  2 minutes old. An install that starts during the copy is seen at the end (another list, another lock file or a changed folder), and the copy is thrown away.
+
+The copies share the disk until a file changes (copy-on-write: `COPYFILE_FICLONE_FORCE`, which fails instead of making a plain copy), so a session that adds a
+package or a tool that writes there changes only its own folder. A live folder is never linked to several Issues. Links inside are kept, so a workspace leads to
+the new worktree's own; a link with a full path would lead into the source, and that source is not used. Executable files stay executable, and the
+`node_modules` of npm workspaces come with the root one. The caches that tools keep there (`.cache`, `.vite`) are not copied. npm's list is copied last, so a copy that was cut off
+never counts as an install. A `node_modules` that is already there is never touched.
+
+Where the disk or the system cannot do it (Windows, ext4), with no such source, or for another package manager (yarn, pnpm, bun: Huddle cannot tell that their install
+is complete), it copies nothing and the session installs as before. **On macOS, Node does not offer this copy** (libuv answers `ENOSYS`, also on APFS), so nothing
+is reused there until the Coach decides on another way. It always exits 0: an Issue never fails for this. One line says what was reused and from where, what is
+still to install and why, and which scripts of the project did not run, because a reuse runs none.
+
 **Files found nowhere else (Issue #577).** Git calls a worktree clean although it holds two kinds of file that would be lost with it. Both keep it,
 in every way of removing it (early, after 24 hours, Codex) and in the last checks right before the deletion:
 
@@ -1579,7 +1600,8 @@ When `huddle next` prints its «Stalled: nothing can start or resume.» block (I
 `spawn_agent`, `wait_agent`, `followup_task` and `list_agents`, so subagents run in the background. Decided by the Coach: `$huddle-play` with no number launches one subagent per Issue in
 `start` up to the capacity in one step and refills it as soon as one ends; without background subagents it says so with evidence and uses several Codex threads, never a silent sequential
 fallback. The Coach's watch and `$huddle-review` review independent PRs in parallel, one subagent per PR, keeping the one-watch rule, the merge order of shared files and «Depends on», and the
-standing orders; merges stay one at a time. A worktree needs no dependency install (no runtime dependencies), so there is no repeated setup to remove.
+standing orders; merges stay one at a time. A worktree of Huddle's own repo needs no dependency install (no runtime dependencies); in a project with packages, `huddle packages`
+(§16) reuses what is installed.
 
 A Coach or Both session can use `$huddle-pending` to retrieve pending decisions and steps on demand (§19). It uses the shared
 question workflow, presents one Codex question at a time and records the submitted answer before presenting the next one.

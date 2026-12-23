@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- `huddle packages [<folder>]`: a new Issue's folder starts with the packages that npm installed in another folder of the repo, without using the disk again. The Player's session runs it right after `git worktree add`. It fills each `node_modules`, in the root and in subfolders, from a folder whose lock file is byte for byte the same and whose install is complete, only with copies that share the disk until a file changes. Where that is not possible it copies nothing and the session installs as before; one line says what was reused and what must still be installed. It works where Node can make such copies (Linux with Btrfs or XFS), not yet on macOS (Issue #576).
+
 ### Changed
 
 - A finished Issue gives its disk back at once. `huddle clean` removes a worktree without the 24-hour wait when its branch's PR/MR was merged at exactly the worktree's HEAD (a squash merge counts too), nothing is uncommitted or untracked, and no live session works in it; it says how much space it gave back. In any other case, also when the platform cannot be read, the rules are as before, the 24 hours included. The session that worked the Issue, and the Coach's after a merge, run it and repeat the space in one line. The Player and the Coach run a project's tests in a temporary folder of their own, `huddle clean --temp-dir --tests`, and remove it when the run ends, also when it failed or was stopped. The names of Huddle's temporary folders are shorter (`hd-…`), so a test's socket path fits on macOS; folders with the old name are still cleaned, and a folder that Huddle did not create never is (Issue #566).
