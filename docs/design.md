@@ -462,16 +462,19 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
 
 **What it removes.** A worktree is removed only when all of these hold; one failed check keeps it:
 
-1. It is directly under `<main worktree>/.claude/worktrees/` or under `$CODEX_HOME/worktrees/` (default
+1. It is directly under the `.claude/worktrees/` of the main worktree, or of another registered worktree of the repo (Issue #577: a session
+   inside one makes its own there), or under `$CODEX_HOME/worktrees/` (default
    `~/.codex/worktrees/`, including Codex's nested repository checkout). The main worktree is the first entry of
    `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
    its path within or outside that directory is kept.
 2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare. No other registered
    worktree of the repo is inside it (by real path) while that one's folder still exists: deleting the outer folder would delete
    the inner one with its uncommitted work, and neither `git status` nor `git worktree remove` sees it, because `.claude/worktrees/`
-   is ignored. A session that makes a worktree by its relative path while still inside another one gets exactly that.
+   is ignored. A session that makes a worktree by its relative path while still inside another one gets exactly that. When the inner one is
+   finished it goes like any other, and the outer one in the next run.
 3. It has no uncommitted work: `git status --porcelain` is empty. For Codex, ignored local files also keep a worktree,
-   except an ignored root `node_modules` directory. The Claude Code policy for ignored files is unchanged.
+   except an ignored root `node_modules` directory. In `.claude/worktrees/` ignored files (builds, caches, installed packages) keep
+   nothing, except the ones of «Files found nowhere else» below.
 4. Everything in it is merged: its HEAD commit is an ancestor of the default branch (`git merge-base --is-ancestor`). That
    covers branches and the detached `rev-*` worktrees. The base is `origin/<default_branch>` of `huddle.json`, then
    `origin/HEAD`, then `origin/master`; when none resolves, **nothing is removed**. With `staging_branch` set (§21) the base is `origin/<staging_branch>` and nothing else: an Issue's work is finished when it is merged into staging, and a fallback to the default branch would remove work that has not reached staging. A squash merge is not detected, so that
@@ -486,7 +489,7 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
   do not count, and a squash merge does. `clean` reads the 100 newest merged PRs/MRs in one call, only when a clean worktree
   could go this way, and then the head of each one that matches;
 - checks 1 to 3 hold: nothing uncommitted or untracked. Ignored files do not count, except in a Codex worktree, where check 3 still
-  keeps them;
+  keeps them, and except the files found nowhere else (below);
 - **no live session works in it**: it is not locked, no running `huddle wait` waits for the Issue its PR/MR closes, and neither the worktree
   (its HEAD reflog) nor the Issue's worker mark (§24) shows a sign of work in the last 15 minutes (signs older than the computer's last start do not count). The session
   that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does.
@@ -495,6 +498,19 @@ In any other case, also when the platform cannot be read or with `--no-fetch`, t
 run again right before each deletion, on a fresh list of all the worktrees. `git status` runs without git's optional index lock, so looking at a worktree never makes a
 commit there fail. After the merge, the session that worked the Issue leaves the worktree and runs `clean` from the main checkout, and so does the
 Coach's after `huddle land`.
+
+**Files found nowhere else (Issue #577).** Git calls a worktree clean although it holds two kinds of file that would be lost with it. Both keep it,
+in every way of removing it (early, after 24 hours, Codex) and in the last checks right before the deletion:
+
+- **an environment file** (`.env` or `.env.*`, in the root or in any subfolder, but never inside a `node_modules`) that git does not track and that
+  the main checkout does not have at the same path with the same bytes. An identical copy there does not keep the worktree. A link is not followed
+  out of the worktree: what it leads to is not lost, so it keeps nothing. A link in the main checkout that leads back into the worktree is not a copy;
+- **a hidden edit**: a tracked file marked `skip-worktree` or `assume-unchanged` whose content is not the committed one. `git status` never shows it.
+  What git itself converts on commit (line endings, a filter) is not an edit, and neither is a file that is not there (a sparse checkout).
+
+The reason names up to five files with their relative path, and how many more there are: `kept <path>: files found nowhere else: apps/web/.env (not in the main
+checkout)`. The content is only compared in memory: it is never printed, logged or stored. When the check fails, the worktree stays and the reason says
+so. It runs last, only on a worktree that would go, and does not enter `node_modules`, so a large one costs nothing. Any other ignored file goes with the folder.
 
 **How much space it gave back.** Each `removed` line and the last line say it («1 removed, 2 kept. Gave back about 420 MB.»), and the
 session repeats it in one line at the end of the Issue. The size is read with Node before deleting; a file with another hard link outside the folder

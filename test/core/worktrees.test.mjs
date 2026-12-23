@@ -1,7 +1,7 @@
 // docs/design.md §16: which worktrees are finished. Pure logic: git and the file system are replaced by plain functions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRACE_MS, normalizePath, parseWorktrees, planClean } from '../../lib/core/worktrees.mjs';
+import { GRACE_MS, normalizePath, parseIndex, parseWorktrees, planClean } from '../../lib/core/worktrees.mjs';
 
 const HOUR = 3600 * 1000;
 const NOW = Date.parse('2026-11-11T12:00:00Z');
@@ -251,7 +251,7 @@ test('a worktree with another one inside is kept, merged an hour ago or older th
     const result = byPath(plan([a, innerOf(a)], { touchedAt: () => NOW - hours * HOUR, mergedReview: () => true, isClean: (p) => { asked.push(p); return true; } }));
     assert.equal(result[a.path].remove, false, `${hours} h`);
     assert.match(result[a.path].reason, /another worktree is inside it: .*\/a\/\.claude\/worktrees\/b$/);
-    assert.deepEqual(asked, [], 'a cheap check: git is not asked');
+    assert.ok(!asked.includes(a.path), 'a cheap check: git is not asked');
   }
 });
 
@@ -270,4 +270,61 @@ test('`only` decides one worktree, and still sees the ones inside it', () => {
   const a = wt('a');
   assert.deepEqual(plan([a, wt('c')], { only: a.path }).map((r) => [r.path, r.remove]), [[a.path, true]]);
   assert.deepEqual(plan([a, innerOf(a)], { only: a.path }).map((r) => r.remove), [false]);
+});
+
+// --- Issue #577: a file found nowhere else keeps the folder ------------------------------------------------------------------------------
+
+test('a file found nowhere else keeps a worktree that would go, by both ways of removing, and is the reason that is said', () => {
+  const localOnly = () => 'files found nowhere else: .env';
+  assert.deepEqual(plan([wt('h1')], { localOnly })[0], { path: wt('h1').path, remove: false, reason: localOnly() });
+  assert.deepEqual(early({ localOnly }), { path: wt('h1').path, remove: false, reason: localOnly() });
+  const codexRoot = '/home/ana/.codex/worktrees';
+  assert.equal(early({ codexRoot, localOnly }, { path: `${codexRoot}/h1/app` }).reason, localOnly(), 'a hidden edit counts there too');
+});
+
+test('the folder is only read when every other check lets it go', () => {
+  const asked = [];
+  const localOnly = (p) => { asked.push(p); return null; };
+  for (const over of [{ isClean: () => false }, { isMerged: () => false, mergedReview: () => false }, { mergedReview: () => 'a session works in it' }]) early({ localOnly, ...over });
+  assert.deepEqual(asked, []);
+  assert.equal(early({ localOnly }).remove, true);
+  assert.deepEqual(asked, [wt('h1').path]);
+});
+
+test('parseIndex reads the tag, the mode, the blob and the path; a line it cannot read is an error, never «nothing hidden»', () => {
+  const sha = 'a'.repeat(40);
+  assert.deepEqual(parseIndex(`H 100644 ${sha} 0\ta.txt\0h 100755 ${sha} 0\tdir/with space\0S 120000 ${sha} 0\ttab\there\0s 160000 ${sha} 0\tline\nbreak\0`), [
+    { path: 'a.txt', mode: '100644', oid: sha, hidden: false },
+    { path: 'dir/with space', mode: '100755', oid: sha, hidden: true },
+    { path: 'tab\there', mode: '120000', oid: sha, hidden: true },
+    { path: 'line\nbreak', mode: '160000', oid: sha, hidden: true },
+  ]);
+  assert.deepEqual(parseIndex(''), []);
+  assert.throws(() => parseIndex('nonsense\0'));
+});
+
+test('a finished worktree under the .claude/worktrees of another registered worktree goes like any other; an unfinished one keeps the outer one', () => {
+  const a = wt('a');
+  const b = innerOf(a);
+  const done = byPath(plan([a, b]));
+  assert.equal(done[b.path].remove, true);
+  assert.match(done[a.path].reason, /another worktree is inside it/, 'the outer one goes in the next run');
+  assert.equal(plan([a])[0].remove, true);
+  for (const over of [{ isClean: (p) => p !== b.path }, { isMerged: (h) => h !== b.head }, { touchedAt: (p) => NOW - (p === b.path ? 1 : 48) * HOUR }, { localOnly: (p) => (p === b.path ? '.env' : null) }]) {
+    assert.deepEqual(plan([a, b], over).map((r) => r.remove), [false, false], String(Object.keys(over)));
+  }
+  assert.deepEqual(plan([a, { ...b, locked: true }]).map((r) => r.remove), [false, false]);
+  const elsewhere = { ...wt('x'), path: '/home/ana/elsewhere/x' };
+  const result = byPath(plan([elsewhere, innerOf(elsewhere)]));
+  assert.equal(result[innerOf(elsewhere).path].remove, true, 'the outer one may be anywhere, it is registered');
+  assert.match(result[elsewhere.path].reason, /outside/);
+  assert.match(plan([b])[0].reason, /outside/, 'the outer folder is not a registered worktree');
+  assert.match(plan([a, { ...b, path: `${b.path}/deep` }])[1].reason, /outside/, 'not directly under it');
+});
+
+test('a worktree inside a Codex one keeps the stricter rule for ignored files', () => {
+  const codexRoot = '/home/ana/.codex/worktrees';
+  const a = wt('a', { path: `${codexRoot}/a/app` });
+  const over = { codexRoot, hasProtectedIgnored: () => true };
+  assert.match(byPath(plan([a, innerOf(a)], over))[innerOf(a).path].reason, /ignored local files/);
 });
