@@ -60,7 +60,7 @@
     <article>
       <section id="roles">
         <h2>Roles</h2>
-        <p class="prose">Huddle has two roles. They are about people, not about the AI: every person has their own session, in Claude Code or OpenAI Codex, whichever they like. The Coach and the Players may mix the two tools at the same time, and one person can be both, on two plans. The sessions never talk to each other directly: they talk through GitHub or GitLab, with Issues, pull requests, comments and labels. Only design work still needs Claude Code. Every session chats with each person in their language from the first message, while the repo stays in English. To set up Codex (install, trust the hook, network access), see <a href="../get-started/#codex">get started in OpenAI Codex</a>. Not yet tried live in Codex: <code>/huddle-bug</code>, <code>/huddle-areas</code>, <code>/huddle-team</code>, several Issues in parallel, and GitLab.</p>
+        <p class="prose">Huddle has two roles. They are about people, not about the AI: every person has their own session, in Claude Code or OpenAI Codex, whichever they like. The Coach and the Players may mix the two tools at the same time, and one person can be both, on two plans. The sessions never talk to each other directly: they talk through GitHub or GitLab, with Issues, pull requests, comments and labels. Only design work still needs Claude Code. Every session chats with each person in their language from the first message, while the repo stays in English. To set up Codex (install, trust the hook, network access), see <a href="../get-started/#codex">get started in OpenAI Codex</a>. Not yet tried live in Codex: <code>/huddle-bug</code>, <code>/huddle-areas</code>, <code>/huddle-team</code>, several Issues in parallel, and GitLab. On macOS, the two install commands ran live in Codex, and a Player's watch woke its chat through <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#verified-macos-desktop-connection" target="_blank" rel="noopener">one special connection<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>. The whole way from an empty Mac to a first Issue has no record yet.</p>
         <div class="two">
           <div>
             <h3>Coach</h3>
@@ -131,10 +131,10 @@
           <li><strong>To change it, just ask:</strong> «use 8 at once», or «no limit». By hand it is <code>huddle limit 8</code>, and <code>huddle limit</code> alone shows it.</li>
           <li><strong>What it counts:</strong> each active Issue counts one, large or small, and each running review counts one. Work in review, paused, or waiting for a file, a decision or you uses no room.</li>
           <li><strong>What a high number costs:</strong> a high number can make the computer slow, and each Issue uses disk. With less than 5 GB of disk free, nothing new starts until there is room; what runs goes on.</li>
-          <li><strong>Claude Code and Codex have a cap of their own.</strong> When it is lower than your number, Huddle raises it for you.</li>
+          <li><strong>Claude Code and Codex have a cap of their own.</strong> When you choose a number above it, Huddle raises it for you.</li>
         </ul>
         <p class="prose">With <code>/huddle-play</code> alone, the Player's session works on as many assigned Issues as that number allows, each in a subagent with a clean context, and starts the next one when room frees. The Coach's watch does the same with the reviews, and still merges one at a time. Two Issues that share a file never run at once.</p>
-        <p class="prose">Each Issue also says its size: 1 small, 2 medium, 3 large. That is for planning, and it limits nothing. When an Issue is merged, Huddle removes its folder and gives the disk back.</p>
+        <p class="prose">Each Issue also says its size: 1 small, 2 medium, 3 large. That is for planning, and it limits nothing. When an Issue is merged, Huddle removes its folder and gives the disk back. A few stay for the next Issues, and one with unsaved work or its own <code>.env</code> file always stays.</p>
       </section>
 
       <section id="staging">
