@@ -220,7 +220,7 @@ test('the style sheet uses the approved dark tokens, accessible card text, visib
     for (const fg of ['ink', 'muted', 'link']) assertPair(fg, surface);
   }
   for (const surface of ['accent', 'accentBright', 'board-ink']) assertPair('on-accent', surface);
-  assertPair('board-ink', 'board-line'); // Copy on hover and active.
+  assertPair('board-ink', 'board-line');
   for (const fg of ['progress', 'done']) assertPair(fg, 'board');
   for (const fg of ['progress', 'changes', 'done']) assertPair(fg, 'surface');
   assert.match(css, /\.btn\.ghost\s*\{[^}]*color:\s*var\(--link\)/);
@@ -345,14 +345,14 @@ test('H27: the home page has the eight scenes, in order, and every scene has its
     assert.match(p, /<h[12][\s>]/, `scene ${order[i]} has no heading`);
     assert.ok(strip(p.split(/<footer/)[0]).length >= 150, `scene ${order[i]} has too little text in the HTML`);
   });
-  for (const s of ['Five Players, five Claude Code or Codex sessions', 'How it works in four steps', 'GitHub and GitLab', 'Install it in two commands', 'Questions people ask', 'The same commands everywhere', 'The Coach', "The Player's session"]) {
+  for (const s of ['Five Players, five Claude Code or Codex sessions', 'How it works in four steps', 'GitHub and GitLab', 'Install it with one prompt', 'Questions people ask', 'The same commands everywhere', 'The Coach', "The Player's session"]) {
     assert.ok(t.includes(s), `missing text «${s}»`);
   }
   // the label-flow scene has a text equivalent that names every stop and both side roads
   const flow = parts[2];
   assert.match(flow, /<ol[^>]*class="[^"]*road/, 'the label-flow scene needs a text list of the road');
   for (const l of ['ready', 'assigned', 'in progress', 'in review', 'merged', 'needs decision', 'changes requested']) assert.ok(flow.includes(l), `flow lacks ${l}`);
-  // the two install commands are real text in a <pre>, with a Copy button the script reveals and a live region
+  // the install prompt (Issue #567) is real text in a <pre>, with a Copy button the script reveals and a live region
   assert.match(parts[6], /<pre[\s\S]*claude plugin marketplace add SrProfessional\/Huddle[\s\S]*claude plugin install huddle@huddle[\s\S]*<\/pre>/);
   assert.match(parts[6], /<button[^>]*data-copy[^>]*\shidden\b/, 'Copy button, hidden until the script runs');
   assert.match(parts[6], /role="status"/, 'a live region to announce Copied');

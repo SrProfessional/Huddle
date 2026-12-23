@@ -5,14 +5,16 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const guide = read('docs/team-guide.md').split('## A mixed team: Claude Code and Codex')[1].split('\n## ')[0];
-const readme = read('README.md').split('### In OpenAI Codex')[1].split('\n### ')[0];
-const site = read('site/get-started/index.html').split('<h3 id="codex">In OpenAI Codex</h3>')[1].split('</section>')[0];
+// Issue #567: installing starts from one prompt, so the README and Get started keep only short steps by hand, and the watch rule is
+// next to the Coach's work instead of inside the install.
+const install = read('README.md').split('\n## Install\n')[1].split('\n## ')[0];
+const readme = install.split('### In OpenAI Codex')[1].split('\n### ')[0];
+const site = read('site/get-started/index.html');
 const macHeading = 'Set up Huddle on a Mac with Codex';
 const language = 'node ~/.codex/plugins/cache/huddle/huddle/*/bin/huddle language es';
 
 for (const [name, section, numberedStep] of [
   ['team guide', guide, /^\d+\. 🙋/m],
-  ['get-started page', site, /<ol[^>]*>[\s\S]*?<li>[^\n]*🙋/],
 ]) {
   test(`${name} gives numbered Mac setup instructions through the first Codex chat`, () => {
     const [, steps] = section.split(macHeading);
@@ -31,6 +33,13 @@ for (const [name, section, numberedStep] of [
   });
 }
 
+test('the get-started page gives the Mac tools by hand, then goes on with the Codex install', () => {
+  const steps = site.split(macHeading)[1].split('</ol>')[0];
+  assert.match(steps, /Homebrew[\s\S]*brew install node gh git[\s\S]*gh auth login[\s\S]*npm install -g @openai\/codex[\s\S]*href="#codex-install"/);
+  const codex = site.split('id="codex-install"')[1].split('id="mac-codex"')[0];
+  assert.match(codex, /codex plugin marketplace add SrProfessional\/Huddle[\s\S]*codex plugin add huddle@huddle[\s\S]*\/hooks[\s\S]*SessionStart[\s\S]*\/exit[\s\S]*new chat/);
+});
+
 for (const [name, section] of [['README', readme], ['team guide', guide], ['get-started page', site]]) {
   test(`${name} gives the Coach the one-watch rule for two computers`, () => {
     const text = section.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
@@ -42,5 +51,5 @@ for (const [name, section] of [['README', readme], ['team guide', guide], ['get-
 }
 
 test('the README sends Mac users to the numbered setup', () => {
-  assert.match(readme, /docs\/team-guide\.md#set-up-huddle-on-a-mac-with-codex/);
+  assert.match(install, /docs\/team-guide\.md#set-up-huddle-on-a-mac-with-codex/);
 });

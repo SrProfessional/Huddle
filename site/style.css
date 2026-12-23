@@ -239,6 +239,12 @@ details[open] summary::after { transform: rotate(45deg); }
 details > :not(summary) { max-width: var(--measure); }
 details p:last-child { margin-bottom: 1.2rem; }
 
+/* Install by hand (Issue #567): wide enough for the tabs, and its link target clears the top of the window */
+.by-hand { max-width: 52rem; margin-top: 2rem; }
+.by-hand > :not(summary) { max-width: none; }
+.by-hand > .prose { max-width: var(--measure); }
+.by-hand[open] { padding-bottom: 1rem; }
+
 /* Inner pages */
 .page-head { padding-block: clamp(2.5rem, 7vw, 5rem) 1rem; }
 .page-head h1 { font-size: clamp(2.2rem, 5.5vw, 3.8rem); max-width: 18ch; }
@@ -438,7 +444,7 @@ html.lenis, html.lenis body { height: auto; }
 .same { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.15rem; color: var(--link); text-align: center; }
 .is-active .mark, .is-active .same { will-change: transform, opacity; }
 
-/* 7. Install: a terminal that types its own commands */
+/* 7. Install: the prompt to paste, with its copy button (js/copy.js) */
 .terminal {
   background: var(--board);
   color: var(--board-ink);
@@ -446,7 +452,7 @@ html.lenis, html.lenis body { height: auto; }
   border-radius: 24px;
   overflow: hidden;
   max-width: 46rem;
-  margin: 0 0 1.5rem;
+  margin: 1.5rem 0;
   box-shadow: 0 26px 50px -30px rgb(0 0 0 / 0.78);
 }
 .term-bar { position: relative; display: flex; align-items: center; gap: 0.9rem; height: 2.7rem; padding-inline: 1rem; border-bottom: 1px solid var(--board-line); }
@@ -457,30 +463,21 @@ html.lenis, html.lenis body { height: auto; }
 .copy {
   position: absolute;
   right: 0.6rem;
-  top: 0.4rem;
+  top: 0.3rem;
+  min-height: 2.1rem;
   font-family: var(--display);
   font-weight: 700;
   font-size: 0.85rem;
-  color: var(--board-ink);
-  background: transparent;
-  border: 1px solid var(--board-line);
+  color: var(--on-accent);
+  background: var(--accentBright);
+  border: 0;
   border-radius: 999px;
-  padding: 0.22rem 0.9rem;
+  padding: 0.22rem 1rem;
   cursor: pointer;
 }
-.copy:hover, .copy:focus-visible, .copy:active { background: var(--board-line); }
+.copy:hover, .copy:active { background: var(--board-ink); }
 .terminal pre { background: none; border: 0; border-radius: 0; margin: 0; color: inherit; padding: 1.2rem 1.3rem 1.3rem; }
-.prompt { color: var(--link); user-select: none; }
-.tl { position: relative; display: inline-block; }
-.tl-mask {
-  position: absolute;
-  inset: 0 -0.3ch 0 0;
-  background: var(--board);
-  border-left: 2px solid var(--board-accent);
-  transform: scaleX(0);
-  transform-origin: 100% 50%;
-}
-.is-active .tl-mask { will-change: transform; }
+.terminal .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 8. Final call */
 .final { margin-top: clamp(3rem, 8vw, 5rem); padding-top: clamp(2.5rem, 6vw, 4rem); border-top: 1px solid var(--line); }
@@ -509,7 +506,6 @@ html.lenis, html.lenis body { height: auto; }
   summary::after { transition: none; }
   .hero h1 .w, .hero .actions, .hero-layers { animation: none; }
   .deco { animation: none; transition: none; }
-  .tl-mask { display: none; }
 }
 
 /* Shared label colours for the dashboard-style status pills. */
