@@ -158,7 +158,7 @@ test('the first-day guide and the PDFs name the doctor lines that exist and ask 
 });
 
 test('the CHANGELOG has the line of the install prompt, and the design says that installing starts from it', () => {
-  const unreleased = raw('CHANGELOG.md').split('\n## [Unreleased]\n')[1].split('\n## [')[0];
+  const unreleased = raw('CHANGELOG.md').split('\n## [Unreleased]\n')[1].split('\n## [1.0.16]')[0];
   assert.match(unreleased, /- Installing Huddle starts from one prompt \(Issue #567\): paste it into Claude Code or Codex and the AI does every step\./);
   assert.match(unreleased, /Issue #573/);
   assert.match(said(raw('docs/design.md')), /Installing starts from one prompt \(Issue #567\)/);
