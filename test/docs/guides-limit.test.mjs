@@ -21,13 +21,25 @@ const PROMPT = /## Install\n[\s\S]*?```text\n(Install Huddle [\s\S]*?)\n```/.exe
 for (const f of GUIDES) {
   test(`${f}: one limit, what it counts, how to change it by asking, and what a high number costs`, () => {
     const t = text(f);
-    assert.match(t, /how many Issues (?:may )?(?:run|work)[^.]*on (?:your|this) computer[^.]*reviews/i, 'what it counts');
+    assert.match(t, /how many Issues (?:may )?(?:run|work)[^.]*on (?:your|this) computer, in each repo, and, apart, how many reviews/i, 'what it counts, in each repo');
     assert.match(t, /recommends (?:a number|one) for your computer/i, 'the recommended number');
     assert.match(t, /ask[^.]*«use 8 at once»/i, 'how to change it');
     assert.match(t, /high number[^.]*slow[^.]*disk/i, 'slow computer and full disk');
-    assert.match(t, /cap of (?:its|their) own[^.]*\.[^.]*Huddle raises it/i, 'the cap of the tool');
+    assert.match(t, /cap of their own\. When you choose a number above it[^.]*, Huddle raises it/i, 'the cap of the tool goes up when the person chooses a number');
+    assert.doesNotMatch(t, /When it is lower[^.]*, Huddle raises it/i, 'with the recommended number nothing is raised');
   });
 }
+
+test('no sentence gives the number of Issues on a computer without saying that it is for each repo', () => {
+  for (const f of [...GUIDES, 'site/index.html', 'site/install.md', 'docs/gitlab.md', 'huddle.schema.json']) {
+    for (const s of text(f).split(/(?<=[.!?]) /)) if (/how many (?:Issues|subagents|reviews)[^.]*on (?:your|this|the) computer/i.test(s)) assert.match(s, /in each repo/i, `${f}: ${s.slice(-200)}`);
+  }
+});
+
+test('the team guide says that the recommended number raises no cap, and how to raise it', () => {
+  const part = said(raw('docs/team-guide.md').split('\n## How many Issues at once\n')[1].split('\n## ')[0]);
+  assert.match(part, /With the recommended number[^.]*huddle limit reset[^.]*Huddle changes no cap: huddle limit says when one is lower, and choosing that same number[^.]*raises it/i);
+});
 
 test('no guide teaches effort points, a capacity or a count of sessions as the limit', () => {
   for (const f of [...GUIDES, 'site/index.html', 'docs/gitlab.md', 'site/install.md']) {
@@ -79,7 +91,18 @@ test('the README, the team guide and the website say the same about what was not
     assert.ok(t.includes(LINE), f);
     assert.equal((t.match(/not yet tried live/gi) || []).length, 1, `${f}: said once`);
   }
-  for (const f of ['README.md', 'docs/team-guide.md']) assert.match(text(f), /from an empty Mac to a first Issue has no record/i, f);
+  for (const f of ['README.md', 'docs/team-guide.md', 'site/how-it-works/index.html']) {
+    assert.match(text(f), /On macOS,? the two install commands ran live in Codex, and a Player's watch woke its chat through .{0,80}one special connection.{0,80}the whole way from an empty Mac to a first Issue has no record yet/i, `${f}: what ran live on macOS`);
+  }
+});
+
+test('every page that says that the folder of a finished Issue goes also says that a few stay', () => {
+  for (const f of [...GUIDES, 'site/index.html', 'site/install.md', 'docs/gitlab.md']) {
+    for (const m of text(f).matchAll(/(?:Huddle removes (?:its|that|the) folder|worktrees are cleaned once|Removes the folders)/gi)) {
+      assert.match(text(f).slice(m.index, m.index + 450), /a few (?:of them )?stay for the next Issues/i, `${f}: ${m[0]}`);
+    }
+  }
+  assert.match(text('site/how-it-works/index.html'), /unsaved work or its own \.env file always stays/i);
 });
 
 test('the first-day guide, the team guide and both PDFs give the install prompt of the README, word for word, before any step by hand', () => {
