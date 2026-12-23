@@ -141,8 +141,11 @@ test('replaceFile tries again while another program holds the file, and a failur
 }));
 
 test('several sessions that set the number at once leave one whole file with one of their numbers', () => inTemp(async (dir) => {
+  // An empty PATH: the real `claude` and `codex` are never found, so never run (Issue #571).
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^path$/i.test(key))), PATH: path.join(dir, 'no-commands') };
+  Object.assign(env, { HOME: dir, USERPROFILE: dir, CODEX_HOME: path.join(dir, '.codex'), CLAUDE_CONFIG_DIR: path.join(dir, '.claude') });
   const huddle = (...args) => new Promise((resolve) => {
-    const child = spawn(process.execPath, [BIN, 'limit', ...args], { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir, CODEX_HOME: path.join(dir, '.codex'), CLAUDE_CONFIG_DIR: path.join(dir, '.claude') }, windowsHide: true });
+    const child = spawn(process.execPath, [BIN, 'limit', ...args], { cwd: dir, env, windowsHide: true });
     let text = '';
     child.stdout.on('data', (d) => { text += d; });
     child.stderr.on('data', (d) => { text += d; });
