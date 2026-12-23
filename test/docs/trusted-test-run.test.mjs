@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { run } from '../../lib/cli/run.mjs';
+import { promptOf } from '../../lib/core/review-requests.mjs';
+import { harness } from '../cli/harness.mjs';
 
 const raw = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8');
 /** The text from `from` up to the next `to`, on one line; both must exist, so a renamed section fails here and not silently. */
@@ -120,4 +123,57 @@ test('the old rule is gone from every skill and from the design, not left next t
   }
 });
 
-test('the CHANGELOG names it', () => assert.match(raw('CHANGELOG.md'), /Issue #560/));
+// Issue #562: the texts that tell a Coach or a Player about the tests of a review say the same rule.
+const RECORD = /«Ready for review again» with the counts and the `Tested head:` and `Tested base:` lines, as \/huddle-play defines them/;
+const guideStep = (n) => part('docs/team-guide.md', `\n${n}. `, n === 6 ? '\n## Who does each step' : `\n${n + 1}. `);
+
+for (const gitlab of [false, true]) {
+  test(`[${gitlab ? 'gitlab' : 'github'}] the watch's «update the branch» request asks for the full suite after the merge and for the record`, async () => {
+    let rounds = 0;
+    const h = harness({
+      gitlab,
+      setup: (w) => {
+        w.issue({ number: 42, title: 'Add login form', body: '## Depends on\n\n- None\n', assignees: ['ana'], reviews: [51] });
+        w.review({ number: 51, head: 'aaa111', base: 'main', mergeable: 'CONFLICTING' });
+      },
+      sleep: async () => { rounds += 1; if (rounds >= 1) throw new Error('stop'); },
+    });
+    h.ctx.updateCachePath = '/data/huddle-update.json';
+    await run(['queue', '--wait', '300'], h.ctx).catch(() => {});
+    for (const n of [51, 42]) {
+      const asked = h.world.commentsOf(n).filter((c) => /update the branch/.test(c.body));
+      assert.equal(asked.length, 1, `one request on #${n}`);
+      const prompt = promptOf(asked[0].body);
+      assert.match(prompt, RECORD);
+      assert.match(prompt, /git merge origin\/main\. Resolve the conflicts, commit the merge, run the full suite once, push/);
+    }
+  });
+}
+
+test('the huddle-decide prompt template asks for the record', () => {
+  assert.match(part('skills/huddle-decide/SKILL.md', '\n3. Post the answer on the Issue', '\n4. Right after posting'), RECORD);
+});
+
+test('the team guide: the Player records the tested head and base, in the PR/MR and in «Ready for review again»', () => {
+  for (const n of [4, 6]) {
+    assert.match(guideStep(n), /`Tested head:`/, `step ${n}`);
+    assert.match(guideStep(n), /`Tested base:`/, `step ${n}`);
+  }
+  assert.match(guideStep(4), /the commit the full suite ran on/);
+  assert.match(guideStep(4), /the base commit merged into it/);
+});
+
+test('the team guide: the Coach trusts that run and repeats only what the base changed', () => {
+  const t = guideStep(5);
+  assert.match(t, /trusts the Player's recorded run and repeats no tests/);
+  assert.match(t, /base changed.*only the affected tests/);
+  assert.match(t, /full suite only when the record is missing, does not match or shows a failure, or when it cannot tell which tests are affected/);
+  assert.match(t, /your project's own `CLAUDE\.md`, outside the Huddle block, wins/);
+  assert.match(t, /Issue #560/);
+  assert.doesNotMatch(t, /about to approve, runs the full suite/);
+});
+
+test('the CHANGELOG names it', () => {
+  assert.match(raw('CHANGELOG.md'), /Issue #560/);
+  assert.match(raw('CHANGELOG.md'), /Issue #562/);
+});
