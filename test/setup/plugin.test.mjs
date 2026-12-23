@@ -14,10 +14,10 @@ const frontmatter = (text) => {
   return Object.fromEntries(m[1].split(/\r?\n/).map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
 };
 
-test('hooks.json runs `huddle hook` on startup and resume, with a timeout of 45 s', () => {
+test('hooks.json runs `huddle hook` on startup, resume and /clear, with a timeout of 45 s', () => {
   const entries = JSON.parse(read('hooks/hooks.json')).hooks.SessionStart;
   assert.equal(entries.length, 1);
-  assert.equal(entries[0].matcher, 'startup|resume');
+  assert.equal(entries[0].matcher, 'startup|resume|clear');
   const [h] = entries[0].hooks;
   assert.equal(h.type, 'command');
   assert.match(h.command, /\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/huddle" hook$/);
