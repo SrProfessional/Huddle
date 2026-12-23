@@ -161,11 +161,12 @@ test('a resume waits for a capacity that is full, and for an open dependency', a
       w.comment(720, request(7200));
     },
   });
+  h.ctx.writeFile('/home/.huddle/limit.json', '{"limit":1}');
   assert.equal(await run(['next', '--json'], h.ctx), 0);
   const r = JSON.parse(h.text());
   assert.deepEqual(r.resume, []);
   const why = Object.fromEntries(r.wait.map((w) => [w.issue, w.why]));
-  assert.match(why[71], /resume later: no room: 6 of 5 points in use, it needs 3/);
+  assert.match(why[71], /resume later: waits only for room: one at a time here/);
   assert.match(why[72], /resume after #99: it depends on it/);
 });
 

@@ -42,14 +42,14 @@ test('breaking a circle drops only its own link: the older Issue keeps waiting f
 });
 
 test('a dependency or capacity wait is untouched: schedule still reports its why, with no clash', () => {
-  const r = schedule({ active: [{ number: 1, body: body(3, ['a']) }], candidates: [{ number: 2, body: body(3, ['b']) }], capacity: 5 });
+  const r = schedule({ active: [{ number: 1, body: body(3, ['a']) }], candidates: [{ number: 2, body: body(3, ['b']) }], limit: 1 });
   assert.equal(r.wait[0].clash, undefined);
-  assert.match(r.wait[0].why, /no room/);
+  assert.match(r.wait[0].why, /waits only for room/);
 });
 
 test('schedule: an active Issue marked fileWait uses no points but still holds its files', () => {
   const r = schedule({ active: [{ number: 5, body: body(3, ['a.mjs']), fileWait: true }], candidates: [{ number: 6, body: body(3, ['b.mjs']) }, { number: 7, body: body(2, ['a.mjs']) }], capacity: 5 });
-  assert.equal(r.used, 3, 'only the start of #6 counts');
+  assert.equal(r.used, 1, 'only the start of #6 counts');
   assert.deepEqual(r.start.map((i) => i.number), [6]);
   assert.match(r.wait.find((w) => w.issue === 7).why, /shares a\.mjs with #5/);
 });

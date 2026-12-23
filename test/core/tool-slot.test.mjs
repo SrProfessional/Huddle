@@ -78,10 +78,10 @@ test('schedule: a resume is held by the tool rule only when it needs the tool it
   assert.deepEqual(nums(s.start), [4, 6]);
 });
 
-test('schedule: the tool Issue counts only its effort, and another login is not affected', () => {
+test('schedule: the tool Issue counts one like any other, and another login is not affected', () => {
   const big = { number: 5, title: 'big', body: body(XCODE, 3, ['z.mjs']) };
   const s = schedule({ active: [{ ...issue(3), forLogin: 'bo' }], candidates: [big], capacity: 5 });
-  assert.equal(s.used, 3);
+  assert.equal(s.used, 1);
   assert.deepEqual(nums(s.start), [5]);
 });
 

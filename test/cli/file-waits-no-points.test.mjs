@@ -34,14 +34,14 @@ for (const gitlab of [false, true]) {
     const r = await next(mk(world({ gitlab }), { gitlab }), '--json');
     assert.deepEqual(r.resume.map((x) => x.issue), [40], 'the holder resumes');
     assert.deepEqual(r.waitsForFiles, [{ issue: 41, file: 'same.mjs', holder: 40, effort: 2 }]);
-    assert.equal(r.used, 2, '#41 does not count: only the holder does');
+    assert.equal(r.used, 1, '#41 does not count: only the holder does');
     assert.deepEqual(r.start.map((x) => x.issue), [60], '#60 fits in the points #41 would have held');
     assert.match(r.wait.find((w) => w.issue === 41).why, /resume after #40: both touch same\.mjs/, 'it keeps its reason in the waits (and in the stalled block)');
   });
 
   test(`${on}: next in words says «waits for files»`, async () => {
     const t = await next(mk(world({ gitlab }), { gitlab }));
-    assert.match(t, /Capacity: 5 points, 2 in use\./);
+    assert.match(t, /Limit: 2 at once on this computer \(the recommended number\), 1 in use, room for 1\./);
     assert.match(t, /waits for files: #41 \(same\.mjs, #40\)/);
   });
 
@@ -49,19 +49,21 @@ for (const gitlab of [false, true]) {
     const r = await next(mk(world({ holder: 'review', gitlab }), { gitlab }), '--json');
     assert.deepEqual(r.waitsForFiles, []);
     assert.deepEqual(r.resume.map((x) => x.issue), [41]);
-    assert.equal(r.used, 2, 'its own points count now');
+    assert.equal(r.used, 1, 'it counts now');
   });
 
   test(`${on}: a wait for a dependency or for capacity counts as before`, async () => {
-    const r = await next(mk((w) => {
+    const h = mk((w) => {
       w.issue({ number: 70, title: 'Running', body: body(3, ['a.mjs']), assignees: ['ana'], labels: ['in progress'] });
       w.issue({ number: 71, title: 'Needs room', body: body(3, ['b.mjs']), assignees: ['ana'], labels: ['assigned'] });
       w.issue({ number: 72, title: 'Waits dep', body: body(1, ['c.mjs'], '- #99'), assignees: ['ana'], labels: ['blocked'] });
       w.issue({ number: 99, title: 'Open dep', body: body(1, ['q.mjs']), assignees: ['luis'], labels: ['assigned'] });
-    }, { gitlab }), '--json');
+    }, { gitlab });
+    h.ctx.writeFile('/home/.huddle/limit.json', '{"limit":1}');
+    const r = await next(h, '--json');
     assert.deepEqual(r.waitsForFiles, []);
-    assert.equal(r.used, 3);
-    assert.match(r.wait.find((w) => w.issue === 71).why, /no room/);
+    assert.equal(r.used, 1);
+    assert.match(r.wait.find((w) => w.issue === 71).why, /waits only for room/);
     assert.equal(r.wait.find((w) => w.issue === 72).why, 'waits for #99');
   });
 
