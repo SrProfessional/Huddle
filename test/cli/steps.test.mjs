@@ -122,7 +122,7 @@ for (const gitlab of [false, true]) {
     const resumeOf = (h) => mine(5, h).at(-1).body;
     assert.equal(resumeOf(viaSteps), resumeOf(viaPause), 'the very same resume comment');
     assert.match(resumeOf(viaSteps), /<!-- huddle-resumed -->/);
-    assert.match(viaSteps.text(), /#5 is back in play: it counts for its Player's capacity again\./, 'the same line as huddle pause --off');
+    assert.match(viaSteps.text(), /#5 is back in play: it uses room again when it runs\./, 'the same line as huddle pause --off');
     assert.match(mine(5, viaSteps).at(-2).body, /<!-- huddle-step-done:2 -->/, 'the step closes first, then the Issue resumes');
     assert.deepEqual(viaSteps.world.labelsOf(5), ['in progress']);
     assert.deepEqual(viaPause.world.labelsOf(5), ['waits for you'], 'pause --off alone leaves its steps waiting for the person (Issue #538)');
