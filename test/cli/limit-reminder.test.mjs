@@ -216,7 +216,7 @@ test('the Player and the Coach say the number when work waits only for room, and
   }
   const par = read('skills/huddle-play/parallel.md');
   assert.match(par, /`room: true`/);
-  assert.match(par, /huddle limit <n>` \(or `none`\) yourself/);
+  assert.match(par, /bin\/huddle\" limit <n>` \(or `none`\) yourself/);
   assert.match(par, /twice `recommended`/);
 });
 

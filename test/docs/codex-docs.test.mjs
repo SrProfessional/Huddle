@@ -144,7 +144,7 @@ test('Codex Player: no silent sequential fallback when subagents cannot run in t
 
 test('the Codex Player rule is also in huddle-play SKILL.md (Issue #404)', () => {
   const s = raw('skills/huddle-play/SKILL.md').replace(/\s+/g, ' ');
-  assert.match(s, /`\$huddle-play` with no number[^.]*one subagent per Issue[^.]*capacity[^.]*in parallel/i);
+  assert.match(s, /`\$huddle-play` with no number[^.]*one subagent per Issue[^.]*`huddle limit`[^.]*in parallel/i);
 });
 
 test('Codex Coach: the watch and /huddle-review review independent PRs in parallel, one subagent per PR, merges stay ordered (Issue #404)', () => {
