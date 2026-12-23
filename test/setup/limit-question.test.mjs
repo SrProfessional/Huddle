@@ -37,5 +37,7 @@ test('/huddle-setup and /huddle-update ask it as a multiple choice, only when no
     assert.match(t, /`AskUserQuestion`/, name);
     assert.match(t, /the recommended one too/, name);
     assert.match(t, /never holds? up the (setup|update)/, name);
+    assert.match(t, /In Codex run both commands \(this one and that of the choice\) outside the sandbox \(approve it when Codex asks: they write in the home folder\)/, name);
+    assert.match(t, /`notRecorded`, do what it says first; ask the person only once/, name);
   }
 });
