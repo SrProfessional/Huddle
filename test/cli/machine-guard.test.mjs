@@ -299,8 +299,9 @@ test("a review told before the disk filled up comes back with the room, and one 
   };
   const h = computer({ me: COACH, pc: { repo: 2 }, setup, rounds: [(_, s) => { s.repo = 50; }] });
   await h.cli('role', 'coach');
-  const { out } = await h.cli('queue', '--wait', '300', '--seen', '51@a1b2c3d,52@bbb2222,#47');
-  assert.deepEqual(JSON.parse(out).waiting.map((w) => w.pr), [51]);
+  const wait = ['queue', '--wait', '300', '--seen', '51@a1b2c3d,52@bbb2222,#47'];
+  assert.deepEqual(JSON.parse((await h.cli(...wait)).out).waiting, [], 'first the stop itself');
+  assert.deepEqual(JSON.parse((await h.cli(...wait)).out).waiting.map((w) => w.pr), [51]);
 });
 
 test('--anyway wakes the wait too, and a conflict is still sent back to its Player while the disk is almost full', async () => {
@@ -311,10 +312,111 @@ test('--anyway wakes the wait too, and a conflict is still sent back to its Play
     await run(['limit', '--anyway'], { ...hh.ctx, out: () => {} });
   }] });
   await h.cli('role', 'coach');
+  assert.deepEqual(JSON.parse((await h.cli('queue', '--wait', '300', '--seen', '#47')).out).waiting, [], 'first the stop itself');
   const { out } = await h.cli('queue', '--wait', '300', '--seen', '#47');
   assert.deepEqual(JSON.parse(out).waiting.map((w) => w.pr), [51]);
   assert.match(h.world.commentsOf(52).map((c) => c.body).join('\n'), /update the branch/i);
   assert.deepEqual(asked, [1], 'in the round with little disk, not later');
+});
+
+// --- the Coach's wait says the stop itself, once (review of PR #584) ------------------------------------------------------------------------
+
+const oneReview = (w) => { w.issue({ number: 42, title: 'Login form', body: body({ files: ['l.mjs'] }), assignees: ['ana'], labels: ['in review'], reviews: [51] }); w.review({ number: 51, head: 'a1b2c3d' }); };
+const WAIT = ['queue', '--wait', '300'];
+/** One run of the wait that goes through `rounds` and then ends: what it printed. */
+const quietly = async (h, ...args) => { const before = h.slept(); await h.cli(...WAIT, ...args).catch(() => {}); return { out: h.text(), rounds: h.slept() - before }; };
+
+test("the disk fills up while the Coach's wait runs and a review comes: the session is told once, with the space and how to go on", async () => {
+  const h = computer({ me: COACH, pc: { repo: 50 }, rounds: [(hh, s) => { s.repo = 3; oneReview(hh.world); }] });
+  await h.cli('role', 'coach');
+  const { code, out } = await h.cli(...WAIT);
+  assert.equal(code, 0);
+  assert.equal(h.slept(), 1);
+  const told = JSON.parse(out);
+  assert.deepEqual([told.waiting, told.computer.holds, told.computer.freeGb], [[], true, 3], 'the stop, and no review to start');
+  assert.match(told.computer.why, /only 3 GB of disk is free.*huddle clean.*huddle limit --anyway/);
+  h.state.repo = 2.4;
+  assert.equal((await quietly(h)).out, '', 'the wait starts again with no new key: quiet');
+  h.world.issue({ number: 43, title: 'Another', body: body({ files: ['m.mjs'] }), assignees: ['ana'], labels: ['in review'], reviews: [52] });
+  h.world.review({ number: 52, head: 'bbb2222' });
+  assert.equal((await quietly(h)).out, '', 'one more held review is the same stop');
+  h.state.repo = 60;
+  assert.deepEqual(JSON.parse((await h.cli(...WAIT)).out).waiting.map((w) => w.pr), [51, 52], 'the held reviews still come, once, with the room');
+});
+
+test('free space that goes back and forth around 5 GB does not repeat the stop; one that comes after clear room is told again', async () => {
+  const h = computer({ me: COACH, pc: { repo: 4.9 }, setup: oneReview });
+  await h.cli('role', 'coach');
+  assert.equal(JSON.parse((await h.cli(...WAIT)).out).computer.freeGb, 4.9);
+  h.state.repo = 5.1;
+  assert.deepEqual(JSON.parse((await h.cli(...WAIT)).out).waiting.map((w) => w.pr), [51]);
+  for (const repo of [4.9, 5.1, 4.9]) {
+    h.state.repo = repo;
+    h.state.t += 5 * 60 * 1000;
+    assert.doesNotMatch((await quietly(h, '--seen', '51@a1b2c3d')).out, /"holds": true/, String(repo));
+  }
+  // The stop is over with 10 GB free, or after an hour with room: the next one is a new stop.
+  for (const [repo, minutes] of [[10, 0], [6, 61]]) {
+    h.state.repo = repo;
+    await quietly(h, '--seen', '51@a1b2c3d');
+    h.state.t += minutes * 60 * 1000;
+    await quietly(h, '--seen', '51@a1b2c3d');
+    h.state.repo = 4;
+    assert.equal(JSON.parse((await h.cli(...WAIT, '--seen', '51@a1b2c3d')).out).computer.holds, true, `${repo} GB, ${minutes} minutes`);
+  }
+});
+
+test('with no review held, or while --anyway runs, the wait says nothing of the disk; when --anyway ends the stop is told', async () => {
+  const none = computer({ me: COACH, pc: { repo: 3 }, setup: free(1), rounds: [() => {}, () => {}] });
+  await none.cli('role', 'coach');
+  assert.deepEqual(await quietly(none), { out: '', rounds: 3 });
+  const h = computer({ me: COACH, pc: { repo: 3 }, setup: oneReview });
+  await h.cli('role', 'coach');
+  await h.cli('limit', '--anyway');
+  const review = JSON.parse((await h.cli(...WAIT)).out);
+  assert.deepEqual([review.waiting.map((w) => w.pr), review.computer], [[51], undefined]);
+  assert.equal((await quietly(h, '--seen', '51@a1b2c3d')).out, '');
+  h.state.t += 24 * HOUR;
+  assert.equal(JSON.parse((await h.cli(...WAIT, '--seen', '51@a1b2c3d')).out).computer.holds, true);
+  await h.cli('limit', '--anyway');
+  await quietly(h, '--seen', '51@a1b2c3d');
+  h.state.t += 24 * HOUR;
+  assert.equal(JSON.parse((await h.cli(...WAIT, '--seen', '51@a1b2c3d')).out).computer.holds, true, 'a stop told before --anyway does not silence the one after it');
+});
+
+test('a decision told while the disk holds a review already carries the stop, so it is not told a second time', async () => {
+  const h = computer({ me: COACH, pc: { repo: 3 }, setup: reviewAndDecision() });
+  await h.cli('role', 'coach');
+  const first = JSON.parse((await h.cli(...WAIT)).out);
+  assert.deepEqual([numbers(first.waiting), first.computer.holds], [[47], true]);
+  assert.equal((await quietly(h, '--seen', '#47')).out, '');
+});
+
+test("the detached Codex watch queues the stop once, in words, and tries again when the message could not be queued", async () => {
+  for (const resumed of [true, false]) {
+    const queued = [];
+    let fails = 1;
+    const h = computer({ me: COACH, pc: { repo: 50 }, session: { tool: 'codex', id: 'T9' }, rounds: [(hh, s) => { s.repo = 3; oneReview(hh.world); }, () => {}, () => {}] });
+    h.ctx.codexThread = 'T9';
+    h.ctx.codexQueue = (thread, message) => { if (fails-- > 0) return { queued: false, error: 'busy' }; queued.push([thread, message]); return { queued: true, resumed }; };
+    await h.cli('role', 'coach');
+    const worker = [...WAIT, '--codex-thread', 'T9'];
+    await h.cli(...worker).catch(() => {});
+    assert.equal(queued.length, 1, 'the failed one was tried again');
+    assert.equal(queued[0][0], 'T9');
+    assert.match(queued[0][1], /only 3 GB of disk is free.*huddle limit --anyway.*Run \$huddle-watch/);
+    assert.doesNotMatch(queued[0][1], /seen keys: \)/);
+    await h.cli(...worker).catch(() => {});
+    assert.equal(queued.length, 1, 'a new run of the watch does not repeat it');
+  }
+});
+
+test('a record that a full disk does not let write never silences the stop', async () => {
+  const h = computer({ me: COACH, pc: { repo: 0 }, setup: oneReview });
+  await h.cli('role', 'coach');
+  const write = h.ctx.writeFile;
+  h.ctx.writeFile = (file, text) => { if (/\.(held|disk)$/.test(file)) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); return write(file, text); };
+  assert.equal(JSON.parse((await h.cli(...WAIT)).out).computer.holds, true);
 });
 
 // --- «waits for you» uses no room --------------------------------------------------------------------------------------------------------
