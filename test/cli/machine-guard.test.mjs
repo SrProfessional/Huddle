@@ -349,6 +349,8 @@ test('free space that goes back and forth around 5 GB does not repeat the stop; 
   await h.cli('role', 'coach');
   assert.equal(JSON.parse((await h.cli(...WAIT)).out).computer.freeGb, 4.9);
   h.state.repo = 5.1;
+  assert.equal((await quietly(h)).out, '', 'back above 5 GB, but not by the margin: the review stays held');
+  h.state.repo = 6;
   assert.deepEqual(JSON.parse((await h.cli(...WAIT)).out).waiting.map((w) => w.pr), [51]);
   for (const repo of [4.9, 5.1, 4.9]) {
     h.state.repo = repo;
@@ -417,6 +419,86 @@ test('a record that a full disk does not let write never silences the stop', asy
   const write = h.ctx.writeFile;
   h.ctx.writeFile = (file, text) => { if (/\.(held|disk)$/.test(file)) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); return write(file, text); };
   assert.equal(JSON.parse((await h.cli(...WAIT)).out).computer.holds, true);
+});
+
+// --- small findings of the review of PR #584 (Issue #571) ------------------------------------------------------------------------------------
+
+test('a disk that moves around 5 GB does not start the same Issue again and again: held work starts with 6 GB free', async () => {
+  const h = computer({ pc: { repo: 5.4 }, setup: free(1) });
+  const start = async (repo) => { h.state.repo = repo; const r = await h.json('next'); return [numbers(r.start), r.computer.holds]; };
+  assert.deepEqual(await start(5.4), [[10], false], 'nothing was held: 5 GB are enough');
+  assert.deepEqual(await start(4.9), [[], true]);
+  for (const repo of [5.1, 4.9, 5.99]) assert.deepEqual(await start(repo), [[], true], String(repo));
+  const r = await h.json('next');
+  assert.match(r.computer.why, /only 5\.9 GB of disk is free.*it was under 5 GB.*starts again with 6 GB.*huddle limit --anyway/);
+  assert.match(r.wait[0].why, /^waits for disk space: .*6 GB/);
+  assert.match((await h.cli('status')).out, /^⚠ disk: only 5\.9 GB/m, 'status says the same as next');
+  assert.deepEqual(await start(6), [[10], false]);
+  assert.deepEqual(await start(5.4), [[10], false], 'the hold ended, so 5 GB are enough again');
+});
+
+test('the waits wake once for work held by a disk that goes back and forth around 5 GB', async () => {
+  const running = (w) => { w.issue({ number: 1, title: 'Runs', body: body({ files: ['a.mjs'] }), assignees: ['ana'], labels: ['in progress'] }); free(1)(w); };
+  const to = (gb) => (_, s) => { s.repo = gb; };
+  const h = computer({ pc: { repo: 4.9 }, limit: 5, setup: running, rounds: [to(5.2), to(4.8), to(5.3), to(6.1)] });
+  await h.cli('role', 'player');
+  const { out } = await h.cli('next', '--wait', '--seen', 'start:#10');
+  assert.equal(h.slept(), 4, 'quiet until there is clear room');
+  assert.deepEqual(JSON.parse(out).actionable.keys, ['start:#10']);
+});
+
+test('only what holds work keeps the hold: status and doctor save nothing, and --anyway ends it', async () => {
+  const h = computer({ pc: { repo: 4.9 }, setup: free(1) });
+  await h.cli('status');
+  await h.cli('doctor');
+  h.state.repo = 5.2;
+  assert.deepEqual(numbers((await h.json('next')).start), [10], 'no work was held at 4.9');
+  h.state.repo = 4.9;
+  await h.cli('next');
+  h.state.repo = 5.2;
+  assert.equal((await h.json('next')).computer.holds, true);
+  await h.cli('limit', '--anyway');
+  const r = await h.json('next');
+  assert.deepEqual([numbers(r.start), r.computer.holds, r.computer.note], [[10], false, undefined]);
+  h.ctx.writeFile = () => { throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); };
+  h.state.repo = 0;
+  h.state.t += 25 * HOUR;
+  assert.equal((await h.cli('next')).code, 0, 'a record that a full disk does not let write stops nothing');
+});
+
+test('huddle limit --anyway off ends it at once, and huddle limit says whether it is on and until when', async () => {
+  const h = computer({ pc: { repo: 2 }, limit: 3, setup: free(1) });
+  assert.match((await h.cli('limit')).out, /Go on anyway with the disk almost full: off/);
+  await h.cli('limit', '--anyway');
+  assert.match((await h.cli('limit')).out, /almost full until 2026-12-2\d .*huddle limit --anyway off/);
+  assert.equal((await h.json('next')).computer.holds, false);
+  const off = await h.cli('limit', '--anyway', 'off');
+  assert.equal(off.code, 0);
+  assert.match(off.out, /: 3 \(chosen by you[\s\S]*Go on anyway with the disk almost full: off/);
+  assert.equal((await h.json('next')).computer.holds, true);
+  const s = await h.json('limit');
+  assert.deepEqual([s.limit, s.anywayUntil], [3, undefined]);
+  assert.equal((await h.cli('capacity', '--anyway', 'off')).code, 0, 'also when it is off already');
+  for (const args of [['off'], ['off', '--anyway'], ['--anyway', 'on'], ['--anyway', '3'], ['--anyway', 'off', 'off']]) assert.equal((await h.cli('limit', ...args)).code, 2, args.join(' '));
+});
+
+test('a temporary folder on a disk smaller than 5 GB in total never holds work: it only warns when it is almost full', async () => {
+  const small = (totalMb, freeMb) => ({ bsize: 4096, blocks: (totalMb * 1e6) / 4096, bavail: (freeMb * 1e6) / 4096 });
+  const h = computer({ pc: { repo: 80, temp: small(2000, 1500) }, setup: (w) => { free(1)(w); } });
+  let r = await h.json('next');
+  assert.deepEqual([numbers(r.start), r.computer.holds, r.computer.freeGb, r.computer.temp], [[10], false, 80, undefined]);
+  assert.doesNotMatch((await h.cli('next')).out, /disk|temporary/i);
+  h.state.temp = small(2000, 120);
+  r = await h.json('next');
+  assert.deepEqual([numbers(r.start), r.computer.holds], [[10], false]);
+  assert.match(r.computer.temp, /temporary folder is almost full: 120 MB free of 2 GB/);
+  for (const command of ['next', 'queue', 'status', 'doctor']) {
+    assert.equal((await h.cli(command)).out.split('\n').filter((l) => /temporary folder is almost full/.test(l)).length, 1, command);
+  }
+  h.state.repo = 3;
+  assert.equal((await h.json('next')).computer.holds, true, 'the disk of the repo still counts');
+  Object.assign(h.state, { repo: 80, temp: small(5000, 4000) });
+  assert.equal((await h.json('next')).computer.holds, true, 'a disk of 5 GB or more counts as before');
 });
 
 // --- «waits for you» uses no room --------------------------------------------------------------------------------------------------------
