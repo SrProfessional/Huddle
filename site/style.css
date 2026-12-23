@@ -245,6 +245,9 @@ details p:last-child { margin-bottom: 1.2rem; }
 .by-hand > .prose { max-width: var(--measure); }
 .by-hand[open] { padding-bottom: 1rem; }
 
+#setup, #first-day { margin-top: 1.6em; }
+#first-issue .note { margin-bottom: 1.4em; }
+
 /* Inner pages */
 .page-head { padding-block: clamp(2.5rem, 7vw, 5rem) 1rem; }
 .page-head h1 { font-size: clamp(2.2rem, 5.5vw, 3.8rem); max-width: 18ch; }
