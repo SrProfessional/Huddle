@@ -1,11 +1,14 @@
 // Issue #576, docs/design.md §16: `huddle packages` fills the node_modules of a new worktree with copies that share the disk. Real git and real files in
-// temporary folders. Most disks of a CI cannot clone, so the clone is a fake that copies; the last tests use a disk that refuses, and the real one.
+// temporary folders. Most disks of a CI cannot clone, so the clone is a fake that copies: `cloneFile` for Node's own way (Linux) and `spawnSync` for the
+// macOS one. One test uses the real clone of the system it runs on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { pathToFileURL } from 'node:url';
 import { run } from '../../lib/cli/run.mjs';
 import { realContext } from '../../lib/cli/main.mjs';
 
@@ -34,12 +37,12 @@ async function inRepo(fn) {
       fs.utimesSync(marker, new Date(at), new Date(at));
     };
     const commit = () => { git(app, 'add', '-A'); git(app, 'commit', '-m', 'work'); };
-    const start = (name) => { const dir = path.join(app, '.claude', 'worktrees', name); git(app, 'worktree', 'add', '-b', name, dir); return dir; };
+    const start = (name, branch = name) => { const dir = path.join(app, '.claude', 'worktrees', name); git(app, 'worktree', 'add', '-b', branch, dir); return dir; };
     git(app, 'init', '-b', 'main');
     put(app, '.gitignore', 'node_modules\n.claude/worktrees/\n');
     const packages = async (dir, over = {}, args = []) => {
       const out = [];
-      const ctx = Object.assign(realContext(dir, out), { err: (s) => out.push(`ERR ${s}`), cloneFile: (from, to) => fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL) }, over);
+      const ctx = Object.assign(realContext(dir, out), { err: (s) => out.push(`ERR ${s}`), platform: 'linux', cloneFile: (from, to) => fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL) }, over);
       assert.equal(await run(['packages', ...args], ctx), 0, out.join('\n'));
       assert.equal(out.length, 1, out.join('\n'));
       assert.doesNotMatch(out[0], /\n/);
@@ -181,9 +184,142 @@ for (const code of ['ENOTSUP', 'ENOSYS', 'EXDEV', 'ENOTTY', 'ENOSPC']) {
 test('the real clone never makes a plain copy: it shares the disk or copies nothing', () => inRepo(async ({ app, lock, install, commit, start, packages }) => {
   lock(app); commit(); install(app);
   const one = start('one');
-  const line = await packages(one, { cloneFile: undefined });
+  const line = await packages(one, { cloneFile: undefined, platform: process.platform });
   if (has(one, 'node_modules')) assert.match(line, /reused in the root folder/);
   else assert.match(line, /still to install: the root folder \(.*cannot share/i);
+  assert.deepEqual(leftovers(one), []);
+}));
+
+// --- macOS: the system's clonefile through osascript ----------------------------------------------------------------------------------
+
+const leftovers = (dir) => fs.readdirSync(dir).filter((n) => n.startsWith('.huddle-packages-'));
+/** What osascript would do: copy each pair of the standard input. `calls` keeps how it was started. */
+function fakeMac({ calls = [], answer, each = () => {} } = {}) {
+  const spawnSync = (file, args, options) => {
+    calls.push({ file, args, options });
+    if (answer) return answer;
+    const paths = options.input.split('\0');
+    assert.equal(paths.pop(), '');
+    for (let i = 0; i < paths.length; i += 2) {
+      const failed = each(paths[i], i / 2);
+      if (failed) return failed;
+      fs.copyFileSync(paths[i], paths[i + 1], fs.constants.COPYFILE_EXCL);
+    }
+    return { status: 0, signal: null, stdout: `ok ${paths.length / 2}\n`, stderr: '' };
+  };
+  return { platform: 'darwin', cloneFile: () => { throw new Error('not on macOS'); }, spawnSync };
+}
+const ODD = `node_modules/a/it's $(x) \`ñandú\` café 日本${WINDOWS ? '' : ' "q" \\ \n end'}.js`;
+
+test('macOS: osascript gets the paths as data, never in the script, with no shell and a time limit', () => inRepo(async ({ app, put, lock, install, commit, start, packages }) => {
+  lock(app); commit(); install(app); put(app, ODD, 'odd');
+  fs.utimesSync(path.join(app, 'node_modules/.package-lock.json'), new Date(), new Date());
+  const one = start('one');
+  const calls = [];
+  assert.match(await packages(one, fakeMac({ calls })), /reused in the root folder \(3, from the main checkout\)/);
+  assert.equal(read(one, ODD), 'odd');
+  assert.deepEqual(snapshot(path.join(one, 'node_modules')), snapshot(path.join(app, 'node_modules')));
+  assert.deepEqual(leftovers(one), []);
+  assert.equal(calls.length, 1, 'all the files in one start');
+  const [{ file, args, options }] = calls;
+  assert.equal(file, '/usr/bin/osascript');
+  assert.ok(!options.shell);
+  assert.ok(options.timeout > 0 && options.timeout <= 90000);
+  assert.equal(options.killSignal, 'SIGKILL');
+  assert.ok(!args.join(' ').includes('node_modules') && !args.join(' ').includes(app));
+  assert.doesNotMatch(args.join(' '), /Application|doShellScript|System Events|NSURL|NSTask/);
+}));
+
+for (const [why, answer, says] of [
+  ['is missing', { error: Object.assign(new Error('x'), { code: 'ENOENT' }), status: null, signal: null, stdout: '' }, /osascript.*missing or blocked/],
+  ['is blocked', { status: null, signal: 'SIGKILL', stdout: '', stderr: '' }, /osascript.*missing or blocked/],
+  ['answers something else', { status: 0, signal: null, stdout: 'ok 1\n', stderr: '' }, /osascript.*missing or blocked/],
+  ['takes too long', { error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }), status: null, signal: 'SIGKILL', stdout: '' }, /took too long/],
+]) {
+  test(`macOS: when osascript ${why}, nothing is copied and it is not started again`, () => inRepo(async ({ app, lock, install, commit, start, packages }) => {
+    lock(app); lock(app, 'web'); commit(); install(app); install(app, 'web');
+    const one = start('one'); install(start('two'));
+    const calls = [];
+    const line = await packages(one, fakeMac({ calls, answer }));
+    assert.match(line, says);
+    assert.match(line, /still to install: the root folder \(.*\), web \(/);
+    assert.equal(calls.length, 1);
+    for (const dir of [one, path.join(one, 'web')]) { assert.ok(!has(dir, 'node_modules')); assert.deepEqual(leftovers(dir), []); }
+  }));
+}
+
+test('macOS: a file that fails in the middle leaves nothing, and node_modules is never there half filled', () => inRepo(async ({ app, git, lock, install, commit, start, packages }) => {
+  const deps = { ...DEPS, 'packages/ws': { version: '1.0.0' }, 'packages/ws/node_modules/a': dep('2.0.0') };
+  lock(app, '', deps); fs.mkdirSync(path.join(app, 'packages/ws'), { recursive: true }); fs.writeFileSync(path.join(app, 'packages/ws/x'), 'x'); commit(); install(app, '', deps);
+  const one = start('one');
+  let looked = 0;
+  const each = (from, n) => {
+    assert.ok(!has(one, 'node_modules') && !has(one, 'packages/ws/node_modules'), 'not in its place before it is whole');
+    assert.equal(git(one, 'status', '--porcelain'), '', 'the temporary folder is not seen by git');
+    looked += 1;
+    return n === 3 ? { status: 0, signal: null, stdout: 'failed 3\n', stderr: '' } : null;
+  };
+  assert.match(await packages(one, fakeMac({ each })), /still to install: the root folder \(.*cannot share/);
+  assert.equal(looked, 4);
+  assert.ok(!has(one, 'node_modules') && !has(one, 'packages/ws/node_modules'));
+  assert.deepEqual(leftovers(one), []);
+  assert.match(await packages(one, fakeMac()), /reused in the root folder \(4,/);
+  assert.ok(has(one, 'packages/ws/node_modules/a/index.js'));
+}));
+
+test('an install that starts in the new folder during the copy wins, and nothing of the copy stays', () => inRepo(async ({ app, put, lock, install, commit, start, packages }) => {
+  const deps = { ...DEPS, 'packages/ws': { version: '1.0.0' }, 'packages/ws/node_modules/a': dep('2.0.0') };
+  lock(app, '', deps); put(app, 'packages/ws/x', 'x'); commit(); install(app, '', deps);
+  const one = start('one');
+  const cloneFile = (from, to) => { fs.copyFileSync(from, to); put(one, 'node_modules/mine.js', 'mine'); };
+  assert.match(await packages(one, { cloneFile }), /still to install: the root folder/);
+  assert.deepEqual(fs.readdirSync(path.join(one, 'node_modules')), ['mine.js']);
+  assert.ok(!has(one, 'packages/ws/node_modules'));
+  assert.deepEqual(leftovers(one), []);
+}));
+
+test('a run that is killed in the middle leaves no node_modules, and the next one takes its temporary folder away', () => inRepo(async ({ tmp, app, git, put, lock, install, commit, start, packages }) => {
+  lock(app); commit(); install(app);
+  const one = start('one');
+  const url = (rel) => JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname, '../..', rel)).href);
+  const script = put(tmp, 'killed.mjs', `import fs from 'node:fs';
+import { run } from ${url('lib/cli/run.mjs')};
+import { realContext } from ${url('lib/cli/main.mjs')};
+let n = 0;
+const cloneFile = (from, to) => { fs.copyFileSync(from, to); if (++n === 2) { fs.writeSync(1, 'half'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000); } };
+await run(['packages'], Object.assign(realContext(process.cwd(), []), { platform: 'linux', cloneFile }));
+`);
+  const child = spawn(process.execPath, [script], { cwd: one, stdio: ['ignore', 'pipe', 'inherit'] });
+  await once(child.stdout, 'data');
+  const during = leftovers(one);
+  assert.match(await packages(one, { cloneFile: () => { throw Object.assign(new Error('x'), { code: 'ENOTSUP' }); } }), /cannot share/);
+  assert.deepEqual(leftovers(one), during, 'the folder of a run that is alive stays');
+  child.kill('SIGKILL');
+  await once(child, 'exit');
+  assert.ok(!has(one, 'node_modules'));
+  assert.equal(leftovers(one).length, 1);
+  assert.equal(git(one, 'status', '--porcelain'), '');
+  assert.match(await packages(one), /reused in the root folder/);
+  assert.deepEqual(leftovers(one), []);
+}));
+
+/** Is `dir` on an APFS disk? */
+function onApfs(dir) {
+  if (process.platform !== 'darwin') return false;
+  const at = spawnSync('/bin/df', ['-P', dir], { encoding: 'utf8' }).stdout.trim().split('\n').at(-1).match(/%\s+(\/.*)$/)?.[1];
+  return spawnSync('/sbin/mount', [], { encoding: 'utf8' }).stdout.includes(` on ${at} (apfs,`);
+}
+
+test('real macOS and APFS: the packages are shared, and a change in the copy leaves the original as it was', { skip: !onApfs(os.tmpdir()) && 'only on macOS with APFS' }, () => inRepo(async ({ app, put, lock, install, commit, start, packages }) => {
+  lock(app); commit(); install(app); put(app, ODD, 'odd'); put(app, 'node_modules/a/cli.js', '#!/usr/bin/env node\n', 0o755);
+  fs.mkdirSync(path.join(app, 'node_modules/.bin')); fs.symlinkSync('../a/cli.js', path.join(app, 'node_modules/.bin/a'));
+  const before = snapshot(path.join(app, 'node_modules'));
+  const one = start("one's «ñ» \"x\"", 'one');
+  assert.match(await packages(one, { cloneFile: undefined, platform: 'darwin' }), /reused in the root folder \(3, from the main checkout\), sharing the disk/);
+  assert.deepEqual(snapshot(path.join(one, 'node_modules')), before);
+  fs.writeFileSync(path.join(one, ODD), 'changed');
+  fs.appendFileSync(path.join(one, 'node_modules/a/cli.js'), 'changed');
+  assert.deepEqual(snapshot(path.join(app, 'node_modules')), before);
 }));
 
 test('no lock file, another package manager, and a folder that is no repo: one line, never an error', () => inRepo(async ({ tmp, app, put, commit, start, packages }) => {

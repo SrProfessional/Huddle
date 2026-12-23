@@ -7,7 +7,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Added
 
-- `huddle packages [<folder>]`: a new Issue's folder starts with the packages that npm installed in another folder of the repo, without using the disk again. The Player's session runs it right after `git worktree add`. It fills each `node_modules`, in the root and in subfolders, from a folder whose lock file is byte for byte the same and whose install is complete, only with copies that share the disk until a file changes. Where that is not possible it copies nothing and the session installs as before; one line says what was reused and what must still be installed. It works where Node can make such copies (Linux with Btrfs or XFS), not yet on macOS (Issue #576).
+- `huddle packages [<folder>]`: a new Issue's folder starts with the packages that npm installed in another folder of the repo, without using the disk again. The Player's session runs it right after `git worktree add`. It fills each `node_modules`, in the root and in subfolders, from a folder whose lock file is byte for byte the same and whose install is complete, only with copies that share the disk until a file changes. Where that is not possible it copies nothing and the session installs as before; one line says what was reused and what must still be installed. It works on macOS with APFS, where the system's `clonefile` makes the copies through `osascript`, and on Linux with Btrfs or XFS; on Windows and ext4 the session installs as before (Issue #576).
 
 ### Changed
 

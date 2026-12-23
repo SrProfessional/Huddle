@@ -85,7 +85,8 @@ huddle/
   LICENSE  README.md  CHANGELOG.md
 ```
 
-Node ≥ 22 and no runtime dependencies. The only tools it calls are `git` plus `gh` or `glab`.
+Node ≥ 22 and no runtime dependencies. The only tools it calls are `git` plus `gh` or `glab`, with one
+narrow exception: on macOS, `huddle packages` starts `/usr/bin/osascript` to make copies that share the disk (§16, «The macOS exception»).
 
 ## 5. What moves out of SocialCortex, and what stays
 
@@ -509,16 +510,25 @@ subfolders, it fills the `node_modules` next to it from the first other worktree
   did not build, and calls the install complete. With scripts of the project's own (`postinstall`, `prepare`…), which npm runs after that list, the list must be
   2 minutes old. An install that starts during the copy is seen at the end (another list, another lock file or a changed folder), and the copy is thrown away.
 
-The copies share the disk until a file changes (copy-on-write: `COPYFILE_FICLONE_FORCE`, which fails instead of making a plain copy), so a session that adds a
+The copies share the disk until a file changes (copy-on-write: Node's `COPYFILE_FICLONE_FORCE`, which fails instead of making a plain copy; on macOS, the exception below), so a session that adds a
 package or a tool that writes there changes only its own folder. A live folder is never linked to several Issues. Links inside are kept, so a workspace leads to
 the new worktree's own; a link with a full path would lead into the source, and that source is not used. Executable files stay executable, and the
-`node_modules` of npm workspaces come with the root one. The caches that tools keep there (`.cache`, `.vite`) are not copied. npm's list is copied last, so a copy that was cut off
-never counts as an install. A `node_modules` that is already there is never touched.
+`node_modules` of npm workspaces come with the root one. The caches that tools keep there (`.cache`, `.vite`) are not copied. A `node_modules` that is already there is never touched.
 
-Where the disk or the system cannot do it (Windows, ext4), with no such source, or for another package manager (yarn, pnpm, bun: Huddle cannot tell that their install
-is complete), it copies nothing and the session installs as before. **On macOS, Node does not offer this copy** (libuv answers `ENOSYS`, also on APFS), so nothing
-is reused there until the Coach decides on another way. It always exits 0: an Issue never fails for this. One line says what was reused and from where, what is
-still to install and why, and which scripts of the project did not run, because a reuse runs none.
+A `node_modules` is never there half filled. The copy is made in `.huddle-packages-<pid>-<random>`, a folder next to its place that git does not see (it holds a
+`.gitignore` of its own), and is renamed when it is whole, the root one last. When anything fails, that folder is removed and nothing else changes. When the run is
+killed, it stays, and the next `huddle packages` there removes it once that process is gone.
+
+**The macOS exception.** Decided by the Coach on 2026-12-23. Node cannot make this copy on macOS: libuv answers `ENOSYS` to `COPYFILE_FICLONE_FORCE`, also on APFS, and the
+softer `COPYFILE_FICLONE` makes a plain copy. So there, and only for this copy, Huddle starts `/usr/bin/osascript`, a part of macOS, once per install, with no shell. Its
+fixed script reads pairs of paths from the standard input and calls the system's `clonefile` on each file, which shares the disk or fails and never makes a plain copy.
+The paths are never part of the script, and it uses no Apple Events, no other app and no network. `/bin/cp -c` was not chosen because it falls back to a plain copy
+without saying so. All the copies of one run have 90 seconds. When `osascript` is missing, blocked or too slow, nothing is copied, it is not started again in that run,
+and the session installs as before.
+
+Where the disk or the system cannot share files (Windows, ext4), with no such source, or for another package manager (yarn, pnpm, bun: Huddle cannot tell that their
+install is complete), it copies nothing and the session installs as before. It always exits 0: an Issue never fails for this. One line says what was reused and from
+where, what is still to install and why, and which scripts of the project did not run, because a reuse runs none.
 
 **Files found nowhere else (Issue #577).** Git calls a worktree clean although it holds two kinds of file that would be lost with it. Both keep it,
 in every way of removing it (early, after 24 hours, Codex) and in the last checks right before the deletion:
@@ -568,7 +578,7 @@ Two sessions that start together may both run it: the second finds nothing or fa
 
 **Windows, macOS and Linux.** Paths from git (`D:/x`, `/private/var/x`) and from Node (`D:\x`, `/var/x`) are compared after
 `fs.realpathSync` and one normal form, case-insensitively on Windows and macOS (their default file systems) and
-case-sensitively on Linux. No shell, no `rm -rf`, no `du`: only `git` and Node's own modules. CI runs the tests on
+case-sensitively on Linux. No shell, no `rm -rf`, no `du`: only `git` and Node's own modules (and, for `huddle packages` on macOS, the exception above). CI runs the tests on
 `ubuntu-latest`, `macos-latest` and `windows-latest`.
 
 ## 17. Updating a repo: `huddle update` and `/huddle-update`
