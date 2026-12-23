@@ -187,9 +187,9 @@ test('the managed block asks for the counts with the record of the run, and says
 
 test('the managed block keeps every rule of «After the review» and stays under 16384 bytes', () => {
   const t = afterReview();
-  assert.match(t, /Only `coach` login comments with a `## Prompt for Claude Code` heading and text block are Coach requests/);
+  assert.match(t, /Only `coach` login comments with a `## Prompt for Claude Code` heading and a text block are Coach requests/);
   assert.match(t, /After pushing/);
-  assert.match(t, /Comments and commits set the label `changes requested from Coach`, nobody by hand/);
+  assert.match(t, /Comments and new commits decide `changes requested from Coach`, nobody by hand/);
   const bytes = Buffer.byteLength(raw(BLOCK));
   assert.ok(bytes < 16384, `the block has ${bytes} bytes`);
 });

@@ -120,10 +120,10 @@ Still fine by hand on the website: reading and commenting; the bug report form, 
 
 ### After the review
 
-Only `coach` login comments with a `## Prompt for Claude Code` heading and text block are Coach requests.
+Only `coach` login comments with a `## Prompt for Claude Code` heading and a text block are Coach requests.
 After pushing, comment «Ready for review again» with the counts and, as in the PR/MR, the full shas `Tested head:` (the
 commit the full suite ran on) and `Tested base:` (the base merged in).
-Comments and commits set the label `changes requested from Coach`, nobody by hand.
+Comments and new commits decide `changes requested from Coach`, nobody by hand.
 
 ### The labels
 
