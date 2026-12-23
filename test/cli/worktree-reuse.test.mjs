@@ -39,8 +39,14 @@ const install = (root, dir = '', packages = DEPS) => {
 };
 const newFolder = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hw-')));
 const remove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
-const gitIn = (tmp) => {
-  const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: path.join(tmp, 'empty.gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+// The git of the tests and the one of Huddle, which runs in this process, never read the settings of the machine: with core.autocrlf=true, the default of Git for
+// Windows, only Huddle's converted the line endings, so each saw edits that the other did not. No real computer has that (Issue #599).
+const SETTINGS = newFolder();
+process.env.GIT_CONFIG_GLOBAL = put(SETTINGS, 'empty.gitconfig', '');
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+test.after(() => remove(SETTINGS));
+const gitIn = () => {
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' };
   return (cwd, ...args) => { const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' }); assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
 };
 
@@ -48,8 +54,7 @@ const gitIn = (tmp) => {
 let template = null;
 function makeTemplate() {
   const tmp = newFolder();
-  put(tmp, 'empty.gitconfig', '');
-  const git = gitIn(tmp);
+  const git = gitIn();
   const app = path.join(tmp, 'app');
   for (const d of ['o.git', 'app', 't', 'shared']) fs.mkdirSync(path.join(tmp, d));
   git(path.join(tmp, 'o.git'), 'init', '--bare', '-b', 'main');
@@ -73,7 +78,7 @@ async function inRepo(fn, config = CONFIG) {
   const tmp = newFolder();
   try {
     fs.cpSync(template, tmp, { recursive: true });
-    const git = gitIn(tmp);
+    const git = gitIn();
     const app = path.join(tmp, 'app');
     const shared = path.join(tmp, 'shared');
     if (config !== CONFIG) { put(app, 'huddle.json', JSON.stringify(config)); git(app, 'commit', '-am', 'config'); git(app, 'push', 'origin', 'main'); }
@@ -939,6 +944,24 @@ test('a finished folder is reused: the packages stay, everything else of the pre
   assert.equal(spawnSync('git', ['config', 'branch.next.merge'], { cwd: app, encoding: 'utf8' }).stdout, '', 'it does not follow the base');
   assert.equal(read(app, '.env'), SECRET);
   assert.deepEqual(started, [['clean']], 'what is above the limit goes in a process of its own');
+}));
+
+// Every other test reads no setting of the machine; this one has the one of Git for Windows, for Huddle's git and the person's, on every system (Issue #599).
+test('with core.autocrlf=true a finished folder is reused and is as a new one, and one with something of its own stays whole', () => inRepo(async (repo) => {
+  const { app, git, put, at } = repo;
+  git(app, 'config', 'core.autocrlf', 'true');
+  put(app, 'conf.txt', 'one\ntwo\n'); git(app, 'add', '-A'); git(app, 'commit', '-m', 'conf');
+  const own = ['an uncommitted change', 'an untracked file', 'an environment file found nowhere else', 'an edit hidden from git status'];
+  const kept = own.map((why, i) => { const dir = repo.finish(`own${i}`); NEVER[why].change(repo, dir); return { why, dir, before: snapshot(dir) }; });
+  repo.finish('old');
+  assert.equal(read(at('old'), 'conf.txt'), 'one\r\ntwo\r\n', 'git converted it');
+  put(app, 'conf.txt', 'one\nthree\n'); git(app, 'commit', '-am', 'later'); git(app, 'push', 'origin', 'main');
+  assert.match((await repo.ask('next')).text, /^Folder: reused .*of old/);
+  assert.equal(read(at('next'), 'conf.txt'), 'one\r\nthree\r\n');
+  onlyTheBase(repo, at('next'), 'next');
+  assert.match((await repo.ask('other')).text, /^Folder: new /);
+  const { text } = await repo.clean();
+  for (const { why, dir, before } of kept) { assert.ok(has(dir), `${why}: ${text}`); assert.deepEqual(snapshot(dir), before, why); }
 }));
 
 test('Issues in a row use one folder; two at once use two, and no more after several', () => inRepo(async (repo) => {
