@@ -8,6 +8,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 ### Changed
 
 - The Coach's review trusts the Player's test run instead of repeating it. The Player writes `Tested head: <full sha>` and `Tested base: <full sha>` next to the counts, in the PR/MR text and in each «Ready for review again» comment. While that record matches the head, has no failure and the base did not change the parts the PR/MR touches or depends on, `/huddle-review` and the watch's recheck before each merge repeat no suite; when the base changed those parts they run only the affected tests; with no record, one that does not match or one with a failure, or when the affected tests cannot be told, they run the full suite. A rule about tests in the project's own `CLAUDE.md`, outside the Huddle block, wins, the approval comment says which case applied, and the clean check of `/huddle-release` is unchanged. This replaces the run before every merge of Issue #244 (Issue #560).
+- The team guide, the watch's automatic «update the branch» request and the prompt template of `/huddle-decide` say that same rule: the guide explains who runs which tests, and both prompts ask for the counts with the `Tested head:` and `Tested base:` lines, so a Player that follows them leaves the record and the Coach does not repeat the suite (Issue #562).
 
 ## [1.0.16] - 2026-12-17
 

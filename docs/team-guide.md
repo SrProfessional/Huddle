@@ -102,10 +102,15 @@ review and merge role.
 1. The Coach writes the Issue (`/huddle-issue`).
 2. `huddle labels`, run by the Coach's session, assigns it when it is ready.
 3. The Player runs `/huddle-play <n>`. The session works test first, touching only the allowed files.
-4. It opens the PR/MR with `Closes #N`, the real test counts and «What was NOT done», and ends with «✅ Issue #N finished».
-5. The Coach reviews (`/huddle-review`): it reads the change and either requests changes or, about to approve, runs the full suite on the exact head and merges. A docs-only round is approved without a new run (Issue #244).
+4. It opens the PR/MR with `Closes #N`, the real test counts and «What was NOT done», and ends with «✅ Issue #N finished». Next to the
+   counts it records what it tested: `Tested head:` (the commit the full suite ran on) and `Tested base:` (the base commit merged into it).
+5. The Coach reviews (`/huddle-review`): it reads the change, checks the doubtful cases, and either requests changes or approves and merges.
+   It trusts the Player's recorded run and repeats no tests while that run matches the PR/MR (or only docs changed since) and has no failure.
+   If the base changed since then in the parts the PR/MR touches or depends on, it runs only the affected tests. It runs the
+   full suite only when the record is missing, does not match or shows a failure, or when it cannot tell which tests are affected. A rule about
+   tests in your project's own `CLAUDE.md`, outside the Huddle block, wins over this one (Issue #560).
 6. A request comes as a comment with a `## Prompt for Claude Code` heading. The session picks it up (`huddle take <n>`),
-   pushes the fix and comments «Ready for review again» with the counts. While it works it runs the tests of the area it touched; before the PR/MR and before «Ready for review again», the
+   pushes the fix and comments «Ready for review again» with the counts and new `Tested head:` and `Tested base:` lines. While it works it runs the tests of the area it touched; before the PR/MR and before «Ready for review again», the
    session merges the base branch in and runs the full suite once, so the Coach reviews a branch that is up to date (Issue #195).
 
 ## Who does each step

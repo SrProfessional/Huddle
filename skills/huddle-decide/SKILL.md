@@ -36,7 +36,7 @@ session never answers its own decision.
 ```text
 First run /huddle-play <n>: it marks this request as taken (👀), so the Issue shows «in progress».
 Decision: <the chosen option and why, in one or two lines>.
-<what to do now, concrete; end with: push, then comment «Ready for review again» with the counts>
+<what to do now, concrete; end with: push, then comment «Ready for review again» with the counts and the `Tested head:` and `Tested base:` lines, as /huddle-play defines them>
 ```
 ````
 
