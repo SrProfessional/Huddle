@@ -331,6 +331,8 @@ html.lenis, html.lenis body { height: auto; }
 .fc2 { top: 38%; right: 26%; }
 .fc3 { top: 60%; right: 6%; }
 .fc4 { top: 80%; right: 30%; }
+/* They float a fraction of a pixel per frame: without this the browser draws each one again every time (Issue #594) */
+.is-active .float-card, .is-active .hero-orb { will-change: transform; }
 @media (max-width: 44rem) {
   .layer-grid { background: radial-gradient(circle, var(--line) 1.6px, transparent 1.8px) 0 0 / 34px 34px; opacity: 0.6; }
   .fc2, .fc4, .o1, .o2 { display: none; }

@@ -616,3 +616,12 @@ test('#594: off the screen the hero stops floating and leaning and ignores the p
   stop();
   assert.equal(listeners.size, 0, 'a new layout does not leave the old pointer listener behind');
 });
+
+test('#594: what floats in the hero is not drawn again while it moves', () => {
+  const rules = rulesOf(plainCss());
+  const bodies = (selector) => rules.filter((r) => r.sel.split(',').some((s) => s.trim() === selector)).map((r) => r.body);
+  for (const name of ['.float-card', '.hero-orb']) {
+    assert.ok(!bodies(name).some((b) => propsOf(b).includes('transition')), `${name}: a CSS transition starts again on every frame of the script`);
+    assert.ok(bodies(`.is-active ${name}`).some((b) => /will-change:\s*transform/.test(b)), `${name}: no will-change while the hero is on the screen`);
+  }
+});
