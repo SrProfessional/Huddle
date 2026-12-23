@@ -167,6 +167,6 @@ test('design §18, §24 and §25, README and CHANGELOG record parallel work in C
   assert.match(s25, /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
   assert.match(s25, /one subagent per PR/);
   assert.doesNotMatch(sec('## 18.', '## 19.'), /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
-  assert.match(raw('README.md').replace(/\s+/g, ' '), /In Codex, `\$huddle-play` fills the Player's capacity in parallel/);
+  assert.match(raw('README.md').replace(/\s+/g, ' '), /In Codex, `\$huddle-play` works on several Issues in parallel, up to \[your limit\]/);
   assert.match(raw('CHANGELOG.md').replace(/\s+/g, ' '), /\(Issue #404\)/);
 });

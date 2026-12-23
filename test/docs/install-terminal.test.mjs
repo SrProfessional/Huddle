@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8');
 
-test('README Install and the first-day guide give the terminal form, for the VS Code extension, then /reload-plugins', () => {
-  for (const file of ['README.md', 'docs/first-day.md']) {
+// Issue #573: the guides start from the install prompt and link to «Install by hand» of the README, the one place with these steps.
+test('README Install gives the terminal form, for the VS Code extension, then /reload-plugins', () => {
+  for (const file of ['README.md']) {
     const t = read(file);
     assert.match(t, /VS Code/, file);
     assert.match(t, /claude plugin marketplace add SrProfessional\/Huddle/, file);
@@ -48,8 +49,9 @@ test('no doc says the settings snippet «offers» or «prompts» the plugin', ()
   }
 });
 
-test('README, first-day guide and team guide say every Player installs once, and what the snippet really does', () => {
-  for (const file of ['README.md', 'docs/first-day.md', 'docs/team-guide.md']) {
+test('README says every Player installs once, and what the snippet really does; the first-day guide and the team guide link to it', () => {
+  for (const file of ['docs/first-day.md', 'docs/team-guide.md']) assert.match(read(file), /\]\(\.\.\/README\.md#install\)/, file);
+  for (const file of ['README.md']) {
     const t = read(file).replace(/\s+/g, ' ');
     assert.match(t, /claude plugin marketplace add SrProfessional\/Huddle/, file);
     assert.match(t, /claude plugin install huddle@huddle/, file);

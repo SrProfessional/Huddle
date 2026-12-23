@@ -21,6 +21,8 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Changed
 
+- Installing Huddle starts from one prompt (Issue #567): paste it into Claude Code or Codex and the AI does every step. The README, the home page and Get started show it first, `site/install.md` has the details for the AI, and the steps by hand are closed under «Install by hand».
+- The website, the guides and both PDFs are up to date with Huddle after 1.0.16, and shorter. The first-day guide, the team guide and the PDFs start with the same install prompt. They explain the one limit of `huddle limit` and how to change it by asking, instead of effort points; when the folder of a finished Issue goes; the labels «waits for you» and `paused`; the time limit of a decision; and the trusted test run. The steps to trust Huddle's startup hook in Codex, also in `huddle doctor`, are the ones that Codex 0.180.0 shows: go to the hook of `huddle@huddle` and press `t` (Issue #573).
 - With `"clean_worktrees": false`, `huddle worktree` never reuses a finished folder: each Issue gets a new one, and the line says why (Issue #586).
 - When the lock file changed, a reused folder gets the right packages from another folder of the repo that has them, in place of the old ones. When none has them, the old ones stay and the session installs, as before (Issue #586).
 - The note of `/huddle-setup` for new Players has the message with the install prompt, not a list of commands (Issue #586).

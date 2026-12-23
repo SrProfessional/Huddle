@@ -1,96 +1,68 @@
-  <section aria-labelledby="inicio">
+  <section aria-labelledby="start">
     <span class="eyebrow">Getting started</span>
-    <h2 id="inicio">Your first day, step by step</h2>
-    <p>You do this once. It takes 20 to 40 minutes, mostly waiting for downloads. When a step depends on your computer, there is one block for Windows and another for Mac. Your project may add its own steps (its libraries, its test database): they are in the project's <code>README</code> and step 7 points you there.</p>
-    <p><strong>Using Codex?</strong> Follow the <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#a-mixed-team-claude-code-and-codex">installation and hook setup for Codex</a>. The steps below use Claude Code.</p>
-    <div class="tip"><strong>Copy each command from its box, whole and on a single line.</strong> If it pastes split in two lines, join it before pressing Enter.</div>
+    <h2 id="start">Your first day, step by step</h2>
+    <p>You do this once, on your own computer. The AI does the installation; you say yes, sign in and answer its questions.</p>
     <ol class="steps">
       <li>
-        <h3>Choose how you will use Claude Code</h3>
-        <p>Claude Code works the same in all its versions: the same rules, the same <code>CLAUDE.md</code> and the same Huddle plugin. Pick the one you find most comfortable; you can switch later.</p>
-        <div class="os">
-          <div><span class="os-name">Desktop app · the easiest</span>
-            <p>For people who are starting out. You see the changes visually and can have several sessions side by side. Requires a paid Claude plan.</p>
-            <p><strong>Install:</strong> follow the Windows or Mac download links at <code>code.claude.com/docs/en/desktop-quickstart</code>, sign in and open the <strong>Code</strong> tab.</p>
-          </div>
-          <div><span class="os-name">VS Code extension</span>
-            <p>For people who want to read and edit the code in an editor while working with Claude Code.</p>
-            <p><strong>Install:</strong> VS Code from <code>code.visualstudio.com</code>; then open the extensions panel (<code>Ctrl+Shift+X</code> or <code>Cmd+Shift+X</code>), search for <strong>Claude Code</strong> (by Anthropic) and install it. The extension has no terminal command to type for Huddle: you install it with <code>/plugins</code> in step 4.</p>
-          </div>
-          <div><span class="os-name">Terminal (CLI)</span>
-            <p>For people who already use the command line. It is also the one that shows Huddle's notice the moment a session opens.</p>
-            <p><strong>Install:</strong> on Windows, in PowerShell:</p><pre><code>irm https://claude.ai/install.ps1 | iex</code></pre><p>On Mac, in Terminal:</p><pre><code>curl -fsSL https://claude.ai/install.sh | bash</code></pre><p>Then type <code class="nowrap">claude</code> inside the project folder.</p>
-          </div>
-        </div>
+        <h3>Get Claude Code or Codex</h3>
+        <p>Pick the one your team tells you, or the one you like. Both work the same way with Huddle.</p>
+        <ul>
+          <li><strong>Claude Code:</strong> the desktop app is the easiest. Follow <a href="https://code.claude.com/docs/en/desktop-quickstart">code.claude.com/docs/en/desktop-quickstart</a>, sign in and open the <strong>Code</strong> tab. It also works in VS Code and in a terminal.</li>
+          <li><strong>Codex:</strong> follow <a href="https://developers.openai.com/codex">developers.openai.com/codex</a> and sign in.</li>
+        </ul>
       </li>
       <li>
-        <h3>Install Git and your platform's command line</h3>
-        <p>Git keeps the code's history. Huddle talks to your platform through its official command line: <code>gh</code> for GitHub, <code>glab</code> for GitLab. Install the one your project uses.</p>
-        <div class="os">
-          <div><span class="os-name">Windows</span>
-            <ol>
-              <li><strong>Git:</strong> download «Git for Windows» from <code>git-scm.com</code> and install it with the default options. It includes <strong>Git Bash</strong>.</li>
-              <li><strong>GitHub:</strong> open PowerShell and type:<pre><code>winget install --id GitHub.cli</code></pre></li>
-              <li><strong>GitLab:</strong><pre><code>winget install --id GLab.GLab</code></pre></li>
-              <li>Close the terminal and open a new one, so it finds the new programs. In VS Code, close every window and open it again.</li>
-            </ol>
-          </div>
-          <div><span class="os-name">Mac</span>
-            <ol>
-              <li><strong>Git:</strong> open Terminal and type (two hyphens before <code>install</code>):<pre><code>xcode-select --install</code></pre></li>
-              <li><strong>Homebrew</strong> (the Mac's program installer): follow the one-line instruction at <code>brew.sh</code>.</li>
-              <li><strong>GitHub:</strong><pre><code>brew install gh</code></pre><strong>GitLab:</strong><pre><code>brew install glab</code></pre></li>
-            </ol>
-          </div>
-        </div>
-        <p><strong>Check:</strong> in a new terminal, <code class="nowrap">gh --version</code> (or <code class="nowrap">glab --version</code>) answers with a version number.</p>
+        <h3>Open the project</h3>
+        <p>If you join a team, first accept the invitation to its repository, which arrives by email. Then open the tool in the folder of the project. No folder yet? Open it in a new, empty one: the AI asks which project it is and downloads it.</p>
       </li>
       <li>
-        <h3>Connect your accounts</h3>
-        <p><strong>The repository:</strong> accept the invitation that arrives by email. Until you accept it, Huddle cannot assign you Issues.</p>
-        <p><strong>GitHub:</strong> type <code class="nowrap">gh auth login</code> and choose GitHub.com, HTTPS and «Login with a web browser».</p>
-        <p><strong>GitLab:</strong> type <code class="nowrap">glab auth login</code>, choose gitlab.com (or your company's server) and sign in with the browser. Then let Git use <code>glab</code> for gitlab.com, so a Claude Code session can push without opening a browser:</p>
-        <pre><code>git config --global --add credential.https://gitlab.com.helper "!glab auth git-credential"</code></pre>
-        <p><strong>Claude Code:</strong> open it and sign in with the Claude account the Coach tells you.</p>
+        <h3>Paste this prompt</h3>
+        <pre><code>Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me. Do every step yourself and talk to me in my language. Ask me only what you cannot find out, one question at a time.
+
+1. Check git, Node 22 or newer, and gh (GitHub) or glab (GitLab). Tell me what is missing, then install it.
+2. If gh or glab is not signed in, start its browser sign-in and tell me what to click. Never ask me for a token or a password.
+3. Install the plugin for the tool you are:
+   Claude Code: claude plugin marketplace add SrProfessional/Huddle, then claude plugin install huddle@huddle
+   Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
+4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
+5. Run the plugin's huddle doctor and fix what you can.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
+
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md</code></pre>
+        <div class="tip">Copying from a PDF can break the lines. The same prompt, with a copy button and the steps by hand, is at <a href="https://srprofessional.github.io/Huddle/get-started/">srprofessional.github.io/Huddle/get-started</a>.</div>
       </li>
       <li>
-        <h3>Install the Huddle plugin</h3>
-        <p>Huddle comes as a Claude Code plugin. Each person installs it once on their own computer; committing it to the repository does not install it for you. In a terminal (if you use only the VS Code extension, skip these two commands and follow the next paragraph):</p>
-        <pre><code>claude plugin marketplace add SrProfessional/Huddle</code></pre>
-        <pre><code>claude plugin install huddle@huddle</code></pre>
-        <p><strong>VS Code extension only:</strong> type <code>/plugins</code>, add the marketplace <code>SrProfessional/Huddle</code> in the <strong>Marketplaces</strong> tab, install <code>huddle</code> from the <strong>Plugins</strong> tab with <strong>Install for this project</strong> (not «Install for you»). Each person does this once per clone.</p>
-        <p>Then open a new Claude Code session. In the CLI you can also type <code>/plugin marketplace add SrProfessional/Huddle</code> and <code>/plugin install huddle@huddle</code> instead.</p>
-        <p><strong>Check:</strong> <code class="nowrap">claude plugin list</code> shows <code>huddle@huddle</code> enabled (in the VS Code extension, <code>/plugins</code> shows it in the <strong>Plugins</strong> tab). To update it later, run <code>/huddle-update</code>: it updates the plugin, refreshes the project's files in a branch of its own, opens the PR and asks only the questions a new release added. Then type <code>/reload-plugins</code> (if the new skills do not show up, restart Claude Code).</p>
+        <h3>Do the two things that are yours</h3>
+        <p>The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex. It never asks for a token or a password.</p>
+        <p><strong>In Codex, trust the hook</strong> (the small command that starts Huddle with each chat). Nobody can do it for you, and until you do Codex skips it without telling you. You do it again after each Huddle update.</p>
+        <ol>
+          <li>Open a terminal in the project and type <code class="nowrap">codex --no-daemon</code>.</li>
+          <li>If it says «Hooks need review», choose <strong>Review hooks</strong>. If not, type <code>/hooks</code>.</li>
+          <li>Go to <strong>SessionStart</strong> and press Enter. Go to the row whose <strong>Source</strong> is <code class="nowrap">Plugin - huddle@huddle</code>.</li>
+          <li>Press <code>t</code>, only in this screen: its last line shows the key, «t trust». <strong>Trust</strong> then says <code>Trusted</code>.</li>
+          <li>Press Esc until the list closes, type <code>/exit</code> and open a new chat.</li>
+        </ol>
       </li>
       <li>
-        <h3>Set your language (a single message)</h3>
-        <p>Issues come in English, so Claude Code would answer in English unless you set your language. Open a session and send this message, replacing <code>YOUR_LANGUAGE</code> with your language written in English (for example <code>spanish</code> or <code>portuguese</code>):</p>
-        <pre><code>Add "language": "YOUR_LANGUAGE" to my personal Claude Code settings file, ~/.claude/settings.json. Keep everything else in that file as it is.</code></pre>
-        <p>It asks for permission to edit the file: accept it. From then on it answers in your language in every session. Commits, PRs and comments stay in English.</p>
-      </li>
-      <li>
-        <h3>Download the project and open it</h3>
-        <p>In a terminal, go to the folder where you keep your projects and clone it (the Coach gives you its name):</p>
-        <pre><code>gh repo clone OWNER/PROJECT</code></pre>
-        <p>On GitLab: <code class="nowrap">glab repo clone OWNER/PROJECT</code>. Then open that folder in the Claude Code you chose. When it asks whether you trust the folder, say yes.</p>
-      </li>
-      <li>
-        <h3>Do your project's own setup</h3>
-        <p>Every project has its own libraries and tests. Open its <code>README</code> (and its <code>CLAUDE.md</code>) and follow the setup section, or ask Claude Code: «read the README and install what the project needs, then run the tests and tell me the results».</p>
-      </li>
-      <li>
-        <h3>Check that Huddle sees everything</h3>
-        <p>Ask Claude Code: «run huddle doctor». Every line must show ✔: <code>plugin</code>, <code>huddle.json</code>, <code>login</code>, <code>ai_manager</code> and <code>labels</code>. If one shows ✖, its line says what to do (for <code>login</code>: «not installed or not on the PATH» means <code>gh</code> or <code>glab</code> is missing from this terminal, and the line gives the install command; «not logged in» means run <code>gh auth login</code> or <code>glab auth login</code>); if it is not clear, send it to the Coach.</p>
+        <h3>Check it</h3>
+        <p>Say: «run huddle doctor». No line should start with ✖. A ✖ or a ⚠ says what to do, and the session can do most of it. Then say: «read the README, install what this project needs, run its tests and tell me the results».</p>
       </li>
       <li>
         <h3>Take your first Issue</h3>
-        <p>Find the Issue assigned to you (label <code>assigned</code>), or type <code class="nowrap">gh issue list --assignee @me</code>. In Claude Code type:</p>
+        <p>The Coach's session gives you an Issue when it is ready. Type this with its number instead of <code>N</code> (in Codex, <code class="nowrap">$huddle-play N</code>):</p>
         <pre><code>/huddle-play N</code></pre>
-        <p>with the Issue's number instead of <code>N</code>. It checks that the Issue's dependencies are merged, creates your branch in a folder of its own, marks the Issue <code>in progress</code> and starts the Issue's prompt. Answer its questions calmly: that is where your work is.</p>
+        <p>It checks that what the Issue needs is merged, works in a folder of its own and marks the Issue <code>in progress</code>. Answer its questions calmly: that is your work.</p>
       </li>
       <li>
         <h3>When the Coach asks for changes</h3>
-        <p>You do not need to watch GitHub. After its closing message the session keeps waiting for the review. When the Coach leaves a request, the session tells you and asks whether to continue: say yes. You can also type <code class="nowrap">/huddle-play N</code> again yourself, with the Issue's number: it picks up the Coach's answer. If you had closed Claude Code, open a new session in the project: Huddle tells you that a request is waiting (in the CLI you see the line at once; in the desktop app and the VS Code panel Claude says it after your first message).</p>
+        <p>You do not need to watch GitHub. Leave the session open: it waits for the review and goes on when the Coach writes. If you closed it, the next chat says that a request is waiting. You can also type <code class="nowrap">/huddle-play N</code> again.</p>
+      </li>
+      <li>
+        <h3>Good to know</h3>
+        <ul>
+          <li><strong>Your language.</strong> To change it, ask the session to run <code class="nowrap">huddle language es</code>, with the code of yours.</li>
+          <li><strong>Updates.</strong> When Huddle says there is a newer version, type <code class="nowrap">/huddle-update</code>.</li>
+        </ul>
       </li>
     </ol>
   </section>

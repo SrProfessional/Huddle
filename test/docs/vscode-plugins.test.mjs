@@ -16,8 +16,8 @@ const LABELS = ['ready', 'assigned', 'in progress', 'in review', 'blocked', 'nee
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8');
 const DEAD_END = /has no `?\/plugin`?|no `?\/plugin`? command/i;
 
-test('README, first-day, team guide and the setup skill name /plugins', () => {
-  for (const file of ['README.md', 'docs/first-day.md', 'docs/team-guide.md', 'skills/huddle-setup/SKILL.md']) {
+test('README, team guide and the setup skill name /plugins', () => {
+  for (const file of ['README.md', 'docs/team-guide.md', 'skills/huddle-setup/SKILL.md']) {
     assert.match(read(file), /\/plugins\b/, file);
   }
 });
@@ -29,7 +29,7 @@ test('no guide says the VS Code extension «has no /plugin» as a dead end', () 
 });
 
 test('the install and update sections still keep the terminal commands, with the «Install for this project» advice', () => {
-  for (const file of ['README.md', 'docs/first-day.md', 'docs/team-guide.md']) {
+  for (const file of ['README.md', 'docs/team-guide.md']) {
     const t = read(file).replace(/\s+/g, ' ');
     assert.match(t, /claude plugin install huddle@huddle/, file);
     assert.match(t, /Install for this project/, file);

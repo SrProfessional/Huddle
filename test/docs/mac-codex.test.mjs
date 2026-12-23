@@ -28,7 +28,7 @@ for (const [name, section, numberedStep] of [
     ]) {
       assert.ok(steps.includes(text), `missing ${text}`);
     }
-    assert.match(steps, /Codex on macOS[^.]*adapted[^.]*not yet tried live/i);
+    assert.match(steps, /On macOS the two\s+install commands ran live[^.]*from an empty Mac to a first Issue has no\s+record yet/i);
     assert.match(steps, /codex plugin marketplace add SrProfessional\/Huddle[\s\S]*codex plugin marketplace upgrade huddle[\s\S]*codex plugin add huddle@huddle[\s\S]*\/hooks[\s\S]*\/exit[\s\S]*language es[\s\S]*new Codex chat/);
   });
 }

@@ -2,62 +2,44 @@
 
 For a Player joining a team that already runs Huddle. About thirty minutes before your first Issue.
 
-## 1. Set up your machine
+## 1. Install Huddle
 
-1. Install Claude Code, Node 22 or newer and `git`. Then set your language once, in your personal
-   `~/.claude/settings.json` (not in the repo): add `"language": "spanish"` (or your own language). Claude then chats with
-   you in it, even after reading English Issue prompts or Huddle's output; everything written to the repo stays in English.
-2. Install `gh` (GitHub) or `glab` (GitLab) and log in yourself, with `gh auth login` or `glab auth login`. For a
-   self-managed GitLab add `--hostname <your server>`. Never paste a token into a chat, a file or an Issue.
-3. Install Huddle once on your machine, whatever the repo commits. If you have the `claude` command (the CLI), run this in a terminal, then type `/reload-plugins` in your open session (if the Huddle skills do not show up, restart Claude Code):
+1. Install [Claude Code](https://code.claude.com/docs/en/desktop-quickstart) or [Codex](https://developers.openai.com/codex), whichever you like, and sign in.
+2. Accept the invitation to the team's repo that arrives by email.
+3. Open the tool in the folder of the team's project. No folder yet? Open it in a new, empty one: the AI asks which project it is and downloads it.
+4. Copy this prompt and paste it there:
 
-   ```text
-   claude plugin marketplace add SrProfessional/Huddle
-   claude plugin install huddle@huddle
-   ```
+```text
+Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me. Do every step yourself and talk to me in my language. Ask me only what you cannot find out, one question at a time.
 
-   In the CLI the same works as `/plugin marketplace add SrProfessional/Huddle` and `/plugin install huddle@huddle`.
-   If you use only the VS Code extension, it puts no `claude` command in the terminal: type `/plugins`, add the marketplace
-   `SrProfessional/Huddle` in the **Marketplaces** tab, and install `huddle` from the **Plugins** tab with **Install for this
-   project** (not «Install for you»). Each person does this once per clone. Then type `/reload-plugins` (or restart Claude Code). The same dialog
-   updates it later, and `/huddle-update` does it for you in one command.
+1. Check git, Node 22 or newer, and gh (GitHub) or glab (GitLab). Tell me what is missing, then install it.
+2. If gh or glab is not signed in, start its browser sign-in and tell me what to click. Never ask me for a token or a password.
+3. Install the plugin for the tool you are:
+   Claude Code: claude plugin marketplace add SrProfessional/Huddle, then claude plugin install huddle@huddle
+   Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
+4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
+5. Run the plugin's huddle doctor and fix what you can.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
 
-   The team's repo may commit a `.claude/settings.json` snippet. It is only a helper: it enables the plugin for the
-   project and, in the CLI, registers the marketplace silently, only after the trust dialog of that folder itself. If a
-   parent folder is already trusted there is no dialog and it is not used, and it is not documented for the VS Code
-   extension. Do not wait for it: install Huddle yourself.
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md
+```
 
-   **On GitLab, two more things:** `glab` must be on the PATH of the terminal that starts Claude (if not, the hook stays
-   silent and `huddle doctor` shows ✖ on `login` saying `glab` is not installed or not on the PATH, with the install command; after
-   installing `glab` on Windows, open a new terminal, or reload the PATH as that line says), and Git must
-   use `glab` for gitlab.com, or a session cannot push (the credential manager cannot open a browser from a session).
-   In a terminal where `glab` is on the PATH run
-   `git config --global --add credential.https://gitlab.com.helper "!glab auth git-credential"`, and check it with
-   `git ls-remote origin`. Labels change by the schedule, so they can take up to 10 minutes: see
-   [Huddle on GitLab](gitlab.md#on-the-players-machine).
+It installs what is missing, says what before it does, and joins you to the team. The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and
+trusting Huddle's startup hook in Codex, once and again after each Huddle update ([the steps](team-guide.md#trust-huddles-startup-hook-in-codex)). It
+never asks for a token or a password: do not paste one in a chat, a file or an Issue.
 
-   **Turn on auto-update, once.** Claude Code does not update a plugin from a third-party marketplace on its own.
+Prefer to do it yourself? See «Install by hand» in the [README](../README.md#install). On GitLab, also see
+[Huddle on GitLab](gitlab.md#on-the-players-machine).
 
-   🙋 Only you
+**Your language.** Huddle chats with you in the language of the team or of your computer. For another one, ask your
+session to run `huddle language es`, with the code of yours. What is written to the repo stays in English.
 
-   1. In Claude Code in the CLI, type `/plugin` and press Enter.
-   2. Go to the **Marketplaces** tab and select `huddle`.
-   3. Select **Enable auto-update**.
-   4. Check it: the `huddle` line now says auto-update is enabled. (In the VS Code extension type
-      `/plugins` instead of `/plugin`, or skip this step: Huddle tells you at the start of a session when a newer version exists.)
-
-   After that Claude Code updates Huddle by itself at startup. Even then, a session that starts on a new day with an
-   older Huddle says so, with the two commands to run.
-
-4. Clone the team's repo and open Claude Code in it.
-
-   You do not need to clone Huddle. Cloning it is only for people who work on Huddle itself, with
-   `claude --plugin-dir ./Huddle` (see the [README](../README.md#install)).
+**Updates.** Huddle says it at the start of a chat when a newer version exists. Then type `/huddle-update` (`$huddle-update` in Codex).
 
 ## 2. Check it works
 
-Run `huddle doctor`. You want ✔ on `plugin`, `huddle.json`, `login`, `coach` and `labels`. If `login` fails, read the line: «`gh`/`glab` is not installed or not on the PATH of this terminal» comes with the install command for your system (on Windows, then open a new terminal, or reload the PATH in PowerShell as the line shows); «is not logged in» comes with the step, `gh auth login` or `glab auth login` (with `--hostname <host>` on a self-managed server). If
-`labels` fails, tell the Coach: only they run `huddle labels`.
+Ask your session: «run huddle doctor». No line should start with ✖. A ✖ or a ⚠ says what to do, and the session can do most of it.
+If `labels` fails, tell the Coach: only they run `huddle labels`.
 
 **Every change to an Issue goes through a Huddle session**: creating it, editing it, closing it, reopening it and merging
 its pull request. The session runs `huddle labels` after the change, so the board stays right. Still fine by hand on the
@@ -70,13 +52,18 @@ most questions you will have.
 ## 3. Take your first Issue
 
 1. The Coach's session assigns you an Issue (`huddle labels` does it when the Issue is ready): it carries `assigned` and your name.
-2. Open Claude Code in the repo and run `/huddle-play <n>` (or `/huddle-play` alone to work on several of your Issues at once, as many
-   as your capacity allows; `huddle next` shows which). You can also paste the «Prompt for Claude Code» block of the
-   Issue.
+2. Open Claude Code or Codex in the repo and run `/huddle-play <n>` (`$huddle-play <n>` in Codex). With no number it works on several of your
+   Issues at once (see [below](#how-many-at-once)).
 3. The session reads the Issue, checks that what it depends on is merged, creates its own branch in a worktree and adds
    the `in progress` label. If a dependency is not merged, it stops: that is correct, wait for it.
 4. Answer its questions. This is the job. If you do not know, say so and let it ask the Coach.
 5. Review what it did before you accept the pull request. You are responsible for it.
+
+### How many at once
+
+One number of yours says how many Issues may run at the same time on your computer, in each repo, and, apart, how many reviews. Huddle recommends
+one for your computer. To change it, just ask: «use 8 at once», or «no limit». A high number can make the computer slow, and each Issue uses disk. Claude Code and
+Codex have a cap of their own. When you choose a number above it, Huddle raises it. More in the [team guide](team-guide.md#how-many-issues-at-once).
 
 ## 4. The end of a session
 
@@ -86,8 +73,7 @@ test counts, what was not done and your next step. If you do not see it, the ses
 After the PR is open the session waits in the background. When the Coach asks for changes, it continues on its own.
 The waiting is a small Node process on your computer that asks GitHub or GitLab every two minutes: it uses no Claude tokens and no
 GitHub Actions or CI minutes. Leave the session open and the computer on.
-If you closed Claude Code meanwhile, the next time you open it a hook says there is a pending request and asks if it
-should continue. You can also run `/huddle-play <n>` yourself: it picks up the Coach's answer on Issue `n`, so you
+If you closed it meanwhile, the next chat says that a request is pending and asks if it should continue. You can also run `/huddle-play <n>` yourself: it picks up the Coach's answer on Issue `n`, so you
 never copy the prompt by hand. `huddle pending` lists the requests.
 
 ## If you are a designer
@@ -99,7 +85,7 @@ What to install, once:
 
 1. Claude Code in VS Code (the editor with a chat panel), and a Claude plan that includes Claude Code.
 2. A GitHub account (a GitLab one if your team uses GitLab) that the Coach has added to the team.
-3. Huddle, with the two commands of step 1.3 above. Ask the session to run them with you if you are unsure.
+3. Huddle, with the prompt of step 1 above.
 
 How a design task goes:
 
@@ -116,6 +102,6 @@ How a design task goes:
 
 - Push to the default branch, or merge your own PR.
 - Touch files the Issue does not allow. Ask first.
-- Open ten sessions at once. One or two is the number.
+- Take more at once than you can answer with care.
 - Drop a requirement silently. List it under «What was NOT done» with the reason.
 - Look for another way when a permission or a key is missing. Stop and tell the Coach.

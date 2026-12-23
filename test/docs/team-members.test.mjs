@@ -19,10 +19,7 @@ test('the team guide has «Add or remove someone»: the three steps, the skill a
   assert.match(t, /Player|Developer/);
   assert.match(t, /`assignees`/);
   assert.match(t, /PR\/MR/);
-  assert.match(t, /gh auth login/);
-  assert.match(t, /glab auth login/);
-  assert.match(t, /claude plugin marketplace add SrProfessional\/Huddle/);
-  assert.match(t, /claude plugin install huddle@huddle/);
+  assert.match(t, /\[install prompt\]\(#installing-huddle\)/);
   assert.match(t, /\/huddle-team/);
   assert.match(t, /huddle team add/);
   assert.match(t, /huddle team remove/);

@@ -54,7 +54,7 @@ test('/huddle-setup gives the Coach that same message and no commands to send', 
   assert.match(step, /every Player/);
   assert.match(step, /only after the setup's PR\/MR is merged/, 'before that, the prompt would set the project up again');
   assert.doesNotMatch(step, /plugin marketplace add|plugin install|plugin add/);
-  assert.match(flat(SETUP), /every line of `notes`, except the one with the install commands \(step 5\)/);
+  assert.match(flat(SETUP), /every line of `notes`, except the one for new Players, with the install prompt \(step 5\)/);
 });
 
 test('the prompt is in one place of the plugin that a session reads', () => {
