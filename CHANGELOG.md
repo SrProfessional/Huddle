@@ -21,6 +21,9 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Changed
 
+- With `"clean_worktrees": false`, `huddle worktree` never reuses a finished folder: each Issue gets a new one, and the line says why (Issue #586).
+- When the lock file changed, a reused folder gets the right packages from another folder of the repo that has them, in place of the old ones. When none has them, the old ones stay and the session installs, as before (Issue #586).
+- The note of `huddle setup` for new Players has the message with the install prompt, not a list of commands (Issue #586).
 - **In Codex, trust Huddle's startup hook again after this update.** The hook changed (it now runs after `/clear` too), and since version 0.164 Codex asks again after every update of a plugin. Until you do, Codex skips the hook: `huddle doctor` says it, with the steps (Issue #579).
 - `/huddle-setup` and `/huddle-team` give the Coach one message to send to each new Player: the install prompt of the README, to paste into Claude Code or Codex, with no list of commands. The steps by hand are a link (Issue #579).
 - The line about the subagent limit at the start of a session no longer reads like one total for the computer: it says that the number is for Issues and, apart, for reviews, in each repo (Issue #579).
@@ -42,7 +45,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Fixed
 
-- Two changes of a tool's own subagent cap at the same moment no longer leave a lower number than the one already there. A Codex `config.toml` with an inline table over several lines, or with a comma at its end, is edited. A cap that cannot be read says why (a number in quotes, no permission, a folder) and not always «cannot be read as TOML» (Issue #579).
+- A `huddle worktree` that was killed at any moment, also while it took a folder back, is put right by the next one, also when GitHub or GitLab cannot be reached. It uses only the note that Huddle left there, and discards nothing that the note does not prove. A folder that must stay half way is named with the reason, never called one that «already exists» (Issue #586).
+- `huddle clean` keeps a finished worktree with submodules whole, with the reason. Before, it deleted `node_modules` and then git refused to remove the rest (Issue #586).
+- `huddle doctor` no longer shows ✔ for Huddle's startup hook when Codex has its hooks, its plugins or the Huddle plugin turned off: it says that Huddle does not start there, and what to change (Issue #586).
+- Two changes of a tool's own subagent cap at the same moment no longer leave a lower number than the higher one: one session at a time reads and writes it (Issues #579 and #586). A Codex `config.toml` with an inline table over several lines, or with a comma at its end, is edited. A cap that cannot be read says why (a number in quotes, no permission, a folder) and not always «cannot be read as TOML» (Issue #579).
 - The message of the Codex watch that only tells that the disk stopped the reviews says «the board changed», like the others. Without those words the session did not mark it as read, and the watch held back its later messages (Issue #572).
 
 ## [1.0.16] - 2026-12-17
