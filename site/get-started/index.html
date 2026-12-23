@@ -82,7 +82,7 @@ Before step 6, or if a step fails or a command is missing, read https://srprofes
         <p class="prose">Everyone does this once, on their own computer. The AI leaves you only two things, and tells you what to click:</p>
         <ul class="prose">
           <li>signing in to GitHub or GitLab in your browser;</li>
-          <li>trusting Huddle's startup hook in Codex (the small command that starts Huddle with each chat).</li>
+          <li>trusting Huddle's startup hook in Codex (the small command that starts Huddle with each chat), once and again after each Huddle update.</li>
         </ul>
         <p class="prose">It says what it will install before it installs it, and it never asks for a token or a password. Before it ends, or if a step fails, it reads <a href="../install.md">the details written for it</a>.</p>
 
@@ -111,11 +111,18 @@ claude plugin install huddle@huddle</code></pre>
         <pre tabindex="0"><code>codex plugin marketplace add SrProfessional/Huddle
 codex plugin add huddle@huddle</code></pre>
         <ol class="prose">
-          <li><strong>Trust the hook.</strong> The Codex chat in VS Code has no <code>/hooks</code>, so start <code>codex --no-daemon</code> in the same terminal and type <code>/hooks</code>. Under <strong>SessionStart</strong>, open Huddle's row, check that it runs <code>node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" hook</code> for the plugin <code>huddle</code>, and trust it. Press Esc, then type <code>/exit</code>.</li>
-          <li><strong>Open a new chat.</strong> In Codex the skills start with <code>$</code>, such as <code>$huddle-play</code>.</li>
+          <li><strong>Trust the hook.</strong> The Codex chat in VS Code has no <code>/hooks</code>, so do it in the same terminal, now and again after each Huddle update:
+            <ol>
+              <li>Start <code>codex --no-daemon</code>. If it says «Hooks need review», choose <strong>Review hooks</strong>; if not, type <code>/hooks</code>.</li>
+              <li>Go to <strong>SessionStart</strong> and press Enter. Go to the row whose <strong>Source</strong> is <code>Plugin - huddle@huddle</code>.</li>
+              <li>Press <code>t</code>, only in this screen: its last line shows the key, «t trust». <strong>Trust</strong> then says <code>Trusted</code>.</li>
+              <li>Press Esc until the list closes, type <code>/exit</code> and open a new chat.</li>
+            </ol>
+          </li>
+          <li><strong>In that new chat</strong> the skills start with <code>$</code>, such as <code>$huddle-play</code>.</li>
           <li><strong>Allow network access</strong> when Codex asks to run <code>git push</code>, <code>gh</code>, <code>glab</code> or <code>huddle</code>. Its sandbox has none.</li>
         </ol>
-        <p class="prose"><strong>To update later</strong>, run <code>codex plugin marketplace upgrade huddle</code>, repeat the second command above, and open a new chat. Trust the hook again if it changed. The <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#a-mixed-team-claude-code-and-codex" target="_blank" rel="noopener">team guide<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> has every step, also for a <code>codex</code> command that is not found.</p>
+        <p class="prose"><strong>To update later</strong>, run <code>codex plugin marketplace upgrade huddle</code>, repeat the second command above, trust the hook again, and open a new chat. The <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#a-mixed-team-claude-code-and-codex" target="_blank" rel="noopener">team guide<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> has every step, also for a <code>codex</code> command that is not found.</p>
         </div>
         <div class="tab-pane" id="mac-codex" data-tab-label="macOS">
         <h4 class="tab-title">Set up Huddle on a Mac with Codex</h4>
@@ -185,11 +192,12 @@ codex plugin add huddle@huddle</code></pre>
         <h3 id="first-day">Joining as a Player</h3>
         <ol class="prose">
           <li><strong>Install Huddle</strong> with the prompt above, in your copy of the team's repo. The Coach adds your login to the team.</li>
-          <li><strong>Take an Issue.</strong> The Coach's session assigns one when it is ready. Run <code>/huddle-play &lt;n&gt;</code> (<code>$huddle-play &lt;n&gt;</code> in Codex) with its number. If something it depends on is not merged yet, the session stops, and that is right. With <code>/huddle-play</code> alone, it works on several of your Issues at once, as many as your capacity allows.</li>
+          <li><strong>Take an Issue.</strong> The Coach's session assigns one when it is ready. Run <code>/huddle-play &lt;n&gt;</code> (<code>$huddle-play &lt;n&gt;</code> in Codex) with its number. If something it depends on is not merged yet, the session stops, and that is right. With <code>/huddle-play</code> alone, it works on several of your Issues at once.</li>
           <li><strong>Answer its questions.</strong> The session chats with you in your language (set your own with <code>huddle language es</code>); the repo stays in English. This is the job. If you do not know, say so and let the session ask the Coach.</li>
           <li><strong>Review what it did</strong> before you accept the pull request. You are responsible for it.</li>
         </ol>
         <p class="prose">A session ends with «Issue #N finished» or «Issue #N stopped», the link, the test counts, what was not done and the next step. Then it waits in the background and picks up the Coach's requested changes on its own. The waiting is a small Node process on your computer that asks GitHub or GitLab every two minutes: it uses no Claude tokens and no GitHub Actions or CI minutes.</p>
+        <p class="prose"><strong>How many at once?</strong> One number of yours says how many Issues may run at the same time on your computer, and, apart, how many reviews. Huddle recommends one for your computer. To change it, just ask: «use 8 at once», or «no limit». A high number can make the computer slow, and each Issue uses disk. Claude Code and Codex have a cap of their own. When it is lower, Huddle raises it. <a href="../how-it-works/#effort">More about it</a>.</p>
         <p class="prose">Next: <a href="../how-it-works/">how it works</a>, with the roles, the labels and the reviews.</p>
       </section>
     </article>

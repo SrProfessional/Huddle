@@ -295,7 +295,7 @@
 Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md</code></pre>
         <p class="sr-only" role="status" data-status></p>
       </div>
-      <p class="prose">The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex. It never asks for a token or a password.</p>
+      <p class="prose">The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex, once and again after each Huddle update. It never asks for a token or a password.</p>
       <p class="prose">In a new project it also does the setup, which is <code>/huddle-setup</code> in Claude Code and <code>$huddle-setup</code> in Codex. When your team already uses Huddle, it joins the team instead. See <a href="get-started/">what comes next</a>, or <a href="get-started/#install-by-hand">install by hand</a>.</p>
     </div>
   </section>
@@ -313,7 +313,7 @@ Before step 6, or if a step fails or a command is missing, read https://srprofes
       </details>
       <details>
         <summary>Does it work with OpenAI Codex?</summary>
-        <p>Yes, in the Codex command line and its VS Code extension: the same Issues, the same rules and the same <code>huddle</code> command. The Coach and each Player may use either tool, at the same time, and one person can be both. A Player's session in Codex waits with no tokens and wakes the open chat when the Coach answers; the Coach's <code>$huddle-watch</code> wakes the chat when something waits, then reviews and merges. Only design work still needs Claude Code. Not yet tried live in Codex: bug triage, areas, team changes, parallel play and GitLab.</p>
+        <p>Yes, in the Codex command line and its VS Code extension: the same Issues, the same rules and the same <code>huddle</code> command. The Coach and each Player may use either tool, at the same time, and one person can be both. A Player's session in Codex waits with no tokens and wakes the open chat when the Coach answers; the Coach's <code>$huddle-watch</code> wakes the chat when something waits, then reviews and merges. Only design work still needs Claude Code. Not yet tried live in Codex: <code>/huddle-bug</code>, <code>/huddle-areas</code>, <code>/huddle-team</code>, several Issues in parallel, and GitLab.</p>
       </details>
       <details>
         <summary>Does it speak my language?</summary>
