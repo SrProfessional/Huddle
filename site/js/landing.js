@@ -46,7 +46,8 @@ function setupMotion() {
         undo.push(() => { gsap.ticker.remove(tick); lenis.destroy(); });
       }
 
-      heroScene(gsap, { desktop, fine });
+      const stopHero = heroScene(gsap, { desktop, fine });
+      if (stopHero) undo.push(stopHero);
       problemScene(gsap, { phone });
       flowScene(gsap, { phone, addClass });
       stepsScene(gsap, { desktop, phone, addClass });
@@ -64,7 +65,8 @@ function setupMotion() {
 }
 
 // 1. Hero: the layers sit at different depths; the further back, the slower they leave. On desktop with a mouse,
-// the same layers also lean a little toward the pointer. (The words and the buttons come in by CSS alone.)
+// the same layers also lean a little toward the pointer. The words and the buttons come in by CSS alone, and they
+// follow the scroll one to one: nothing here moves them (Issue #594). Returns what undoes the pointer listener, if any.
 function heroScene(gsap, { desktop, fine }) {
   const hero = $('.hero');
   if (!hero) return;
@@ -77,34 +79,37 @@ function heroScene(gsap, { desktop, fine }) {
       scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true },
     });
   });
-  gsap.to($('.hero-copy', hero), {
-    y: () => -hero.offsetHeight * 0.08,
-    ease: 'none',
-    scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true },
-  });
 
-  if (!desktop) return;
-  // The cards float on their own while the hero is on screen.
+  if (!desktop) return undefined;
+  // The cards float on their own while the hero is on screen; off the screen nothing of it runs.
   const floaters = $$('.float-card, .hero-orb', hero).map((el, i) =>
     gsap.to(el, { y: i % 2 ? 9 : -9, duration: 2.6 + i * 0.35, ease: 'sine.inOut', yoyo: true, repeat: -1, paused: true }),
   );
+  const movers = !fine ? [] : layers.map((layer) => ({
+    to: gsap.quickTo(layer, 'x', { duration: 0.9, ease: 'power3.out' }),
+    reach: (0.7 - (Number(layer.dataset.depth) || 0.2)) * 46,
+  }));
+  let onScreen = false;
   window.ScrollTrigger.create({
     trigger: hero,
     start: 'top bottom',
     end: 'bottom top',
-    onToggle: (self) => floaters.forEach((tween) => tween.paused(!self.isActive)),
+    onToggle: (self) => {
+      onScreen = self.isActive;
+      floaters.forEach((tween) => tween.paused(!onScreen));
+      // a lean that never started has nothing to go on with
+      movers.forEach(({ to }) => { if (to.tween.progress() > 0) to.tween.paused(!onScreen); });
+    },
   });
 
-  if (!fine) return;
-  const movers = layers.map((layer) => ({
-    to: gsap.quickTo(layer, 'x', { duration: 0.9, ease: 'power3.out' }),
-    reach: (0.7 - (Number(layer.dataset.depth) || 0.2)) * 46,
-  }));
+  if (!fine) return undefined;
   const onMove = (event) => {
+    if (!onScreen) return;
     const side = event.clientX / window.innerWidth - 0.5;
     movers.forEach((m) => m.to(-side * m.reach));
   };
   hero.addEventListener('pointermove', onMove);
+  return () => hero.removeEventListener('pointermove', onMove);
 }
 
 // 2. The problem: five sessions drift apart and collide, then snap into one Issue and one branch each.
