@@ -558,6 +558,12 @@ test('#594: no moving layer of the hero has a mask', () => {
       assert.ok(!hit, `«${sel}» puts a mask on a layer that moves`);
     }
   }
+  // the dots are a picture with the colour written out: it must stay the one of --line
+  const css = plainCss();
+  const line = css.match(/--line:\s*#([0-9A-F]{6})/i)[1];
+  const dots = rulesOf(css).find((r) => r.sel === '.layer-grid' && /data:image\/svg/.test(r.body)).body;
+  const colours = [...dots.matchAll(/stop-color='%23([0-9A-F]{6})'/gi)].map((m) => m[1]);
+  assert.ok(colours.length > 0 && colours.every((c) => c === line), `the dots are ${colours}, --line is ${line}`);
 });
 
 test('#594: heroScene does not move the hero text with the scroll', () => {
