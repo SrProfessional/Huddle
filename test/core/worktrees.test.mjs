@@ -188,3 +188,86 @@ test('clean includes registered Codex worktrees and keeps unfinished or foreign 
     assert.match(result[worktree.path].reason, reason);
   }
 });
+
+// --- Issue #566: a merged Issue gives its worktree back at once -------------------------------------------------------------------------
+
+/** One worktree touched an hour ago, whose merged PR/MR is known; a test breaks one thing. */
+const early = (over = {}, extra = {}, asked = []) => plan([wt('h1', extra)], {
+  touchedAt: () => NOW - HOUR, isMerged: () => true, mergedReview: (w) => { asked.push(w.head); return true; }, ...over,
+})[0];
+
+test('merged at its own head: removed with no 24-hour wait, also when the merge was a squash', () => {
+  assert.equal(early().remove, true);
+  assert.equal(early({ isMerged: () => false }).remove, true);
+  assert.equal(early({ isMerged: () => false, touchedAt: () => NOW - 48 * HOUR }).remove, true);
+});
+
+test('with no merged PR/MR at its head, today\'s rules decide, the 24 hours included', () => {
+  assert.match(early({ mergedReview: () => false }).reason, /24 hours/);
+  assert.match(early({ mergedReview: undefined }).reason, /24 hours/);
+  assert.match(early({ mergedReview: () => false, isMerged: () => false, touchedAt: () => NOW - 48 * HOUR }).reason, /not merged/);
+  assert.equal(early({ mergedReview: () => false, touchedAt: () => NOW - 48 * HOUR }).remove, true);
+});
+
+test('a reason from mergedReview (a live session) keeps the worktree and is said', () => {
+  const r = early({ mergedReview: () => 'a session works in it' });
+  assert.equal(r.remove, false);
+  assert.equal(r.reason, 'a session works in it');
+});
+
+test('the merged PR/MR is not even asked about when anything else keeps the worktree', () => {
+  const cases = [
+    [{ isClean: () => false }, {}],
+    [{ touchedAt: () => null }, {}],
+    [{ baseFound: false }, {}],
+    [{ cwd: wt('h1').path }, {}],
+    [{}, { locked: true }],
+    [{}, { prunable: true }],
+    [{}, { branch: null, detached: true }],
+    [{}, { head: null }],
+    [{}, { path: '/home/ana/elsewhere/h1' }],
+  ];
+  for (const [over, extra] of cases) {
+    const asked = [];
+    assert.equal(early(over, extra, asked).remove, false, JSON.stringify([Object.keys(over), extra]));
+    assert.deepEqual(asked, [], JSON.stringify([Object.keys(over), extra]));
+  }
+});
+
+test('ignored local files still keep a Codex worktree, merged or not', () => {
+  const codexRoot = '/home/ana/.codex/worktrees';
+  const r = early({ codexRoot, hasProtectedIgnored: () => true }, { path: `${codexRoot}/h1/app` });
+  assert.equal(r.remove, false);
+});
+
+// --- a worktree inside another one: deleting the outer folder would delete it too, and `git status` does not show it (its folder is ignored) ---
+
+const innerOf = (outer, extra = {}) => ({ ...wt('b', extra), path: `${outer.path}/.claude/worktrees/b` });
+
+test('a worktree with another one inside is kept, merged an hour ago or older than 24 hours, and the reason names the inner one', () => {
+  const a = wt('a');
+  for (const hours of [1, 48]) {
+    const asked = [];
+    const result = byPath(plan([a, innerOf(a)], { touchedAt: () => NOW - hours * HOUR, mergedReview: () => true, isClean: (p) => { asked.push(p); return true; } }));
+    assert.equal(result[a.path].remove, false, `${hours} h`);
+    assert.match(result[a.path].reason, /another worktree is inside it: .*\/a\/\.claude\/worktrees\/b$/);
+    assert.deepEqual(asked, [], 'a cheap check: git is not asked');
+  }
+});
+
+test('an inner worktree counts by its real path, and only when its folder still exists', () => {
+  const a = wt('a');
+  const linked = { ...wt('b'), path: '/elsewhere/b' };
+  const canonical = (p) => (p === linked.path ? innerOf(a).path : p);
+  assert.equal(byPath(plan([a, linked], { canonical }))[a.path].remove, false);
+  const gone = innerOf(a, { prunable: true });
+  assert.equal(byPath(plan([a, gone]))[a.path].remove, true, 'missing: nothing to lose');
+  assert.equal(byPath(plan([a, gone], { folderExists: () => true }))[a.path].remove, false, 'git calls it prunable, but the folder is there');
+  assert.equal(byPath(plan([a, { ...wt('a2'), path: `${a.path}2` }]))[a.path].remove, true, 'a longer name is not inside');
+});
+
+test('`only` decides one worktree, and still sees the ones inside it', () => {
+  const a = wt('a');
+  assert.deepEqual(plan([a, wt('c')], { only: a.path }).map((r) => [r.path, r.remove]), [[a.path, true]]);
+  assert.deepEqual(plan([a, innerOf(a)], { only: a.path }).map((r) => r.remove), [false]);
+});
