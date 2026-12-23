@@ -1,0 +1,123 @@
+// Issue #560: the Coach's review trusts the Player's recorded test run instead of repeating it. The skills are what the sessions follow, so
+// each point of the rule is tested as text, in the step that states it. No real GitHub or GitLab is called.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const raw = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8');
+/** The text from `from` up to the next `to`, on one line; both must exist, so a renamed section fails here and not silently. */
+function part(rel, from, to) {
+  const text = raw(rel);
+  const start = text.indexOf(from);
+  assert.ok(start >= 0, `${rel} has «${from.trim()}»`);
+  const end = text.indexOf(to, start + from.length);
+  assert.ok(end > start, `${rel} has «${to.trim()}» after «${from.trim()}»`);
+  return text.slice(start, end).replace(/\s+/g, ' ');
+}
+
+const REVIEW = 'skills/huddle-review/SKILL.md';
+const PLAY = 'skills/huddle-play/SKILL.md';
+const reviewStep = () => part(REVIEW, '\n3. Do not run the tests while you read', '\n## A design PR');
+const trusted = () => part(REVIEW, '**Trust the Player\'s run**', '**Only the affected tests**');
+const affected = () => part(REVIEW, '**Only the affected tests**', '**The full suite**');
+const full = () => part(REVIEW, '**The full suite**', '\n## A design PR');
+const approve = () => part(REVIEW, '\n1. Approve with a comment', '\n2. Confirm the Issue closed');
+const merges = () => part('skills/huddle-watch/SKILL.md', '- **Merges, one at a time, in this session.**', '\n- **A review that stops**');
+const playStart = () => part(PLAY, '\n5. Bring in the base branch first', '\n6. End with');
+const playAgain = () => part(PLAY, '\n4. Fix with focused tests', '\n5. End with');
+const answer = () => part('skills/huddle-answer-review/SKILL.md', '\n4. Implement accepted corrections', '\nDo not make performative');
+const design = () => part('docs/design.md', '**The review trusts the Player\'s test run (Issue #560', '\n\n');
+
+test('the Player leaves the record next to the counts, in the PR/MR text and in «Ready for review again»', () => {
+  for (const [name, text] of [['play, step 5', playStart()], ['play, continue', playAgain()], ['answer-review', answer()], ['design', design()]]) {
+    assert.match(text, /`Tested head: <full sha>`/, name);
+    assert.match(text, /`Tested base: <full sha>`/, name);
+    assert.match(text, /command/, name);
+    assert.match(text, /Ready for review again/, name);
+  }
+  assert.match(playStart(), /PR\/MR text and in each «Ready for review again» comment/);
+});
+
+test('the recorded sha is the pushed head, and a later commit with code or tests needs a new run', () => {
+  assert.match(playStart(), /the pushed commit the full suite ran on/);
+  assert.match(playStart(), /the base commit merged into it/);
+  assert.match(playStart(), /Commit everything before that run/);
+  for (const text of [playStart(), answer(), design()]) assert.match(text, /later commit with code or tests needs a new run/);
+});
+
+test('the request the Coach writes asks for the record too', () => {
+  assert.match(part(REVIEW, '\n## Changes needed', '\n## Reviewing for the watch'), /«Ready for review again» with the counts and the `Tested head:` and `Tested base:` lines/);
+});
+
+test('the review reads the code, probes with focused checks and repeats no suite when the whole record holds', () => {
+  assert.match(reviewStep(), /probe the doubtful cases with focused checks/i);
+  assert.match(trusted(), /repeat no suite, when all of this holds/);
+  assert.match(trusted(), /`Tested head` is the PR\/MR's head, or only docs changed since/);
+  assert.match(trusted(), /the counts have no failure/);
+  assert.match(reviewStep(), /written by the PR\/MR's author/);
+  assert.match(trusted(), /the base gained no change since `Tested base` in the parts the PR\/MR touches or depends on/);
+});
+
+test('a base that changed those parts: only the affected tests, on the head merged with the current base, in a fresh worktree', () => {
+  assert.match(affected(), /the base did change those parts/);
+  assert.match(affected(), /on the head merged with the current base, in a fresh worktree/);
+});
+
+test('the full suite runs when the record is missing, does not match or reports a failure, or the affected tests are unknown', () => {
+  assert.match(full(), /the record is missing, does not match the head or reports a failure/);
+  assert.match(full(), /you cannot tell which tests are affected/);
+  assert.match(full(), /compare with the base \(Issue #290\)/i);
+});
+
+test('the watch follows the same rule before each merge, so one merge does not make the next PR repeat its suite', () => {
+  const t = merges();
+  assert.match(t, /step 3 of `\/huddle-review`/);
+  assert.match(t, /no suite is repeated/);
+  assert.match(t, /only the affected tests/);
+  assert.match(t, /the full suite only/);
+  assert.match(t, /merges cleanly/);
+});
+
+test('a rule about tests in the project\'s own CLAUDE.md wins', () => {
+  for (const text of [reviewStep(), merges(), design()]) {
+    assert.match(text, /project's own `CLAUDE\.md`, outside the Huddle block, wins/);
+  }
+});
+
+test('the approval comment says which case applied and never presents the Player\'s counts as the Coach\'s', () => {
+  assert.match(approve(), /which case of step 3 applied/);
+  assert.match(approve(), /the Player's run was trusted \(with its sha\)/);
+  assert.match(approve(), /what you ran and its counts/);
+  assert.match(approve(), /Never present the Player's counts as your own/);
+  assert.match(part(REVIEW, '\n## Reviewing for the watch', '\n## All good'), /which case of step 3 applied/);
+  assert.match(design(), /never presents the Player's counts as the Coach's own/);
+});
+
+test('the clean check of the release is unchanged', () => {
+  assert.match(raw('skills/huddle-release/SKILL.md'), /\*\*The project's clean check on staging\.\*\*/);
+  assert.match(design(), /clean check of `\/huddle-release` is unchanged: the whole suite runs once on staging before production/);
+});
+
+test('the design records the decision, what it replaces and the known limit', () => {
+  const t = design();
+  assert.match(t, /Coach decision, 2026-12-22/);
+  assert.match(t, /replaces the merge run of Issue #244/);
+  assert.match(t, /Issue #290 stays/);
+  assert.match(t, /Known limit/);
+  assert.match(t, /as late as the clean check before the release/);
+  assert.match(t, /no staging branch has no such check from Huddle/);
+});
+
+test('the old rule is gone from every skill and from the design, not left next to the new one', () => {
+  const skills = readdirSync(new URL('../../skills/', import.meta.url), { recursive: true }).map(String).filter((f) => f.endsWith('.md'));
+  assert.ok(skills.length > 20);
+  for (const rel of [...skills.map((f) => `skills/${f}`), 'docs/design.md']) {
+    const t = raw(rel).replace(/\s+/g, ' ');
+    assert.doesNotMatch(t, /never (a )?merge without that run/i, rel);
+    assert.doesNotMatch(t, /tests (still )?run (again|in a fresh worktree)/, rel);
+    assert.doesNotMatch(t, /full suite passes on the exact head it merges/, rel);
+  }
+});
+
+test('the CHANGELOG names it', () => assert.match(raw('CHANGELOG.md'), /Issue #560/));
