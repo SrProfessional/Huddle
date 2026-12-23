@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -501,5 +502,126 @@ test('how-it-works names /huddle-watch and /huddle-play; get-started names the u
     assert.doesNotMatch(t, /has no <code>\/plugin<\/code>|no <code>\/plugin<\/code> command|has no \/plugin|no \/plugin command/);
     assert.doesNotMatch(t, /huddle watch/);
     assert.doesNotMatch(t, /\/huddle-queue/);
+  }
+});
+
+// ---- Issue #594: the first section scrolls smoothly ----
+
+const plainCss = () => read('site/style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const propsOf = (body) => body.split(';').map((d) => d.split(':')[0].trim().toLowerCase()).filter(Boolean);
+const heroSceneSource = () => {
+  const js = read('site/js/landing.js');
+  const start = js.indexOf('function heroScene(');
+  assert.ok(start > -1, 'landing.js has no heroScene');
+  return js.slice(start, js.indexOf('\n}\n', start) + 2);
+};
+
+test('#594: an infinite animation only changes transform or opacity', () => {
+  const css = plainCss();
+  const frames = new Map([...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)]
+    .map((m) => [m[1], [...m[2].matchAll(/\{([^{}]*)\}/g)].flatMap((step) => propsOf(step[1]))]));
+  assert.ok(frames.size > 0, 'no @keyframes found: the check reads nothing');
+  for (const { sel, body } of rulesOf(css)) {
+    if (!/\banimation(?:-iteration-count)?\s*:[^;]*\binfinite\b/.test(body)) continue;
+    const used = [...frames.keys()].filter((name) => new RegExp(`\\banimation(?:-name)?\\s*:[^;]*(?<![\\w-])${name}(?![\\w-])`).test(body));
+    assert.ok(used.length > 0, `«${sel}» runs for ever with @keyframes that were not found`);
+    for (const name of used) {
+      for (const prop of frames.get(name)) assert.match(prop, /^(transform|opacity)$/, `«${sel}» runs @keyframes ${name} for ever, and it changes ${prop}`);
+    }
+  }
+});
+
+test('#594: the header has no backdrop filter, and its background keeps the contrast by itself', () => {
+  const rules = rulesOf(plainCss()).filter((r) => r.sel.split(',').some((s) => s.trim() === '.site-header'));
+  assert.ok(rules.length > 0, 'no .site-header rule');
+  for (const r of rules) assert.ok(!propsOf(r.body).some((p) => p.endsWith('backdrop-filter')), '.site-header has a backdrop-filter');
+  const bg = rules.map((r) => r.body.match(/background:\s*rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/)).find(Boolean);
+  assert.ok(bg, '.site-header has no rgb() background');
+  const alpha = Number(bg[4] ?? 1);
+  const light = (rgb) => rgb.map((v) => v / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ink = [0xF2, 0xF4, 0xF8]; // --ink, the colour of the brand and of the links in the header
+  // the worst thing that could be behind it is white: the text must stay readable even there
+  const seen = [1, 2, 3].map((i) => Number(bg[i]) * alpha + 255 * (1 - alpha));
+  const ratio = (light(ink) + 0.05) / (light(seen) + 0.05);
+  assert.ok(ratio >= 4.5, `header text over white seen through the header: ${ratio.toFixed(2)}:1`);
+});
+
+test('#594: no moving layer of the hero has a mask', () => {
+  const layers = [...html('index.html').matchAll(/<[a-z]+\b[^>]*\sdata-depth="[^"]*"[^>]*>/g)].map((m) => m[0].match(/\sclass="([^"]*)"/)[1].split(/\s+/));
+  assert.ok(layers.length >= 3, `only ${layers.length} moving layers found`);
+  for (const { sel, body } of rulesOf(plainCss())) {
+    if (!/(?:^|;)\s*(?:-webkit-)?mask(?:-image)?\s*:/.test(body)) continue;
+    for (const target of sel.split(',').map((s) => s.trim().split(/[\s>+~]+/).pop())) {
+      const names = [...target.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+      const hit = target.includes('[data-depth') || (names.length > 0 && layers.some((classes) => names.every((n) => classes.includes(n))));
+      assert.ok(!hit, `«${sel}» puts a mask on a layer that moves`);
+    }
+  }
+  // the dots are a picture with the colour written out: it must stay the one of --line
+  const css = plainCss();
+  const line = css.match(/--line:\s*#([0-9A-F]{6})/i)[1];
+  const dots = rulesOf(css).find((r) => r.sel === '.layer-grid' && /data:image\/svg/.test(r.body)).body;
+  const colours = [...dots.matchAll(/stop-color='%23([0-9A-F]{6})'/gi)].map((m) => m[1]);
+  assert.ok(colours.length > 0 && colours.every((c) => c === line), `the dots are ${colours}, --line is ${line}`);
+});
+
+test('#594: heroScene does not move the hero text with the scroll', () => {
+  const code = heroSceneSource().replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /hero-copy/, 'the text must follow the scroll one to one');
+  assert.match(code, /scrollTrigger:/, 'the layers behind it keep their depth');
+});
+
+test('#594: off the screen the hero stops floating and leaning and ignores the pointer, and it starts again when it is back', () => {
+  const tween = () => ({ state: 'new', progress: () => 0.5, paused(off) { this.state = off ? 'paused' : 'running'; } });
+  const floats = [];
+  const leans = [];
+  const triggers = [];
+  const listeners = new Map();
+  let leaned = 0;
+  const hero = {
+    offsetHeight: 800,
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    removeEventListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name); },
+  };
+  const window = { innerWidth: 1000, ScrollTrigger: { create: (vars) => triggers.push(vars) } };
+  const gsap = {
+    to: (_el, vars) => { const t = tween(); if (vars.repeat === -1) { t.state = vars.paused ? 'paused' : 'running'; floats.push(t); } return t; },
+    quickTo: () => { const move = () => { leaned += 1; }; move.tween = tween(); leans.push(move.tween); return move; },
+  };
+  const $$ = (selector) => (selector === '.layer' ? [{ dataset: { depth: '0.5' } }, { dataset: { depth: '0.2' } }] : [{}, {}, {}]);
+  const heroScene = vm.runInNewContext(`(${heroSceneSource()})`, { window, $: () => hero, $$ });
+  const stop = heroScene(gsap, { desktop: true, fine: true });
+
+  const toggle = (isActive) => triggers.forEach((t) => t.onToggle({ isActive }));
+  const point = () => listeners.get('pointermove')({ clientX: 900 });
+  assert.equal(floats.length, 3);
+  assert.equal(leans.length, 2);
+
+  toggle(true);
+  assert.ok(floats.every((t) => t.state === 'running'), 'the cards float while the hero is on the screen');
+  point();
+  assert.equal(leaned, 2, 'every layer leans');
+
+  toggle(false);
+  assert.ok([...floats, ...leans].every((t) => t.state === 'paused'), 'everything stops off the screen');
+  point();
+  assert.equal(leaned, 2, 'no pointer work off the screen');
+
+  toggle(true);
+  assert.ok([...floats, ...leans].every((t) => t.state === 'running'), 'everything goes on when the hero is back');
+  point();
+  assert.equal(leaned, 4);
+
+  stop();
+  assert.equal(listeners.size, 0, 'a new layout does not leave the old pointer listener behind');
+});
+
+test('#594: what floats in the hero is not drawn again while it moves', () => {
+  const rules = rulesOf(plainCss());
+  const bodies = (selector) => rules.filter((r) => r.sel.split(',').some((s) => s.trim() === selector)).map((r) => r.body);
+  for (const name of ['.float-card', '.hero-orb']) {
+    assert.ok(!bodies(name).some((b) => propsOf(b).includes('transition')), `${name}: a CSS transition starts again on every frame of the script`);
+    assert.ok(bodies(`.is-active ${name}`).some((b) => /will-change:\s*transform/.test(b)), `${name}: no will-change while the hero is on the screen`);
   }
 });
