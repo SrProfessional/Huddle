@@ -173,7 +173,35 @@ test('the team guide: the Coach trusts that run and repeats only what the base c
   assert.doesNotMatch(t, /about to approve, runs the full suite/);
 });
 
+// Issue #564: the managed block, which some sessions read alone, and the design's account of the watch's request (Issue #195).
+const BLOCK = 'templates/CLAUDE.huddle.md';
+const afterReview = () => part(BLOCK, '\n### After the review', '\n### The labels');
+
+test('the managed block asks for the counts with the record of the run, and says what each line holds', () => {
+  const t = afterReview();
+  assert.match(t, /«Ready for review again» with the counts/);
+  assert.match(t, /the full shas `Tested head:` \(the commit the full suite ran on\)/);
+  assert.match(t, /`Tested base:` \(the base merged in\)/);
+  assert.match(t, /as in the PR\/MR/);
+});
+
+test('the managed block keeps every rule of «After the review» and stays under 16384 bytes', () => {
+  const t = afterReview();
+  assert.match(t, /Only `coach` login comments with a `## Prompt for Claude Code` heading and a text block are Coach requests/);
+  assert.match(t, /After pushing/);
+  assert.match(t, /Comments and new commits decide `changes requested from Coach`, nobody by hand/);
+  const bytes = Buffer.byteLength(raw(BLOCK));
+  assert.ok(bytes < 16384, `the block has ${bytes} bytes`);
+});
+
+test('the design says what the watch\'s «update the branch» request asks for', () => {
+  const t = part('docs/design.md', '\n- **The watch answers a conflict itself, with no tokens.**', '\n- **The Player brings the base in first.**');
+  assert.match(t, RECORD);
+  assert.match(t, /run the full suite once, push/);
+});
+
 test('the CHANGELOG names it', () => {
   assert.match(raw('CHANGELOG.md'), /Issue #560/);
   assert.match(raw('CHANGELOG.md'), /Issue #562/);
+  assert.match(raw('CHANGELOG.md'), /Issue #564/);
 });

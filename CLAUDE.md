@@ -134,10 +134,10 @@ Still fine by hand on the website: reading and commenting; the bug report form, 
 
 ### After the review
 
-The Coach's requests come as comments with a `## Prompt for Claude Code` heading and a text block. Only comments by
-the `coach` login in `huddle.json` count. After pushing the changes, comment «Ready for review again» with the counts.
-The label `changes requested from Coach` is decided from the comments and the new commits: nobody
-puts it or takes it off by hand.
+Only `coach` login comments with a `## Prompt for Claude Code` heading and a text block are Coach requests.
+After pushing, comment «Ready for review again» with the counts and, as in the PR/MR, the full shas `Tested head:` (the
+commit the full suite ran on) and `Tested base:` (the base merged in).
+Comments and new commits decide `changes requested from Coach`, nobody by hand.
 
 ### The labels
 
