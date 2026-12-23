@@ -464,7 +464,7 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
 **What it removes.** A worktree is removed only when all of these hold; one failed check keeps it:
 
 1. It is directly under the `.claude/worktrees/` of the main worktree, or of another registered worktree of the repo (Issue #577: a session
-   inside one makes its own there), or under `$CODEX_HOME/worktrees/` (default
+   inside one makes its own there; a branch with a slash is deeper, and counts when its path there is the name of its branch), or under `$CODEX_HOME/worktrees/` (default
    `~/.codex/worktrees/`, including Codex's nested repository checkout). The main worktree is the first entry of
    `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
    its path within or outside that directory is kept.
@@ -495,12 +495,48 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
   (its HEAD reflog) nor the Issue's worker mark (§24) shows a sign of work in the last 15 minutes (signs older than the computer's last start do not count). The session
   that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does.
 
+A finished folder that the next Issue can reuse may stay a while: «An Issue takes the folder of a finished one» below.
+
 In any other case, also when the platform cannot be read or with `--no-fetch`, the five checks above decide, the 24 hours included. The checks
 run again right before each deletion, on a fresh list of all the worktrees. `git status` runs without git's optional index lock, so looking at a worktree never makes a
 commit there fail. After the merge, the session that worked the Issue leaves the worktree and runs `clean` from the main checkout, and so does the
 Coach's after `huddle land`.
 
-**A new worktree starts with the installed packages (Issue #576).** Right after `git worktree add`, the session runs `huddle packages [<folder>]` (default: the
+**An Issue takes the folder of a finished one (Issue #574).** Asked by the Coach on 2026-12-22: each Issue made a folder of its own, 414 to 960 MB on his computer, most of it
+installed packages with the same lock file. A session that starts an Issue runs `huddle worktree <branch>` and gets `.claude/worktrees/<branch>` of the main checkout with the branch
+checked out: the folder of a finished Issue when there is one, or a new one (`git worktree add`). Two Issues at the same time still have a folder each. The first line says which («Folder:
+reused …» or «Folder: new …»), with its path and where the branch starts; the second is the line of `huddle packages`. A branch that already has its folder changes nothing, and one that
+exists, here or on origin, is checked out as it is and never moved.
+
+*Which folder.* The most recently finished one that passes checks 1 to 3 and the ones of «The worktree goes with the merge», always the merged head: being an ancestor of the base (check
+4) is not enough, whatever its age. So the platform must answer; without it, a new folder is made. On top of that, a folder is never reused when:
+
+- it holds a file found nowhere else, or a tracked file with a name that is not valid UTF-8 (both below);
+- any file is hidden from `git status`, also one with no edit: git would not show the next Issue's edit of it;
+- git has something of its own there: a merge, rebase, cherry-pick, revert or bisect in progress, a configuration of that worktree, or submodules (git does not move those);
+- it was touched after its merge (its HEAD reflog): the Issue was taken up again;
+- it is one of Codex's own, under `$CODEX_HOME/worktrees/`.
+
+*How.* `git worktree move` gives the folder the name of the new branch, because the cost reports read the branch from the folder's name (`lib/usage/`): what the previous Issue spent stays under its
+own path. A branch with a slash is two folders deep, and the local branch, which is always kept, tells its name. Then, in the new place, where nobody finds it by its old path:
+
+1. HEAD, `git status` and the checks above are read again;
+2. everything git does not track is deleted (builds, logs, local data, environment files, caches of tools inside `node_modules`, other repos), except the `node_modules` next to a tracked `package.json`;
+3. `git switch` makes the branch from the base that was just fetched (without the network, from the last one known, and the line says so);
+4. what the new base no longer tracks or ignores is deleted the same way, and the folder must be as a new one: the right branch and commit, `git status` empty.
+
+When the move fails (on Windows, a file in use), the folder is as it was. When a later step fails, it goes back to its path and its branch, without the ignored files already deleted. In both cases the
+Issue gets a new folder and the line says why: an Issue never fails for this. When the lock file changed, the packages stay and the line says «still to install».
+
+*One session at a time.* Between the move and the switch a folder looks finished to everybody else, so `worktree` and each deletion of `clean` hold one lock for the repo, in the shared folder
+(`~/.huddle`). A lock whose process is gone is taken over. A session that waits half a minute for it makes a new folder. A run killed after the move is finished by the next one for that branch.
+
+*How many stay.* `clean` keeps a finished folder that could be reused, and says so. The newest ones stay, never more than fit in the person's number of `huddle limit` (§24) next to the other
+folders of the repo in the two worktree directories, reviews included; with no limit, up to 5. When the active ones alone reach the limit, none stays; an active folder is never removed for it.
+One that no Issue took in 24 hours goes, counted from its merge or its last touch, the later of the two. With less than 5 GB free (§24) all of them go, also after `huddle limit --anyway`.
+`clean` runs at the start of a session, after a merge, and in a process of its own after each `huddle worktree`; `"clean_worktrees": false` turns off the first and the last.
+
+**A new worktree starts with the installed packages (Issue #576).** `huddle worktree` does it, and after a `git worktree add` by hand the session runs `huddle packages [<folder>]` (default: the
 worktree it is in). It needs only git and Node's file system, no login. For every tracked `package-lock.json` or `npm-shrinkwrap.json`, in the root and in
 subfolders, it fills the `node_modules` next to it from the first other worktree of the repo, the main checkout first, that has the same folder with
 
@@ -508,7 +544,7 @@ subfolders, it fills the `node_modules` next to it from the first other worktree
 - a complete install of it. npm writes `node_modules/.package-lock.json`, the list of what it installed, at the end: it must be there, have everything the lock
   file asks for in the same version, nothing else, and match the folders on disk. An optional package may be missing: npm leaves out what is for another system or
   did not build, and calls the install complete. With scripts of the project's own (`postinstall`, `prepare`…), which npm runs after that list, the list must be
-  2 minutes old. An install that starts during the copy is seen at the end (another list, another lock file or a changed folder), and the copy is thrown away.
+  2 minutes old. A package without its `package.json` is not complete. An install that starts during the copy is seen at the end (another list, another lock file or a changed folder), and the copy is thrown away.
 
 The copies share the disk until a file changes (copy-on-write: Node's `COPYFILE_FICLONE_FORCE`, which fails instead of making a plain copy; on macOS, the exception below), so a session that adds a
 package or a tool that writes there changes only its own folder. A live folder is never linked to several Issues. Links inside are kept, so a workspace leads to
@@ -517,10 +553,11 @@ the new worktree's own; a link with a full path would lead into the source, and 
 
 A `node_modules` is never there half filled. The copy is made in `.huddle-packages-<pid>-<random>`, a folder next to its place that git does not see (it holds a
 `.gitignore` of its own), and is renamed when it is whole, the root one last. When anything fails, that folder is removed and nothing else changes. When the run is
-killed, it stays, and the next `huddle packages` there removes it once that process is gone.
+killed, it stays, and the next `huddle packages` there removes it once that process is gone. One file is shared before any folder is made, so a disk that cannot do it is
+known at once (Issue #574); on macOS that is one more start of `osascript` for each source. When the source changes meanwhile, or another session fills the folder first, the line says that.
 
 **The macOS exception.** Decided by the Coach on 2026-12-23. Node cannot make this copy on macOS: libuv answers `ENOSYS` to `COPYFILE_FICLONE_FORCE`, also on APFS, and the
-softer `COPYFILE_FICLONE` makes a plain copy. So there, and only for this copy, Huddle starts `/usr/bin/osascript`, a part of macOS, once per install, with no shell. Its
+softer `COPYFILE_FICLONE` makes a plain copy. So there, and only for this copy, Huddle starts `/usr/bin/osascript`, a part of macOS, once per install and once for its first file, with no shell. Its
 fixed script reads pairs of paths from the standard input and calls the system's `clonefile` on each file, which shares the disk or fails and never makes a plain copy.
 The paths are never part of the script, and it uses no Apple Events, no other app and no network. `/bin/cp -c` was not chosen because it falls back to a plain copy
 without saying so. All the copies of one run have 90 seconds. When `osascript` is missing, blocked or too slow, nothing is copied, it is not started again in that run,
@@ -541,9 +578,10 @@ in every way of removing it (early, after 24 hours, Codex) and in the last check
 
 The reason names up to five files with their relative path, and how many more there are: `kept <path>: files found nowhere else: apps/web/.env (not in the main
 checkout)`. The content is only compared in memory: it is never printed, logged or stored. When the check fails, the worktree stays and the reason says
-so. It runs last, only on a worktree that would go, and does not enter `node_modules`, so a large one costs nothing. Any other ignored file goes with the folder.
+so. A tracked file whose name is not valid UTF-8 (possible on Linux) keeps the worktree too: Node reads that name as another one, so it cannot be compared (Issue #574). It runs last, only on a worktree that would go, and does not enter `node_modules`, so a large one costs nothing. Any other ignored file goes with the folder.
 
-**How much space it gave back.** Each `removed` line and the last line say it («1 removed, 2 kept. Gave back about 420 MB.»), and the
+**How much space it gave back.** Each `removed` line and the last line say it («1 removed, 2 kept. Gave back up to about 420 MB.»: a maximum for a worktree,
+because packages that share the disk with another folder free nothing and Node cannot tell; Issue #574), and the
 session repeats it in one line at the end of the Issue. The size is read with Node before deleting; a file with another hard link outside the folder
 (a shared package store) counts as nothing. `--quiet` does not measure.
 

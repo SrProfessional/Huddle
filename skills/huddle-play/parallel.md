@@ -36,9 +36,10 @@ step: call `spawn_agent` once for each Issue one right after the other, without 
 Use `followup_task` or `send_message` to continue a subagent (step 4). As soon as one subagent ends, re-read `next --json` and start the
 next Issue that fits, without waiting for the others. If this Codex client cannot run subagents in the background (`spawn_agent` is not in
 the tool list, or it fails), tell the Player in one line, with the evidence (the tool list or the error), and use the closest supported way,
-several Codex threads (one per Issue, each running this same prompt); never a silent sequential fallback. Right after
-`git worktree add`, each subagent runs `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" packages` in its worktree and installs only what the line
-names under «still to install» (Issue #576, «Start an Issue» of SKILL.md).
+several Codex threads (one per Issue, each running this same prompt); never a silent sequential fallback. Each subagent
+asks for its folder with `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" worktree <branch>` (Issue #574, «Start an Issue» of SKILL.md), which gives two
+subagents two folders also when they ask at once, and installs only what its second line names under «still to install» (Issue #576; for a folder
+made by hand, `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" packages` says it).
 
 **While Codex subagents work (Issue #402).** Keep this turn active until every subagent has finished or been explicitly interrupted.
 Wait for updates with `wait_agent` in bounded intervals while work runs. At each completion or wait timeout, re-read `next --json`
@@ -51,7 +52,7 @@ prompt, with `<n>` and the paths filled in:
 
 ```text
 You work on Issue #<n> of this repo with Huddle, as a Player session. Read ${CLAUDE_PLUGIN_ROOT}/skills/huddle-play/SKILL.md and follow
-«Start an Issue» for Issue <n> exactly: its own worktree from the up-to-date staging branch (or the default branch when there is none),
+«Start an Issue» for Issue <n> exactly: its own worktree, asked for with `huddle worktree <branch>` from the main checkout,
 labels --issue <n> --started, TDD, the allowed files only, the PR/MR, labels --issue <n>. Do not start the wait. If you cannot go on,
 follow «When you cannot go on» but do not start the wait either. End with a short summary: the PR/MR link, the test counts in one line,
 what was not done, or why you stopped (a decision, a permission, a dependency). If you stop for a dependency, follow «A stop for a
@@ -80,7 +81,7 @@ When `used` is above `capacity` (a request came back), nothing new starts: wait 
   subagent with that same message instead: it works in the Issue's existing worktree. When it ends, go back to step 3.
 - **An interrupted Issue** (`kind: "interrupted"`, no Coach request): continue it the same way, with the message «#<n> was interrupted: run `huddle take <n>`, then follow «Continue an Issue» of SKILL.md for #<n>: in the folder `take` names, if it holds uncommitted changes, commit them first (never a secret; in the main checkout, only this Issue's own changes) and never reset, clean, stash or recreate it; then run the tests, finish what the Issue asks and open the PR/MR». `take` marks this session as its worker, so no other session offers it. When `take` says that it is being worked on again, change nothing.
 - **The Issue is finished** (its PR/MR was merged, or the Issue was closed): run `huddle clean` from the main checkout once its subagent has ended (Issue #566: a merged Issue gives
-  its worktree back at once), say in one line that it is finished and how much space it gave back, or why its worktree was kept, run `huddle next --json` again,
+  its worktree back; Issue #574: a few stay for the next Issues), say in one line that it is finished and how much space it gave back, or why its worktree was kept, run `huddle next --json` again,
   and follow «After a completion wake» below before ending the turn.
 
 ## 5. Keep watching: the Player's watch (Issue #248)
