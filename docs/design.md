@@ -493,7 +493,8 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
   keeps them, and except the files found nowhere else (below);
 - **no live session works in it**: it is not locked, no running `huddle wait` waits for the Issue its PR/MR closes, and neither the worktree
   (its HEAD reflog) nor the Issue's worker mark (§24) shows a sign of work in the last 15 minutes (signs older than the computer's last start do not count). The session
-  that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does.
+  that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does;
+- its HEAD reflog is not newer than the merge (Issue #574): one that is belongs to an Issue taken up again, with nothing committed yet. This holds the folder for 24 hours after that touch.
 
 A finished folder that the next Issue can reuse may stay a while: «An Issue takes the folder of a finished one» below.
 
@@ -514,7 +515,7 @@ exists, here or on origin, is checked out as it is and never moved.
 - it holds a file found nowhere else, or a tracked file with a name that is not valid UTF-8 (both below);
 - any file is hidden from `git status`, also one with no edit: git would not show the next Issue's edit of it;
 - git has something of its own there: a merge, rebase, cherry-pick, revert or bisect in progress, a configuration of that worktree, or submodules (git does not move those);
-- it was touched after its merge (its HEAD reflog): the Issue was taken up again;
+- it was touched after its merge (its HEAD reflog), however long ago: the Issue was taken up again;
 - it is one of Codex's own, under `$CODEX_HOME/worktrees/`.
 
 *How.* `git worktree move` gives the folder the name of the new branch, because the cost reports read the branch from the folder's name (`lib/usage/`): what the previous Issue spent stays under its

@@ -458,6 +458,17 @@ test('a branch that exists is checked out as it is, never moved; one that has it
   assert.equal(git(at('started'), 'rev-parse', 'HEAD'), head);
 }));
 
+test('an Issue taken up again after its merge: the clean that follows leaves its folder, although it is still at the merged head', () => inRepo(async (repo) => {
+  repo.finish('again');
+  repo.git(repo.app, 'worktree', 'remove', '--force', repo.at('again'));
+  fs.writeFileSync(labelsFiles({ ...repo.context(), root: repo.app }).workers, JSON.stringify({ 101: { session: 'mine', tool: 'claude', at: Date.now() } }));
+  const change = (ctx) => { ctx.session.id = 'mine'; ctx.statfs = disk(1); };
+  assert.match((await repo.ask('again', { change })).text, /again was already there/);
+  assert.match((await repo.clean({ change })).text, /kept .*again: merged, but it was used again after that/);
+  assert.match((await repo.ask('next', { change })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['again', 'next']);
+}));
+
 test('a folder that is in the way is never written into', () => inRepo(async (repo) => {
   const dir = repo.finish('old');
   repo.put(repo.at('next'), 'mine.txt', 'mine');

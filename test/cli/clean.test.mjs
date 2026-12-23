@@ -486,8 +486,24 @@ test('the default and the staging branch are never an Issue\'s branch', async ()
   assert.deepEqual(m.removed(), []);
 });
 
+test('a worktree touched after its merge was taken up again: it stays 24 hours from that touch, also for its own session, and then goes (Issue #574)', async () => {
+  const again = (hours) => {
+    const touched = AT - hours * 60 * MINUTE;
+    const reviews = [{ number: 7, base: 'main', head: 'done', body: 'Closes #5', mergedAt: new Date(touched - MINUTE).toISOString(), mergeSha: 'm7' }];
+    return merged({ reviews, touched, marks: { 5: { session: 's1', tool: 'claude', at: touched } }, session: 's1', merged: [] }); // a squash merge: not in the base
+  };
+  const now = again(1);
+  await run(['clean'], now.h.ctx);
+  assert.deepEqual(now.removed(), []);
+  assert.match(now.h.text(), /merged, but it was used again after that/);
+  const later = again(25);
+  await run(['clean'], later.h.ctx);
+  assert.deepEqual(later.removed(), [wtPath('done')]);
+});
+
 test('the session that worked the Issue gives its worktree back right after the merge; the automatic clean of the hook waits', async () => {
-  const mine = { marks: { 5: { session: 's1', tool: 'claude', at: AT - MINUTE } }, session: 's1', touched: AT - MINUTE };
+  const reviews = [{ number: 7, base: 'main', head: 'done', body: 'Closes #5', mergedAt: '2026-11-11T11:59:30Z', mergeSha: 'm7' }]; // after its last commit
+  const mine = { marks: { 5: { session: 's1', tool: 'claude', at: AT - MINUTE } }, session: 's1', touched: AT - MINUTE, reviews };
   const m = merged(mine);
   await run(['clean'], m.h.ctx);
   assert.deepEqual(m.removed(), [wtPath('done')]);
