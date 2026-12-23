@@ -49,7 +49,9 @@ async function inTemp(fn) {
 }
 
 /** A computer with Codex and Huddle in it; `doctor` gives all the lines, `line` the one of the hook. */
-function person(dir, { config, version = '9.9.9', state = { codex: '/usr/local/bin/codex', installed: true }, tool = 'claude', platform = 'darwin' } = {}) {
+function person(dir, { config, version = '9.9.9', state = { codex: '/usr/local/bin/codex', installed: true }, tool = 'claude', platform = 'darwin', project, main = null } = {}) {
+  const root = path.join(dir, 'repo');
+  if (project !== undefined) put(path.join(root, '.codex', 'config.toml'), project);
   const home = path.join(dir, 'codex');
   const plugin = path.join(home, 'plugins', 'cache', 'huddle', 'huddle', version);
   for (const [name, text] of Object.entries(FILES)) put(path.join(plugin, name), text);
@@ -58,10 +60,16 @@ function person(dir, { config, version = '9.9.9', state = { codex: '/usr/local/b
   const doctor = async () => {
     const h = harness();
     Object.assign(h.ctx, { tool, platform, codexState: () => state, capFiles: () => ({ codex: state.codex || tool === 'codex' ? file : null, claude: null }) });
+    if (project !== undefined) {
+      const { readFile } = h.ctx;
+      const git = h.ctx.git;
+      Object.assign(h.ctx, { root, readFile: (f) => readFile(f.replace(root, harness().ctx.root)) });
+      if (main) h.ctx.git = (a, o) => (a[0] === 'worktree' && a[1] === 'list' ? `worktree ${main}\nHEAD x\nbranch refs/heads/main\n\nworktree ${root}\nHEAD x\nbranch refs/heads/i\n` : git(a, o));
+    }
     await run(['doctor'], h.ctx);
     return h.text();
   };
-  return { home, plugin, file, doctor, line: async () => /^.*codex hook: .*$/m.exec(await doctor())?.[0] ?? null };
+  return { home, plugin, file, root, doctor, line: async () => /^.*codex hook: .*$/m.exec(await doctor())?.[0] ?? null };
 }
 const HOW = /Open a terminal in this project and run codex --no-daemon\. Type \/hooks, choose SessionStart, open the row of the plugin huddle and choose Trust\. Then type \/exit and open a new Codex chat\.$/;
 /** Everything under a folder, to see that nothing was written. */
@@ -120,6 +128,58 @@ test('a trust from a Codex that did not look at the files of the plugin', () => 
 test('a hook that was turned off is said', () => inTemp(async (dir) => {
   const line = await person(dir, { config: `${trusted()}enabled = false\n` }).line();
   assert.match(line, /^⚠ codex hook: Huddle's startup hook is turned off in Codex, so Huddle does not start there\. Open a terminal in this project and run codex --no-daemon\. Type \/hooks, choose SessionStart, open the row of the plugin huddle and turn it on\. Then type \/exit/);
+}));
+
+// --- Codex has its hooks, its plugins or Huddle's plugin turned off (Issue #586): the trust is of no use then ------------------------------------
+
+const ON = 'enabled = true\n';
+const PLUGIN = '[plugins."huddle@huddle"]\n';
+const OFF = [
+  ['its hooks', '[features]\nhooks = false\n', /^⚠ codex hook: Codex has its hooks turned off \(hooks = false under \[features\] in .*config\.toml\), so Huddle does not start there\. /],
+  ['its hooks, by the older name', '[features]\ncodex_hooks = false\n', /has its hooks turned off \(codex_hooks = false/],
+  ['its hooks, in one line', 'features = { hooks = false }\n', /has its hooks turned off/],
+  ['its hooks, by the newer name when both are there', '[features]\ncodex_hooks = true\nhooks = false\n', /has its hooks turned off \(hooks = false/],
+  ['all its plugins', '[features]\nplugins = false\n', /^⚠ codex hook: Codex has its plugins turned off \(plugins = false under \[features\]/],
+  ['the plugin of Huddle', `${PLUGIN}enabled = false\n`, /^⚠ codex hook: Codex has the Huddle plugin turned off \(enabled = false under \[plugins\."huddle@huddle"\] in /],
+];
+const top = (config, more) => (/^\[/.test(config) ? `${more}\n${config}` : `${config}\n${more}`); // a key with no table goes first
+
+test('hooks or plugins turned off in Codex are said, with why and what to change, also when the hook is trusted', () => inTemp(async (dir) => {
+  for (const [what, config, says] of OFF) {
+    for (const more of [trusted(), 'model = "x"\n']) {
+      const p = person(fs.mkdtempSync(path.join(dir, 'p-')), { config: top(config, more) });
+      const before = snapshot(p.home);
+      const line = await p.line();
+      assert.match(line, says, what);
+      assert.match(line, /To turn (it|them) on, change that to true and open a new Codex chat\. Then run huddle doctor again/, what);
+      assert.doesNotMatch(await p.doctor(), /✔ codex hook/, what);
+      assert.deepEqual(snapshot(p.home), before, 'nothing is written');
+    }
+  }
+}));
+
+test('hooks and plugins that are on, or that nobody set, change nothing', () => inTemp(async (dir) => {
+  for (const config of ['[features]\nhooks = true\nplugins = true\n', '[features]\ncodex_hooks = false\nhooks = true\n', '[features]\nplugin_hooks = false\n', `${PLUGIN}${ON}`, PLUGIN, '[plugins."other@other"]\nenabled = false\n']) {
+    assert.match(await person(fs.mkdtempSync(path.join(dir, 'p-')), { config: `${trusted()}\n${config}` }).line(), /^✔/, config);
+  }
+}));
+
+test('the config of a project counts only when Codex trusts the project, and then it wins', () => inTemp(async (dir) => {
+  const line = async (user, project, { level = 'trusted', at = (p) => p.root, main } = {}) => {
+    const own = fs.mkdtempSync(path.join(dir, 'p-'));
+    const where = main ? path.join(own, 'main') : at({ root: path.join(own, 'repo') });
+    return person(own, { config: `${trusted()}\n${user}\n${level ? `[projects.${JSON.stringify(where)}]\ntrust_level = "${level}"\n` : ''}`, project, main: main ? where : null }).line();
+  };
+  const off = `${PLUGIN}enabled = false\n`;
+  const on = `${PLUGIN}${ON}`;
+  assert.match(await line(off, on), /^✔/, 'on only in this project, which is what huddle-setup writes');
+  assert.match(await line(off, on, { main: true }), /^✔/, 'a worktree of a project that is trusted');
+  assert.match(await line(off, on, { level: null }), /the Huddle plugin turned off/, 'Codex does not read the config of this project');
+  assert.match(await line(off, on, { level: 'untrusted' }), /the Huddle plugin turned off/);
+  assert.match(await line(on, '[features]\nhooks = false\n'), /has its hooks turned off \(hooks = false under \[features\] in \.codex\/config\.toml of this project\)/);
+  assert.match(await line(on, '[features]\nhooks = false\n', { level: null }), /^✔/);
+  assert.match(await line(on, '[broken\n'), /^⚠ codex hook: Huddle could not check .*\.codex\/config\.toml of this project: it cannot be read as TOML/);
+  assert.match(await line(on, '[broken\n', { level: null }), /^✔/);
 }));
 
 test('when the trust cannot be read the line says so and why, and never that all is well', () => inTemp(async (dir) => {

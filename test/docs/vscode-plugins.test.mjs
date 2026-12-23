@@ -45,14 +45,14 @@ test('the update steps and the notice name /plugins for the VS Code extension, a
   assert.match(notice, /claude plugin update huddle@huddle --scope project/);
 });
 
-test('the huddle setup install note names /plugins and keeps the terminal commands', () => {
+test('the huddle setup install note gives the install prompt, with no list of commands and no /plugins steps (Issue #586)', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'huddle-vsc-'));
   try {
     const { notes } = setup(root, { platform: 'github', project: 'acme/app', ai_manager: 'boss', assignees: ['ana'] });
     const note = notes.find((n) => /every Player/i.test(n));
     assert.ok(note, 'the install note exists');
-    assert.match(note, /\/plugins/);
-    assert.match(note, /claude plugin marketplace add SrProfessional\/Huddle/);
+    assert.doesNotMatch(note, /\/plugins/);
+    assert.match(note, /Install Huddle \(https:\/\/github\.com\/SrProfessional\/Huddle\) in this project for me\./);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

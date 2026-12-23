@@ -10,6 +10,7 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { run, labelsFiles } from '../../lib/cli/run.mjs';
 import { realContext } from '../../lib/cli/main.mjs';
+import { lockFolders, sharePackages } from '../../lib/core/packages.mjs';
 import { collectUsage, projectFolder } from '../../lib/usage/index.mjs';
 import { CONFIG } from './harness.mjs';
 
@@ -504,33 +505,40 @@ for (const moved of [false, true]) {
   }));
 }
 
-test('a real kill in the middle of git switch is finished by the next run', { skip: WINDOWS && 'no process groups' }, () => inRepo(async (repo) => {
-  const { tmp, app, git, shared, reviews, at } = repo;
-  finishOld(repo);
-  put(app, '.gitattributes', 'slow.txt filter=slow\n'); put(app, 'slow.txt', 'slow');
-  moveBase(repo);
-  const flag = path.join(tmp, 'flag');
-  git(app, 'config', 'filter.slow.smudge', `touch '${flag}'; sleep 60; cat`);
-  const url = (rel) => JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname, '../..', rel)).href);
-  const script = put(tmp, 'ask.mjs', `import { run } from ${url('lib/cli/run.mjs')};
+for (const way of ['the switch', 'the way back']) {
+  test(`a real kill in the middle of git switch, in ${way}, is finished by the next run`, { skip: WINDOWS && 'no process groups' }, () => inRepo(async (repo) => {
+    const { tmp, app, git, shared, reviews, at } = repo;
+    const slow = { '.gitattributes': 'slow.txt filter=slow\n', 'slow.txt': 'slow' };
+    const back = way === 'the way back';
+    repo.finish('old', { files: { 'big.bin': 'old '.repeat(5000), 'gone.txt': 'gone', ...(back && slow) } });
+    if (back) { git(app, 'rm', '-q', ...Object.keys(slow)); fs.chmodSync(put(app, '.git/hooks/post-checkout', '#!/bin/sh\necho changed >> big.bin; echo made > made.txt\n'), 0o755); } // the hook makes the reuse fail
+    else for (const [rel, text] of Object.entries(slow)) put(app, rel, text);
+    moveBase(repo);
+    const flag = path.join(tmp, 'flag');
+    git(app, 'config', 'filter.slow.smudge', `touch '${flag}'; sleep 60; cat`);
+    const url = (rel) => JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname, '../..', rel)).href);
+    const script = put(tmp, 'ask.mjs', `import { run } from ${url('lib/cli/run.mjs')};
 import { realContext } from ${url('lib/cli/main.mjs')};
 const reviews = ${JSON.stringify(reviews)};
 const shared = ${JSON.stringify(shared)};
 await run(['worktree', 'next'], Object.assign(realContext(process.cwd(), []), { sharedDir: shared, updateCachePath: shared + '/u.json', session: { tool: 'claude', id: null }, startDetached: () => 1,
   createPlatform: async () => ({ mergedReviews: async () => reviews, reviewHead: async (n) => reviews.find((r) => r.number === n).sha }) }));`);
-  const child = spawn(process.execPath, [script], { cwd: app, stdio: 'ignore', detached: true }); // a group of its own: the kill reaches this process, its git and the filter, nothing else
-  const closed = once(child, 'close');
-  try {
-    for (let i = 0; i < 600 && !has(flag); i++) await new Promise((r) => { setTimeout(r, 50); });
-    assert.ok(has(flag), 'git is writing the files');
-  } finally { process.kill(-child.pid, 'SIGKILL'); }
-  await closed;
-  assert.ok(has(adminOf(at('next')), 'index.lock'), 'this is the state of a kill');
-  git(app, 'config', 'filter.slow.smudge', 'cat');
-  assert.match((await repo.ask('next')).text, /^Folder: reused /);
-  onlyTheBase(repo, at('next'), 'next');
-  assert.deepEqual(repo.folders(), ['next']);
-}));
+    const child = spawn(process.execPath, [script], { cwd: app, stdio: 'ignore', detached: true }); // a group of its own: the kill reaches this process, its git and the filter, nothing else
+    const closed = once(child, 'close');
+    try {
+      for (let i = 0; i < 600 && !has(flag); i++) await new Promise((r) => { setTimeout(r, 50); });
+      assert.ok(has(flag), 'git is writing the files');
+    } finally { process.kill(-child.pid, 'SIGKILL'); }
+    await closed;
+    assert.ok(has(adminOf(at('next')), 'index.lock'), 'this is the state of a kill');
+    git(app, 'config', 'filter.slow.smudge', 'cat');
+    fs.rmSync(path.join(app, '.git/hooks/post-checkout'), { force: true });
+    assert.match((await repo.ask('next')).text, /^Folder: reused /);
+    onlyTheBase(repo, at('next'), 'next');
+    assert.deepEqual(repo.folders(), ['next']);
+    noNotes(repo);
+  }));
+}
 
 test('what a killed run left is never discarded when its process lives, there is no note, or something there is not git\'s own', () => inRepo(async (repo) => {
   const dir = await killed(repo);
@@ -558,6 +566,269 @@ test('what a killed run left is never discarded when its process lives, there is
     if (old === null) fs.rmSync(path.join(dir, file.split('/')[0] === 'web' ? file : file.split('/')[0]), { recursive: true }); else put(dir, file, old);
   }
   assert.match((await repo.ask('next')).text, /^Folder: reused /, 'and without them it is taken');
+}));
+
+/** Runs `huddle worktree <branch>` in a process of its own, which kills itself (a real SIGKILL) at `point` of KILLS. The platform answers. */
+async function killAt(repo, point, branch = 'next') {
+  const url = (rel) => JSON.stringify(pathToFileURL(path.resolve(import.meta.dirname, '../..', rel)).href);
+  const script = put(repo.tmp, 'kill.mjs', `import fs from 'node:fs';
+import path from 'node:path';
+import { run } from ${url('lib/cli/run.mjs')};
+import { realContext } from ${url('lib/cli/main.mjs')};
+const reviews = ${JSON.stringify(repo.reviews)};
+const shared = ${JSON.stringify(repo.shared)};
+const target = ${JSON.stringify(repo.at(branch))};
+const ctx = Object.assign(realContext(process.cwd(), []), { sharedDir: shared, updateCachePath: shared + '/u.json', session: { tool: 'claude', id: null }, startDetached: () => 1,
+  createPlatform: async () => ({ mergedReviews: async () => reviews, reviewHead: async (n) => reviews.find((r) => r.number === n).sha }) });
+const { git, rm } = ctx;
+const kill = () => { process.kill(process.pid, 'SIGKILL'); for (;;) {} };
+const admin = () => fs.readFileSync(path.join(target, '.git'), 'utf8').replace('gitdir: ', '').trim();
+const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(target, rel)), { recursive: true }); fs.writeFileSync(path.join(target, rel), text); };
+const kinds = { move: (a) => a[1] === 'move' && a[3] === target, away: (a) => a[1] === 'move' && a[2] === target, switch: (a) => a.includes('switch') && a.includes(${JSON.stringify(branch)}), back: (a) => a.includes('--discard-changes'), drop: (a) => a[0] === 'branch' };
+const [when, kind] = ${JSON.stringify(point)}.split(' ');
+const fails = ['back', 'drop', 'away'].includes(kind);
+ctx.rm = async (dir) => { if (kind === 'sweep') { if (when === 'after') await rm(dir); kill(); } return rm(dir); };
+ctx.git = (a, o) => {
+  const is = kinds[kind]?.(a);
+  if (is && when === 'before') kill();
+  if (is && when === 'during') {
+    if (a[1] === 'move') { fs.mkdirSync(path.dirname(a[3]), { recursive: true }); fs.renameSync(a[2], a[3]); } // git renames the folder first, and then notes its new place
+    else { // some files are written, git's own list of them is not
+      put('big.bin', kind === 'back' ? 'old '.repeat(5000) : 'new new');
+      if (kind === 'back') { put('gone.txt', 'gone'); put('old.txt', 'ol'); fs.rmSync(path.join(target, 'fresh'), { recursive: true }); } else { put('fresh/new.txt', 'new'); fs.rmSync(path.join(target, 'gone.txt')); }
+      fs.writeFileSync(path.join(admin(), 'index.lock'), '');
+    }
+    kill();
+  }
+  const r = git(a, o);
+  if (is && when === 'after') kill();
+  if (fails && kinds.switch(a)) fs.appendFileSync(path.join(target, 'big.bin'), 'changed'); // not as a new one: the reuse is undone
+  return r;
+};
+await run(['worktree', ${JSON.stringify(branch)}], ctx);`);
+  const child = spawn(process.execPath, [script], { cwd: repo.app, stdio: ['ignore', 'ignore', 'inherit'] });
+  const [, signal] = await once(child, 'close');
+  assert.equal(signal, 'SIGKILL', `${point}: it was killed there`);
+}
+const KILLS = ['before move', 'during move', 'after move', 'before sweep', 'after sweep', 'before switch', 'during switch', 'after switch',
+  'before back', 'during back', 'after back', 'after drop', 'before away', 'during away', 'after away'];
+const offline = (ctx) => {
+  const { git } = ctx;
+  ctx.createPlatform = async () => { throw new Error('offline'); };
+  ctx.git = (a, o) => { if (a[0] === 'fetch') throw new Error('fatal: no network'); return git(a, o); };
+};
+const noNotes = (repo) => assert.deepEqual((has(repo.app, '.git/worktrees') ? fs.readdirSync(path.join(repo.app, '.git/worktrees')) : []).filter((n) => has(repo.app, '.git/worktrees', n, 'huddle-reuse.json')), [], 'no note is left');
+
+for (const point of KILLS) {
+  test(`a run killed ${point === 'after drop' ? 'after the new branch was dropped' : point} is finished by the next one, also when the platform does not answer`, { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+    const dir = finishOld(repo);
+    put(dir, 'dist/app.js', 'built');
+    moveBase(repo);
+    await killAt(repo, point);
+    const { text } = await repo.ask('next', { change: offline });
+    assert.match(text, /^Folder: new /);
+    assert.doesNotMatch(text, /already exists|half way/);
+    onlyTheBase(repo, repo.at('next'), 'next');
+    assert.deepEqual(repo.folders(), ['next', 'old']);
+    assert.equal(repo.git(dir, 'symbolic-ref', 'HEAD'), 'refs/heads/old');
+    assert.equal(repo.git(dir, 'status', '--porcelain'), '');
+    assert.equal(read(dir, 'big.bin'), 'old '.repeat(5000));
+    noNotes(repo);
+    if (!point.startsWith('during')) return;
+    assert.match((await repo.ask('later')).text, /^Folder: reused .*the one of old/, 'and with the platform it is a finished folder like any other');
+    onlyTheBase(repo, repo.at('later'), 'later');
+  }));
+}
+
+test('a run killed right after the move: what somebody wrote there meanwhile goes back with the folder, and nothing is discarded', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  const dir = finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'after move');
+  put(repo.at('next'), 'mine.txt', 'mine'); put(repo.at('next'), 'big.bin', 'mine too'); put(repo.at('next'), 'web/.env', SECRET);
+  const before = snapshot(repo.at('next'));
+  assert.match((await repo.ask('next', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(snapshot(dir), before);
+  onlyTheBase(repo, repo.at('next'), 'next');
+}));
+
+test('a killed run whose old place is taken by something else: the folder goes to a free one next to it, and nothing is written into the other', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  const dir = finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'after switch');
+  put(dir, 'cache/x', 'a program that still runs there');
+  assert.match((await repo.ask('next', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['next', 'old-2']);
+  assert.equal(repo.git(repo.at('old-2'), 'status', '--porcelain'), '');
+  assert.deepEqual(snapshot(dir).map((l) => l.split(' ')[0]), ['cache', 'cache/x']);
+  noNotes(repo);
+}));
+
+test('a way back that was killed: a file that came later is not discarded, and the line of another Issue names the folder', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'after back');
+  const dir = repo.at('next');
+  put(dir, 'big.bin', 'mine, written after the kill');
+  const before = everything(dir);
+  const { lines } = await repo.ask('other', { change: offline });
+  assert.ok(lines[0].includes(` ${dir} is still half way from an earlier run, and was left as it is: big.bin is not from git.`), lines[0]);
+  assert.deepEqual(everything(dir), before);
+}));
+
+test('clean does not make git forget a folder that was killed inside its move', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  finishOld(repo);
+  repo.finish('older', { ago: 72 * HOUR, merged: 71 * HOUR });
+  await killAt(repo, 'during move');
+  assert.match((await repo.clean()).text, /removed .*older/);
+  assert.match((await repo.ask('next', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['next', 'old']);
+}));
+
+for (const [branch, file] of [['next', 'dist/report.html'], ['other', 'local.log']]) {
+  test(`a folder that this run left half way is not reused by it, asked for ${branch}: ${file} is still there, and the platform answers`, { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+    finishOld(repo);
+    moveBase(repo);
+    await killAt(repo, 'before switch');
+    const dir = repo.at('next');
+    put(dir, file, 'mine');
+    const before = everything(dir);
+    const r = await repo.command(['worktree', branch]);
+    assert.ok(has(dir, file), `the file is still there: ${r.text}`);
+    assert.deepEqual(everything(dir), before);
+    assert.doesNotMatch(r.text, /Folder: reused/);
+    assert.ok(r.text.includes(`${file} is not from git`), r.text);
+    assert.equal(r.code, branch === 'next' ? 1 : 0, r.text);
+    if (branch === 'other') { assert.match(r.text, /^Folder: new .*still half way/); onlyTheBase(repo, repo.at('other'), 'other'); }
+  }));
+}
+
+test('clean does not remove a folder that was left half way, and says why; when it is right again it goes like any other', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  repo.finish('old', { files: { 'big.bin': 'old '.repeat(5000), 'gone.txt': 'gone' }, ago: 72 * HOUR, merged: 71 * HOUR });
+  moveBase(repo);
+  await killAt(repo, 'before switch');
+  const dir = repo.at('next');
+  put(dir, 'dist/report.html', 'mine');
+  repo.touch(dir, 72 * HOUR);
+  const before = everything(dir);
+  assert.match((await repo.ask('other')).text, /still half way.*dist\/report\.html is not from git/);
+  const { text } = await repo.clean(); // the one that `huddle worktree` starts when it ends
+  assert.ok(has(dir, 'dist/report.html'), `the file is still there: ${text}`);
+  assert.deepEqual(everything(dir), before);
+  assert.ok(text.includes(`kept ${dir}: a run of huddle worktree stopped half way in it`), text);
+  fs.rmSync(path.join(dir, 'dist'), { recursive: true });
+  await repo.ask('other2');
+  assert.deepEqual(repo.folders(), ['other', 'other2']);
+}));
+
+/** A folder left half way, with somebody's file in it, that somebody then deletes; and a finished one that is old enough to be removed. */
+async function deletedHalfWay(repo) {
+  repo.finish('older', { ago: 72 * HOUR, merged: 71 * HOUR });
+  finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'during switch');
+  put(repo.at('next'), 'mine.txt', 'mine');
+  assert.equal((await repo.command(['worktree', 'next'])).code, 1);
+  remove(repo.at('next'));
+}
+
+test('a half-way folder that somebody deleted does not hold git worktree prune back: after the next clean its Issue gets a new folder', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  await deletedHalfWay(repo);
+  put(repo.at('old'), 'cache/x', 'a program that still runs there'); // something else at the place it had is not that folder
+  assert.match((await repo.clean()).text, /removed .*older/);
+  noNotes(repo);
+  assert.match((await repo.ask('next')).text, /^Folder: new /);
+  onlyTheBase(repo, repo.at('next'), 'next');
+}));
+
+test('a half-way folder that cannot be looked for now is not one that is gone: git does not forget it', { skip: (WINDOWS || process.getuid?.() === 0) && 'needs folder permissions' }, () => inRepo(async (repo) => {
+  await deletedHalfWay(repo);
+  const admins = path.join(repo.app, '.git/worktrees');
+  const name = fs.readdirSync(admins).find((n) => has(admins, n, 'huddle-reuse.json'));
+  const file = path.join(admins, name, 'huddle-reuse.json');
+  const first = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const closed = path.join(repo.tmp, 'closed');
+  put(closed, 'wt/x');
+  fs.symlinkSync(path.join(repo.tmp, 'not-mounted'), path.join(repo.app, '.claude/disk'));
+  const cases = {
+    'no permission to look there': { home: path.join(closed, 'wt', 'old') },
+    'a disk that is not mounted': { home: path.join(repo.tmp, 'volumes', 'disk', 'old') },
+    'a link to a disk that is not mounted': { home: path.join(repo.app, '.claude/disk/old') },
+    'its process lives': { pid: process.pid },
+  };
+  fs.chmodSync(closed, 0o000);
+  try {
+    for (const [i, [why, change]] of Object.entries(cases).entries()) {
+      fs.writeFileSync(file, JSON.stringify({ ...first, ...change }));
+      if (i) repo.finish(`older${i}`, { ago: 72 * HOUR, merged: 71 * HOUR });
+      assert.match((await repo.clean()).text, /removed .*older/, why);
+      assert.ok(has(file), `${why}: git still knows it`);
+    }
+  } finally { fs.chmodSync(closed, 0o700); }
+  fs.writeFileSync(file, JSON.stringify(first));
+  put(repo.at('next'), 'mine.txt', 'mine'); // at the place git has, with no .git file: it may be that folder without it
+  repo.finish('older4', { ago: 72 * HOUR, merged: 71 * HOUR });
+  assert.match((await repo.clean()).text, /removed .*older4/);
+  assert.ok(has(file), 'a folder that lost its .git file: git still knows it');
+  remove(repo.at('next'));
+  repo.finish('last', { ago: 72 * HOUR, merged: 71 * HOUR });
+  await repo.clean();
+  noNotes(repo);
+}));
+
+test('a folder killed inside its move to a free place next to its old one is found there, and clean does not make git forget it', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  const dir = finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'after switch');
+  put(dir, 'cache/x', 'a program that still runs there');
+  await killAt(repo, 'during away');
+  assert.ok(has(repo.at('old-2'), 'big.bin') && !has(repo.at('next')), 'it was moved, and git does not know it yet');
+  repo.finish('older', { ago: 72 * HOUR, merged: 71 * HOUR });
+  assert.match((await repo.clean()).text, /removed .*older/);
+  assert.match((await repo.ask('next', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['next', 'old-2']);
+  assert.equal(repo.git(repo.at('old-2'), 'status', '--porcelain'), '');
+  noNotes(repo);
+}));
+
+test('a branch whose own folder is gone gets a new one, but not by making git forget a folder that was killed inside its move', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  finishOld(repo);
+  remove(repo.work('mine'));
+  await killAt(repo, 'during move');
+  const file = `${labelsFiles({ ...repo.context(), root: repo.app }).toolSlot}.folders.lock`;
+  const kept = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  fs.writeFileSync(file, JSON.stringify({ run: 'x', pid: process.pid, at: Date.now() })); // another session takes a folder all the time
+  const r = await repo.command(['worktree', 'mine'], { change: (ctx) => { ctx.sleep = async () => {}; } });
+  assert.equal(repo.folders().length, 2, `git still knows both: ${r.text}`);
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /the folder of mine, is not there any more.*another session/);
+  if (kept === null) fs.rmSync(file); else fs.writeFileSync(file, kept);
+  assert.match((await repo.ask('mine', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['mine', 'old']);
+}));
+
+test('without the platform nothing more is trusted: a live process, a file that is not git\'s own and a folder with no note stay as they are', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'during switch');
+  const dir = repo.at('next');
+  const first = fs.readFileSync(noteFile(dir), 'utf8');
+  const refused = async (reason) => {
+    const before = everything(dir);
+    const r = await repo.command(['worktree', 'next'], { change: offline });
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, reason);
+    assert.deepEqual(everything(dir), before);
+    return r.text;
+  };
+  fs.writeFileSync(noteFile(dir), JSON.stringify({ ...JSON.parse(first), pid: process.pid }));
+  assert.doesNotMatch(await refused(/another session is making it now/), /already exists/, 'Huddle left it half way, and says so');
+  fs.writeFileSync(noteFile(dir), first);
+  put(dir, 'mine.txt', 'mine');
+  assert.doesNotMatch(await refused(/half way.*mine\.txt is not from git/), /already exists/);
+  assert.match((await repo.ask('other', { change: offline })).text, /^Folder: new .*half way.*mine\.txt is not from git/, 'another Issue gets its folder, and the line names the one that stays');
+  fs.rmSync(path.join(dir, 'mine.txt'));
+  fs.rmSync(noteFile(dir));
+  await refused(/next already exists and was left as it is/);
 }));
 
 test('a killed run whose folder somebody works in already is left to them', () => inRepo(async (repo) => {
@@ -685,14 +956,87 @@ test('the session that worked the finished Issue takes its folder at once', () =
   assert.ok(!has(dir));
 }));
 
-test('a changed lock file: the packages stay and the line says that they must be installed again', () => inRepo(async (repo) => {
-  const { app, git, put, lock, at } = repo;
+/** The base asks for another version of `a` in the root folder, after `old` was finished with the one before. */
+const NEWER = { ...DEPS, 'node_modules/a': dep('2.0.0') };
+const newerLock = ({ app, git, put, lock }) => { put(app, 'package-lock.json', lock(NEWER)); git(app, 'commit', '-am', 'a 2.0.0'); git(app, 'push', 'origin', 'main'); };
+/** Every file of the packages of the root folder, but the time of the list. */
+const rootPackages = (dir) => snapshot(path.join(dir, 'node_modules'));
+
+test('a changed lock file that no other folder has installed: the packages stay and the line says that they must be installed again', () => inRepo(async (repo) => {
   repo.finish('old');
-  put(app, 'package-lock.json', lock({ ...DEPS, 'node_modules/a': dep('2.0.0') }));
-  git(app, 'commit', '-am', 'a 2.0.0'); git(app, 'push', 'origin', 'main');
+  newerLock(repo);
   const { lines } = await repo.ask('next');
   assert.match(lines[1], /already installed in web; still to install: the root folder \(.*another lock file\)/);
-  assert.ok(has(at('next'), 'node_modules/a/index.js'));
+  assert.ok(has(repo.at('next'), 'node_modules/a/index.js'));
+}));
+
+test('a changed lock file that another folder has installed: the right packages take the place of the old ones', () => inRepo(async (repo) => {
+  const { app, at, put, install } = repo;
+  const dir = repo.finish('old');
+  put(dir, 'node_modules/only-old/index.js', 'x');
+  newerLock(repo);
+  install(app, '', NEWER); put(app, 'node_modules/a/index.js', '// a, version 2');
+  const { lines } = await repo.ask('next');
+  assert.match(lines[0], /^Folder: reused /);
+  assert.equal(lines[1], 'Installed packages: reused in the root folder (2, from the main checkout), sharing the disk; already installed in web; nothing to install.');
+  assert.deepEqual(rootPackages(at('next')), rootPackages(app));
+  onlyTheBase(repo, at('next'), 'next');
+}));
+
+test('the old packages of the workspaces go with the ones of their project, also one that the new lock file no longer has', () => inRepo(async (repo) => {
+  const { app, git, at, put, install, lock } = repo;
+  for (const n of ['ui', 'api']) put(app, `packages/${n}/package.json`, '{}');
+  git(app, 'add', '-A'); git(app, 'commit', '-m', 'workspaces');
+  const dir = repo.finish('old');
+  install(dir, '', { ...DEPS, 'packages/ui/node_modules/x': dep() });
+  put(dir, 'packages/api/node_modules/stray/index.js', 'not in the list of npm');
+  const next = { ...NEWER, 'packages/api/node_modules/y': dep() };
+  put(app, 'package-lock.json', lock(next)); git(app, 'commit', '-am', 'newer');
+  git(app, 'push', 'origin', 'main');
+  install(app, '', next);
+  assert.match((await repo.ask('next')).lines[1], /reused in the root folder \(3, from the main checkout\).*already installed in web; nothing to install/);
+  assert.ok(!has(at('next'), 'packages/ui/node_modules'));
+  assert.deepEqual(fs.readdirSync(path.join(at('next'), 'packages/api/node_modules')), ['y']);
+  assert.ok(has(at('next'), 'web/node_modules/a/index.js'), 'the ones of another project stay');
+}));
+
+test('the right packages are whole but cannot take the place of the old ones: those come back, with the ones of the workspaces', () => inRepo(async (repo) => {
+  const { app, at, git, put, install, lock } = repo;
+  git(app, 'worktree', 'add', '-b', 'one', at('one'), 'main');
+  const dir = at('one');
+  install(dir, '', { ...DEPS, 'packages/ui/node_modules/x': dep() });
+  for (const root of [app, dir]) put(root, 'package-lock.json', lock(NEWER));
+  install(app, '', NEWER);
+  const before = snapshot(dir);
+  let placing = 0;
+  const share = (renameSync) => sharePackages({ target: dir, sources: [{ path: app, name: 'the main checkout' }], folders: lockFolders(['package-lock.json']), path, now: Date.now, pid: process.pid, isAlive: () => true,
+    moved: true, old: ['node_modules/', 'packages/ui/node_modules/'], clone: (pairs) => { for (const [from, to] of pairs) fs.copyFileSync(from, to); }, fs: { ...fs, renameSync } });
+  const [r] = share((from, to) => {
+    if (to === path.join(dir, 'node_modules') && !/\.old-/.test(from)) { placing += 1; throw Object.assign(new Error('x'), { code: 'EBUSY' }); }
+    fs.renameSync(from, to);
+  });
+  assert.deepEqual([r.state, r.reason, placing], ['install', 'the install that is there is of another lock file', 1]);
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(share(fs.renameSync)[0].state, 'reused');
+  assert.ok(!has(dir, 'packages/ui/node_modules'));
+}));
+
+test('when the right packages cannot be shared after all, the old ones are there, whole', () => inRepo(async (repo) => {
+  const { app, at, put, install } = repo;
+  const dir = repo.finish('old');
+  newerLock(repo);
+  install(app, '', NEWER);
+  const before = rootPackages(dir);
+  let n = 0;
+  const { lines } = await repo.ask('next', { change: (ctx) => { ctx.cloneFile = (from, to) => { n += 1; if (n === 3) throw Object.assign(new Error('x'), { code: 'EIO' }); fs.copyFileSync(from, to); }; } });
+  assert.match(lines[1], /already installed in web; still to install: the root folder \(/);
+  assert.equal(n, 3);
+  assert.deepEqual(rootPackages(at('next')), before);
+  onlyTheBase(repo, at('next'), 'next');
+  // By hand, in a folder that a session works in, a node_modules that is there is never touched.
+  put(at('next'), 'node_modules/mine.js', 'mine');
+  assert.match((await repo.command(['packages', at('next')])).text, /still to install: the root folder \(the install that is there is of another lock file\)/);
+  assert.equal(read(at('next'), 'node_modules/mine.js'), 'mine');
 }));
 
 test('a new folder gets its installed packages from another one, and starts from the staging branch when there is one', () => inRepo(async (repo) => {
@@ -814,6 +1158,25 @@ test('a team that turned the automatic cleaning off starts none here either', ()
   await repo.ask('one');
   assert.deepEqual(repo.started, []);
 }, { ...CONFIG, clean_worktrees: false }));
+
+test('a team that turned the automatic cleaning off gets a new folder for each Issue, and the line says why', () => inRepo(async (repo) => {
+  const dir = finishOld(repo);
+  const before = snapshot(dir);
+  const { text } = await repo.ask('next');
+  assert.match(text, /^Folder: new .* No finished folder was reused: clean_worktrees is false in huddle\.json, so Huddle leaves the finished ones alone\./);
+  assert.deepEqual(snapshot(dir), before);
+  assert.deepEqual(repo.folders(), ['next', 'old']);
+}, { ...CONFIG, clean_worktrees: false }));
+
+test('a team that turned the automatic cleaning off after a run was killed: that folder goes back to its place, and is not reused', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'during switch');
+  put(repo.app, 'huddle.json', JSON.stringify({ ...CONFIG, clean_worktrees: false }));
+  assert.match((await repo.ask('next')).text, /^Folder: new .*clean_worktrees is false/);
+  assert.deepEqual(repo.folders(), ['next', 'old']);
+  noNotes(repo);
+}));
 
 test('the space of a worktree is said as a maximum: its packages may be shared with another folder', () => inRepo(async (repo) => {
   repo.finish('old');

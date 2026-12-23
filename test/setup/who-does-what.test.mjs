@@ -14,7 +14,7 @@ const inTemp = (fn) => {
   try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 };
 const LABELS_NOTE = /Run `node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/huddle" labels` once/;
-const INSTALL_NOTE = /Send every Player both install routes/;
+const INSTALL_NOTE = /Send every Player this one message/;
 const has = (notes, re) => notes.some((n) => re.test(n));
 
 test('a first install writes both first-install notes', () => inTemp((dir) => {

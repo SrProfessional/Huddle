@@ -2,8 +2,11 @@
 // skill; huddle-setup points to it. These tests only read files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLAYER_MESSAGE, playersNote, setup } from '../../lib/setup/index.mjs';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const flat = (text) => text.replace(/\s+/g, ' ');
@@ -61,4 +64,34 @@ test('the prompt is in one place of the plugin that a session reads', () => {
 
 test('/huddle-setup leaves the trust of the hook in Codex to the person', () => {
   assert.match(flat(SETUP), /`codex hook` with ⚠.*«🙋 Only you» steps.*[Nn]ever write that trust yourself/);
+});
+
+test('the note of huddle setup has that same message, read from its one place, and no commands of its own (Issue #586)', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'huddle-note-'));
+  try {
+    for (const [answers, name, link] of [
+      [{ platform: 'github', project: 'acme/app' }, 'acme/app', 'https://github.com/acme/app'],
+      [{ platform: 'gitlab', host: 'git.acme.dev', project: 'team/sub/app' }, 'team/sub/app', 'https://git.acme.dev/team/sub/app'],
+    ]) {
+      const { notes } = setup(mkdtempSync(path.join(root, 'r-')), { coach: 'boss', assignees: ['ana'], ...answers });
+      const [note, ...more] = notes.filter((n) => n.includes('every Player'));
+      assert.deepEqual(more, []);
+      assert.ok(note.includes(message.replaceAll('<project>', name).replaceAll('<link>', link)), note);
+      const own = note.split('\n\n')[0];
+      assert.match(own, /after the setup's PR\/MR is merged/);
+      assert.match(own, /in the Coach's language/);
+      assert.match(own, /the prompt stays in English, word for word/);
+      assert.doesNotMatch(note.replace(PROMPT, ''), BY_HAND);
+      assert.ok(!notes.some((n) => n !== note && /plugin marketplace add|plugin install/.test(n)));
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('without that file, or with no message in it, the note says where the message is and gives no commands', () => {
+  assert.equal(PLAYER_MESSAGE, 'skills/huddle-team/SKILL.md');
+  for (const text of [null, '# huddle-team\n']) {
+    const note = playersNote({ platform: 'github', project: 'acme/app' }, text);
+    assert.match(note, /every Player.*https:\/\/github\.com\/SrProfessional\/Huddle#install/s);
+    assert.doesNotMatch(note, BY_HAND);
+  }
 });

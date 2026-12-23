@@ -2,7 +2,8 @@
 // Those are the person's own files, so everything here works in a temporary folder: nothing reads or writes the real ~/.codex, ~/.claude or ~/.huddle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,7 +31,7 @@ const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true
 const mode = (file) => fs.statSync(file).mode & 0o777;
 
 /** A person with both tools; `cli` runs a command with the size of the machine and the shared folder faked, and the tools' files in `dir`. */
-function person(dir, { tools = ['codex', 'claude'], memory = 16 * GIB, replace = replaceFile, version = () => '2.1.349' } = {}) {
+function person(dir, { tools = ['codex', 'claude'], memory = 16 * GIB, replace = replaceFile, version = () => '2.1.349', shared = path.join(dir, 'shared'), change = () => {} } = {}) {
   let asked = 0;
   const codex = path.join(dir, 'codex', 'config.toml');
   const claude = path.join(dir, 'claude', 'settings.json');
@@ -40,15 +41,18 @@ function person(dir, { tools = ['codex', 'claude'], memory = 16 * GIB, replace =
     const out = [];
     const err = [];
     const ctx = {
-      root, sharedDir: path.join(dir, 'shared'), hardware: () => ({ cores: 10, memory }),
+      root, sharedDir: shared, hardware: () => ({ cores: 10, memory }),
       statfs: () => ({ bsize: 4096, blocks: 6e7, bavail: 3e7 }), loadAverage: () => [1], availableMemory: () => memory / 2,
       readFile: (p) => { try { return read(p); } catch { return null; } },
-      writeFile: put, replaceFile: replace,
+      writeFile: put, replaceFile: replace, removeFile: (p) => fs.rmSync(p, { force: true }), fileMtime: (p) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } },
+      createExclusive: (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); try { fs.writeFileSync(p, text, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } },
+      sleep: (ms) => new Promise((r) => { setTimeout(r, ms); }),
       capFiles: () => ({ codex: tools.includes('codex') ? codex : null, claude: tools.includes('claude') ? claude : null }),
       claudeVersion: () => { asked += 1; return version(); },
       createPlatform: () => { throw new Error('no platform here'); },
       out: (s) => out.push(s), err: (s) => err.push(s),
     };
+    change(ctx);
     const code = await run(args, ctx);
     return { code, out: out.join('\n'), err: err.join('\n') };
   };
@@ -311,6 +315,66 @@ test('of two changes at the same moment the higher number stays, also when the o
       assert.deepEqual([raiseCap(tool, file, 30, { replace }).from, read(file)], [20, text(30)], 'a higher number goes on, from the one that is there now');
     }
   }
+}));
+
+// --- the lock (Issue #586): the read and the write of a cap are one step for the other sessions ----------------------------------------------
+
+const LOCK = 'tool-caps.lock';
+
+test('a change that comes between the last look at the file and the write waits for it, so the higher number stays', () => inTemp(async (dir) => {
+  const home = path.join(dir, 'home');
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k))), PATH: path.join(dir, 'no-commands'), HOME: home, USERPROFILE: home, CODEX_HOME: path.join(dir, 'codex'), CLAUDE_CONFIG_DIR: path.join(dir, 'claude'), CODEX_THREAD_ID: 'T1' };
+  let other = null;
+  const replace = (file, body, options = {}) => replaceFile(file, body, !/config\.toml$/.test(file) ? options : { ...options, rename: (from, to) => {
+    options.rename(from, `${to}.checked`); // the last look at the file says that nobody changed it
+    other = once(spawn(process.execPath, [BIN, 'limit', '20'], { cwd: dir, env, windowsHide: true, stdio: 'ignore' }), 'close');
+    for (const until = Date.now() + 15000; Date.now() < until && !/20/.test(read(path.join(home, '.huddle', 'limit.json')));) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700); // the other session saved its number and is at the cap
+    fs.renameSync(`${to}.checked`, to);
+  } });
+  const p = person(dir, { tools: ['codex'], replace, shared: path.join(home, '.huddle') });
+  put(p.codex, `[agents]\n${KEY} = 4\n`);
+  assert.equal((await p.cli('limit', '8')).code, 0);
+  assert.deepEqual((await other)[0], 0);
+  assert.equal(codexCap(read(p.codex)), 20);
+  assert.deepEqual(fs.readdirSync(path.join(home, '.huddle')), ['limit.json'], 'no lock is left');
+}));
+
+test('a lock that a killed run left is taken over; one that stays held, or cannot be made, never loses the number nor hangs the command', () => inTemp(async (dir) => {
+  let slept = 0;
+  const one = async (name, spoil, change = () => {}) => {
+    slept = 0;
+    const at = path.join(dir, name);
+    const lock = path.join(at, 'shared', LOCK);
+    const p = person(at, { tools: ['codex'], change: (ctx) => { ctx.sleep = async (ms) => { slept += ms; }; change(ctx); } });
+    put(p.codex, `[agents]\n${KEY} = 4\n`);
+    spoil(lock);
+    const r = await p.cli('limit', '8');
+    assert.equal(r.code, 0, name);
+    assert.equal((await p.json('limit')).limit, 8, `${name}: the number is saved`);
+    assert.equal(codexCap(read(p.codex)), 8, `${name}: the cap goes up`);
+    return lock;
+  };
+  const dead = await one('dead', (lock) => put(lock, JSON.stringify({ pid: 99999999, at: Date.now() })));
+  assert.deepEqual([slept, fs.existsSync(dead)], [0, false], 'its process is gone: no wait');
+  const cut = await one('cut', (lock) => fs.utimesSync(put(lock, ''), new Date(0), new Date(0)));
+  assert.deepEqual([slept, fs.existsSync(cut)], [0, false], 'killed before it wrote its name in it');
+  // The clock of the holder is ahead, and its process lives: nothing says that it was left behind.
+  const held = JSON.stringify({ pid: process.pid, at: Date.now() + 24 * 3600 * 1000 });
+  assert.equal(read(await one('held', (lock) => put(lock, held))), held, 'the lock of another one is not removed');
+  assert.ok(slept > 0 && slept <= 15000, `it waited ${slept} ms and went on`);
+  await one('none', () => {}, (ctx) => { ctx.createExclusive = () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); }; });
+  await one('folder', (lock) => fs.mkdirSync(lock, { recursive: true }));
+  assert.ok(slept <= 15000);
+}));
+
+test('only a choice of a number takes the lock', () => inTemp(async (dir) => {
+  const taken = [];
+  const p = person(dir, { change: (ctx) => { const make = ctx.createExclusive; ctx.createExclusive = (f, t) => { taken.push(path.basename(f)); return make(f, t); }; } });
+  for (const args of [['limit'], ['doctor'], ['limit', 'reset'], ['limit', '--anyway']]) await p.cli(...args);
+  assert.deepEqual(taken.filter((f) => f === LOCK), []);
+  await p.cli('limit', '8');
+  assert.deepEqual(taken.filter((f) => f === LOCK), [LOCK]);
 }));
 
 // --- what limit and doctor say ----------------------------------------------------------------------------------------------------------

@@ -521,32 +521,49 @@ exists, here or on origin, is checked out as it is and never moved.
 *How.* `git worktree move` gives the folder the name of the new branch, because the cost reports read the branch from the folder's name (`lib/usage/`): what the previous Issue spent stays under its
 own path. A branch with a slash is two folders deep, and the local branch, which is always kept, tells its name. Then, in the new place, where nobody finds it by its old path:
 
-1. HEAD, `git status` and the checks above are read again;
+0. before the move, a note is written, `huddle-reuse.json` in the worktree's own git folder: the old branch, commit and path, the new branch, commit and path, and the process at work. Its stage is
+   `move`: nothing in the folder may be discarded (Issue #586);
+1. after the move, HEAD, `git status` and the checks above are read again;
 2. everything git does not track is deleted (builds, logs, local data, environment files, caches of tools inside `node_modules`, other repos), except the `node_modules` next to a tracked `package.json`.
    An install with a link of a full path that leads out of the folder goes too, with the `node_modules` of its workspaces: the link still leads to the old path (on Windows, a junction always does);
-3. the checks of step 1 are read once more, and a note is written, `huddle-reuse.json` in the worktree's own git folder: the old branch, commit and path, the new branch and commit, and the process at work;
+3. the checks of step 1 are read once more, and the stage of the note becomes `switch`: from here on what is in the folder is git's own;
 4. `git switch` makes the branch from the base that was just fetched (without the network, from the last one known, and the line says so);
 5. what the new base no longer tracks or ignores is deleted the same way, and the folder must be as a new one: the right branch (by its full name, so a tag with that name changes nothing) and
    commit, `git status` empty. Then the note goes.
 
 When the move fails (on Windows, a file in use), the folder is as it was. When a later step fails, it goes back to its path and its branch, without the ignored files already deleted. In both cases the
-Issue gets a new folder and the line says why: an Issue never fails for this. When the lock file changed, the packages stay and the line says «still to install». The line also names the project's own
+Issue gets a new folder and the line says why: an Issue never fails for this. When the lock file changed, `huddle packages` puts the right packages in place of the old ones if another folder of the repo can
+share them (Issue #586); when none can, the old ones stay and the line says «still to install». The line also names the project's own
 scripts (`postinstall`, `prepare`…) that did not run there, as for a new folder: what they made outside `node_modules` was deleted.
 
-*Going back once the switch began.* From the note on, everything in the folder is git's own, so going back discards it: `git switch --discard-changes` to the old branch, with no hook of the
-project, also when HEAD never moved but some files were written. **Without the note nothing is ever discarded.** When git cannot restore the files either (a full disk), HEAD alone goes back, so the branch is
+With `"clean_worktrees": false` no finished folder is reused (Issue #586): the team asked Huddle to leave its folders alone, so each Issue gets a new one and the line says why. A folder that a killed run
+left half way is still taken back to its place.
+
+*Going back once the switch began.* From the stage `switch` on, everything in the folder is git's own, so going back discards it: `git switch --discard-changes --force` to the old branch, with no hook of the
+project, also when HEAD never moved but some files were written. **Without a note at that stage nothing is ever discarded.** Then the stage is `move` again, the folder goes to its old path (or to a free
+one next to it, `<branch>-2`, when something else is there by now), and only then the note goes. When git cannot restore the files either (a full disk), HEAD alone goes back, so the branch is
 free and the Issue gets a new folder; the note stays, and the next run repairs the old one. When not even that works, the command ends with an error that names the folder and why, and no later run
 calls that folder a good one.
 
-*A run that was stopped.* The next `huddle worktree` reads the notes first. A folder whose run was killed is taken back as above, git's `index.lock` included, and is then used like any other, when all of this holds:
+*What a reuse discards.* Everything in the finished folder that git does not track, as step 2 says, and also **a file that somebody writes there during the few seconds of the switch**: the last check is right
+before it, and after it Huddle cannot tell that file from one that git or a hook wrote. It goes when git writes over it, in the sweep of step 5, or on the way back. Only a finished folder with no live
+session gets this far, so it takes a program left running there, or a person who opens a file of a merged Issue at that moment. A change, or a new file that git does not ignore, that is there at the last check sends the folder back with it.
+
+*A run that was stopped.* The next `huddle worktree` reads the notes first. They are all it needs: it does not ask the platform, so it works offline too (Issue #586), and then the Issue gets a new folder,
+because only the platform tells which folders are finished. A folder at the stage `move` goes back to its place with everything that is in it, also when the run was killed inside `git worktree move`
+(`git worktree repair` tells git where it is). One at the stage `switch` is taken back as above, git's `index.lock` included. Either is then used like any other. For the second, all of this must hold:
 
 - the process of the note is gone, and git's lock is 30 seconds old or was waited for: the git of a killed run may go on alone;
 - HEAD is where the note says, at the old commit or at the new one. Somewhere else means that somebody committed there: the folder is theirs and only the note goes. One that is on its new
   branch already is touched only by a run for that branch, because a session of that Issue may be in it;
-- everything that differs is git's own: gone, with the content that the old or the new commit has at that path, a part of it cut short, or installed packages. One other file (staged, edited, untracked
-  or ignored) keeps the whole folder as it is, and the error names the file.
+- everything that differs is git's own: gone, with the content that the old or the new commit has at that path, a part of it cut short, or installed packages. A run that begins to go back notes what
+  else is there, each file with the hash of its content (what a hook of the project changed, for example), and that counts too, while the content is still that one. One other file (staged, edited, untracked
+  or ignored) keeps the whole folder as it is, and the error names the file. When another Issue asks, it gets its folder, and the line names the one that stays half way and why.
 
-A run killed after the move and before the note left the folder clean on its old branch, and the next one for that branch goes on from there. When a folder at the new path cannot be taken, the error says which one it is and why.
+A folder that stays half way is never reused, also not by the run that found it so, and `huddle clean` keeps it: `kept <path>: a run of huddle worktree stopped half way in it; the next one puts it right,
+or says what is in the way`. Once that file is gone, the next `huddle worktree` takes it back, and then it is a finished folder like any other.
+
+So a run killed while it goes back is finished the same way. The error for a folder that Huddle left half way says that, and not «already exists», which is for a folder that is not Huddle's to touch: it says which one it is and why.
 
 *One session at a time.* Between the move and the switch a folder looks finished to everybody else, so `worktree` and each deletion of `clean` hold one lock for the repo, in the shared folder
 (`~/.huddle`). A lock whose process is gone is taken over. A session that waits half a minute for it makes a new folder.
@@ -554,7 +571,7 @@ A run killed after the move and before the note left the folder clean on its old
 *How many stay.* `clean` keeps a finished folder that could be reused, and says so. The newest ones stay, never more than fit in the person's number of `huddle limit` (§24) next to the other
 folders of the repo in the two worktree directories, reviews included; with no limit, up to 5. When the active ones alone reach the limit, none stays; an active folder is never removed for it.
 One that no Issue took in 24 hours goes, counted from its merge or its last touch, the later of the two. With less than 5 GB free (§24) all of them go, also after `huddle limit --anyway`.
-`clean` runs at the start of a session, after a merge, and in a process of its own after each `huddle worktree`; `"clean_worktrees": false` turns off the first and the last.
+`clean` runs at the start of a session, after a merge, and in a process of its own after each `huddle worktree`; `"clean_worktrees": false` turns off the first and the last, and the reuse.
 
 **A new worktree starts with the installed packages (Issue #576).** `huddle worktree` does it, and after a `git worktree add` by hand the session runs `huddle packages [<folder>]` (default: the
 worktree it is in). It needs only git and Node's file system, no login. For every tracked `package-lock.json` or `npm-shrinkwrap.json`, in the root and in
@@ -569,7 +586,8 @@ subfolders, it fills the `node_modules` next to it from the first other worktree
 The copies share the disk until a file changes (copy-on-write: Node's `COPYFILE_FICLONE_FORCE`, which fails instead of making a plain copy; on macOS, the exception below), so a session that adds a
 package or a tool that writes there changes only its own folder. A live folder is never linked to several Issues. Links inside are kept, so a workspace leads to
 the new worktree's own; a link with a full path would lead into the source, and that source is not used. Executable files stay executable, and the
-`node_modules` of npm workspaces come with the root one. The caches that tools keep there (`.cache`, `.vite`) are not copied. A `node_modules` that is already there is never touched.
+`node_modules` of npm workspaces come with the root one. The caches that tools keep there (`.cache`, `.vite`) are not copied. A `node_modules` that is already there is never touched, with one exception: `huddle worktree`, right after it reused a folder, replaces the packages of the previous Issue
+when they are not the ones of the new lock file and another folder has those (Issue #586). The old ones, with those of the workspaces, leave their place only when the copy is whole, and come back if it cannot take it.
 
 A `node_modules` is never there half filled. The copy is made in `.huddle-packages-<pid>-<random>`, a folder next to its place that git does not see (it holds a
 `.gitignore` of its own), and is renamed when it is whole, the root one last. When anything fails, that folder is removed and nothing else changes. When the run is
@@ -610,7 +628,10 @@ platform is only visible after a fetch. A failure (offline) is not an error: it 
 
 **How it removes.** `node_modules` first, with `fs.rm` (`recursive`, `force`, `maxRetries`, which copes with Windows file
 locks and deep trees); then `git worktree remove <path>` **without `--force`** (git itself refuses an unclean worktree: a
-second guard); then `git worktree prune`. Tracked `node_modules` files are left to Git. A failure on one worktree (a file in use, another session) is
+second guard); then `git worktree prune`, except while git would forget a folder that was killed inside its move (Issue #586). That is a folder with a note
+that is not where git has it and is at its old path, at the new one or at a free one next to the old. A folder that is at none of them was deleted by somebody, and holds nothing back. When one of those
+places cannot be looked at (no permission, a disk that is not mounted), or the process of the note lives, the prune waits for a later run. `huddle worktree` prunes with the same rule. Git also refuses a worktree where a submodule was ever filled, so that is checked before anything is deleted, and it is
+`kept <path>: it has submodules, and git does not remove a worktree with those`, whole (Issue #586). Tracked `node_modules` files are left to Git. A failure on one worktree (a file in use, another session) is
 `kept <path>: could not remove: <first line>` and the run goes on. The local branch is **not** deleted.
 
 **Temporary folders.** Use `huddle clean --temp-dir` for disposable Huddle scratch work. It creates a private folder in the
@@ -631,7 +652,8 @@ work there, they run as before and the session says so once.
 
 **Automatic.** The SessionStart hook starts `huddle clean --quiet` as a detached process (`detached`, `stdio: 'ignore'`,
 `windowsHide: true`, `unref()`), so a slow delete never delays or breaks the start of a session, and the hook's output does not
-change. `huddle.json` has `clean_worktrees` (boolean, default `true`); `false` turns the hook off and the command still works.
+change. `huddle.json` has `clean_worktrees` (boolean, default `true`); `false` turns the hook off and the command still works;
+`huddle worktree` then reuses no finished folder either.
 Two sessions that start together may both run it: the second finds nothing or fails on a path that is gone, silently.
 
 **Windows, macOS and Linux.** Paths from git (`D:/x`, `/private/var/x`) and from Node (`D:\x`, `/var/x`) are compared after
@@ -1557,8 +1579,10 @@ in Huddle is the number the person gets, so `huddle limit <n>` also raises the c
 - `huddle limit none` writes 1000 in both. `reset`, `--anyway` and a look at the number write nothing: nobody chose a number.
 - **It never lowers a value and changes nothing else.** The value is replaced, or one line is added, in the text itself: comments, order, spacing and the other keys stay,
   and the result is read again before it is written. The file is replaced in one step with the same permissions, through a link when it is one, and what the tool saved
-  meanwhile is kept. Each read of the file compares the cap again, and it is read once more just before the new file takes its place, so of two changes at the same moment
-  the higher number stays (Issue #579). The file as it was stays next to it as `<file>.huddle-backup`, one only, from the last change, with the same permissions: it can hold secrets.
+  meanwhile is kept. Of two changes at the same moment the higher number stays: one session at a time reads and writes the caps, with a lock in Huddle's own shared folder
+  (`~/.huddle/tool-caps.lock`), never next to the person's files (Issue #586). A lock whose process is gone, or older than 10 seconds, is taken over. When it stays held for 12 seconds, or cannot be made,
+  the cap is raised without it: the number was saved before. For that case, and for a change that the tool itself saves, each read compares the cap again, and the file is read once more just
+  before the new one takes its place (Issue #579). The file as it was stays next to it as `<file>.huddle-backup`, one only, from the last change, with the same permissions: it can hold secrets.
 - **What is left alone:** a file that is not valid TOML or JSON, that is not UTF-8, that its owner made read-only, or that cannot be written. Nothing in it changes, the
   text gives the reason and the exact line to add, and the number of `huddle limit` is saved all the same. The reason is the real one (Issue #579): not valid TOML or JSON, a
   number in quotes, no permission to read it, a folder in its place. An inline table over several lines or with a comma at the end, which Codex reads, is edited like any other.
@@ -1926,7 +1950,9 @@ Huddle in it. Checked in the [documentation](https://learn.chatgpt.com/docs/hook
   sources, the command, the timeout). Since Codex 0.164 `trusted_content_hash` is of all the files of the installed plugin, so **every update of Huddle asks for the trust again**.
   A trust from before 0.164 has only the first; a newer Codex then notes the files it finds the first time in `.hook-trust/`.
 - `hookTrust` in `lib/setup/codex-config.mjs` computes both for the version that Codex runs. ✔ only when all that Codex keeps matches. No trust, one that belongs to another version, and
-  a hook that was turned off are ⚠, each with its text. What cannot be read, or is written in a way that Huddle does not know, is «could not check», with the reason, never ✔.
+  a hook that was turned off are ⚠, each with its text. So is a Codex with its hooks or its plugins turned off (`hooks`, or its older name `codex_hooks`, and `plugins` under `[features]`) or with the
+  Huddle plugin turned off (`enabled` under `[plugins."huddle@huddle"]`): the trust is of no use then, and the line says what to change and where (Issue #586). The `.codex/config.toml` of the project
+  wins over the person's file, but only when Codex trusts the project (`[projects."<path>"]`), as in Codex itself. Settings that an organization or the system gives are not read. What cannot be read, or is written in a way that Huddle does not know, is «could not check», with the reason, never ✔.
 - It does not start Codex to ask it: that could write the note of `.hook-trust/`, which is part of the trust. Huddle never writes the trust and never suggests a way around it: it
   is a security control of Codex, and only the person gives it.
 
@@ -1937,7 +1963,7 @@ is not asked again, and a watch that already runs is not started twice. `compact
 **One message for a new Player (Issue #579).** Decided by the Coach on 2026-12-22: installing takes one pasted prompt and no manual work. `/huddle-team` and `/huddle-setup` give the
 Coach one message with the install prompt of the README (Issue #567), which works in both tools; the steps by hand are only a link. The message is in one place,
 `skills/huddle-team/SKILL.md`, and a test compares its prompt with the README. After a first setup it is sent once the setup's PR/MR is merged, because the prompt looks for
-`huddle.json` on the default branch.
+`huddle.json` on the default branch. The report of `/huddle-setup` has that same message as its note for new Players: `playersNote` in `lib/setup/index.mjs` reads it from the skill (Issue #586).
 
 **The Coach in Codex, end to end (Issue #214).** On 2026-11-20, on the Coach's machine, a Claude Code session played #214 as the Player and
 opened PR #220 while the Coach's watch ran in Codex. From Claude Code, `huddle status` said «watch: on, in Codex» and `queue --wait` refused:
