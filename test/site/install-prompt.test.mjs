@@ -20,9 +20,9 @@ const PROMPT = `Install Huddle (https://github.com/SrProfessional/Huddle) in thi
    Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
 4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
 5. Run the plugin's huddle doctor and fix what you can.
-6. Finish by telling me only what is left for me to do, and what to type to start.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
 
-If a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md`;
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md`;
 
 const README = read('README.md');
 const HOME = read('site/index.html');
@@ -59,6 +59,18 @@ test('the README and both pages show the same prompt, word for word', () => {
     assert.equal(decode(raw), PROMPT, name);
     assert.equal(html.match(/class="prompt-text"/g).length, 1, `${name}: the prompt is there once`);
   }
+});
+
+test('the prompt leads to the hook trust in Codex also when every step works: step 6 names it, and install.md is read before it', () => {
+  for (const [name, text] of [['README.md', README], ['site/index.html', decode(HOME)], ['site/get-started/index.html', decode(START)]]) {
+    const at = text.indexOf('Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me.');
+    const prompt = text.slice(at, text.indexOf('install.md', at) + 'install.md'.length);
+    assert.match(prompt, /^6\. .*In Codex, include how to trust Huddle's startup hook\.$/m, name);
+    assert.match(prompt, /^Before step 6, or if a step fails or a command is missing, read https:\/\/srprofessional\.github\.io\/Huddle\/install\.md$/m, name);
+  }
+  const end = GUIDE.split('\n## 6. The end\n')[1].split('\n## ')[0];
+  assert.match(end, /trust[^.;]*hook in Codex[^.;]*step 3/, 'the end of install.md sends the AI to the trust steps');
+  assert.match(GUIDE.split('\n## Rules')[0], /before step 6/i, 'the opening agrees with the prompt');
 });
 
 test('the prompt comes before any command by hand, with the line that says where to paste it', () => {

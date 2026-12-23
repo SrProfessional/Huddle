@@ -51,9 +51,9 @@ Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me
    Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
 4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
 5. Run the plugin's huddle doctor and fix what you can.
-6. Finish by telling me only what is left for me to do, and what to type to start.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
 
-If a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md
 ```
 
 Everyone does this once, on their own computer: the same prompt sets up a new project or joins a team that already uses

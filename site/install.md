@@ -1,7 +1,7 @@
 # Install Huddle: the details, for the AI
 
 You are the AI (Claude Code or Codex) that a person asked to install Huddle. They pasted a prompt with six steps. This page holds the
-details of each step. Read the part you need.
+details of each step. Read the rules and steps 3 and 6 before step 6 of the prompt, and any other part when a step fails or a command is missing.
 
 ## Rules
 
@@ -198,7 +198,7 @@ run `node "<plugin>/bin/huddle" labels`. If the person is a Player, only the Coa
 Tell the person, in a few lines:
 
 - what you installed, and the link of the pull request, if there is one;
-- what is left for them, only if it is: the sign-in, or the trust of the hook in Codex;
+- what is left for them, only if it is: the sign-in, or the trust of the hook in Codex, with the numbered steps of step 3;
 - what to type to start. In Claude Code, `/reload-plugins` (restart Claude Code if the skills do not show up). In Codex, open a new chat. Then they say in their own
   words what they want done. A Player types `/huddle-play <n>` with the number of their Issue (`$huddle-play <n>` in Codex).
 
