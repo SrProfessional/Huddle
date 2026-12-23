@@ -19,7 +19,8 @@ details of each step. Read the rules and steps 3 and 6 before step 6 of the prom
 Huddle needs `git`, Node 22 or newer, and `gh` for GitHub or `glab` for GitLab. Read `git remote get-url origin` to know which. Check with
 `git --version`, `node --version`, and `gh --version` or `glab --version`. Install only what is missing.
 
-No git repo in this folder, or no `origin`: ask the person which GitHub or GitLab project it is, or if you should create one. Do not guess.
+No git repo in this folder, or no `origin`: ask the person which GitHub or GitLab project it is, or if you should create one. Do not guess. If the project
+exists, do step 2 first, then clone it into this folder and go on there.
 
 After an installation, this session may not see the new command yet. Open a new shell, or call it by its full path.
 
@@ -120,12 +121,18 @@ codex plugin add huddle@huddle
 The second command prints the folder («Installed plugin root»): that is `<plugin>` below. Codex's sandbox has no network and cannot write in Codex's own folder,
 so run these commands, and later `git push`, `gh`, `glab` and `huddle`, outside the sandbox, with the person's approval when Codex asks.
 
-Then the person trusts the hook, once per computer. The Codex chat in VS Code has no `/hooks`, so give them these steps:
+Then the person trusts the hook, once per computer, and again after each Huddle update: Codex trusts exactly the files it saw. You cannot do it for them. The Codex
+chat in VS Code has no `/hooks`, so give them these steps, one action each:
 
 1. Open a terminal in the project and start `codex --no-daemon`. Open the terminal and start it for them if you can.
-2. Type `/hooks` and choose **SessionStart**.
-3. Open Huddle's row. Its command is `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" hook` and its plugin is `huddle`. Choose **Trust**.
-4. Press Esc, type `/exit`, and open a new Codex chat in the project.
+2. If it says «Hooks need review», choose **Review hooks**. If not, type `/hooks` and press Enter.
+3. Go to **SessionStart** and press Enter.
+4. Go to the row whose **Source** is `Plugin - huddle@huddle`. Its **Command** ends in `/bin/huddle" hook`. The rows do not say the name of the plugin.
+5. Press `t`. The last line of the screen shows the key: «t trust». **Trust** then says `Trusted`. Press it only in this screen: in the first list, `t` trusts the hooks of
+   every plugin.
+6. Press Esc until the list closes, type `/exit`, and open a new Codex chat in the project.
+
+These are the words of Codex 0.180.0. In another version, the last line of the screen names the keys.
 
 ### The command is missing
 

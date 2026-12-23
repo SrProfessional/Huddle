@@ -71,7 +71,7 @@ function person(dir, { config, version = '9.9.9', state = { codex: '/usr/local/b
   };
   return { home, plugin, file, root, doctor, line: async () => /^.*codex hook: .*$/m.exec(await doctor())?.[0] ?? null };
 }
-const HOW = /Open a terminal in this project and run codex --no-daemon\. Type \/hooks, choose SessionStart, open the row of the plugin huddle and choose Trust\. Then type \/exit and open a new Codex chat\.$/;
+const HOW = /Open a terminal in this project and run codex --no-daemon\. If it says «Hooks need review», choose Review hooks; if not, type \/hooks\. Go to SessionStart and press Enter\. Go to the hook whose Source is «Plugin - huddle@huddle» and press t \(the last line of that screen shows the key: «t trust»\)\. Then press Esc until the list closes, type \/exit and open a new Codex chat\.$/;
 /** Everything under a folder, to see that nothing was written. */
 const snapshot = (dir) => fs.readdirSync(dir, { recursive: true }).sort().map((name) => { const s = fs.statSync(path.join(dir, name)); return [name, s.size, s.mtimeMs]; });
 
@@ -127,7 +127,7 @@ test('a trust from a Codex that did not look at the files of the plugin', () => 
 
 test('a hook that was turned off is said', () => inTemp(async (dir) => {
   const line = await person(dir, { config: `${trusted()}enabled = false\n` }).line();
-  assert.match(line, /^⚠ codex hook: Huddle's startup hook is turned off in Codex, so Huddle does not start there\. Open a terminal in this project and run codex --no-daemon\. Type \/hooks, choose SessionStart, open the row of the plugin huddle and turn it on\. Then type \/exit/);
+  assert.match(line, /^⚠ codex hook: Huddle's startup hook is turned off in Codex, so Huddle does not start there\. Open a terminal in this project and run codex --no-daemon\. .*Go to the hook whose Source is «Plugin - huddle@huddle» and press the space bar to turn it on \(the last line of that screen says «toggle»\)\. Then press Esc until the list closes, type \/exit/);
 }));
 
 // --- Codex has its hooks, its plugins or Huddle's plugin turned off (Issue #586): the trust is of no use then ------------------------------------
