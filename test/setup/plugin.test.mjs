@@ -14,10 +14,10 @@ const frontmatter = (text) => {
   return Object.fromEntries(m[1].split(/\r?\n/).map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
 };
 
-test('hooks.json runs `huddle hook` on startup and resume, with a timeout of 45 s', () => {
+test('hooks.json runs `huddle hook` on startup, resume and /clear, with a timeout of 45 s', () => {
   const entries = JSON.parse(read('hooks/hooks.json')).hooks.SessionStart;
   assert.equal(entries.length, 1);
-  assert.equal(entries[0].matcher, 'startup|resume');
+  assert.equal(entries[0].matcher, 'startup|resume|clear');
   const [h] = entries[0].hooks;
   assert.equal(h.type, 'command');
   assert.match(h.command, /\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/huddle" hook$/);
@@ -63,7 +63,8 @@ test('only the Coach merges: review says so, start never merges and uses wait/ta
 test('every command runs as node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" <command>: a team repo has no bin/huddle and no huddle on the PATH', () => {
   const full = /node "(\$\{CLAUDE_PLUGIN_ROOT\}|<new folder>)\/bin\/huddle"/g;
   for (const name of SKILLS) {
-    const rest = read(`skills/${name}/SKILL.md`).replace(full, '<HUDDLE>');
+    const rest = read(`skills/${name}/SKILL.md`).replace(full, '<HUDDLE>')
+      .replace("5. Run the plugin's huddle doctor and fix what you can.", ''); // the install prompt, word for word: an AI reads it with no Huddle yet (Issue #579)
     assert.doesNotMatch(rest, /bin\/huddle/, `${name}: bin/huddle outside the full command`);
     assert.doesNotMatch(rest, /\bhuddle (wait|take|doctor|labels|pending|hook|update|queue)\b/, `${name}: bare huddle command`);
   }

@@ -76,7 +76,7 @@ a:hover { text-decoration-thickness: 0.16em; }
 section { padding-block: clamp(3rem, 8vw, 6rem); }
 
 /* Header */
-.site-header { border-bottom: 1px solid rgb(242 244 248 / 0.07); background: rgb(15 17 23 / 0.72); backdrop-filter: blur(18px); }
+.site-header { border-bottom: 1px solid rgb(242 244 248 / 0.07); background: rgb(15 17 23 / 0.72); }
 .site-header .wrap {
   display: flex;
   flex-wrap: wrap;
@@ -239,6 +239,15 @@ details[open] summary::after { transform: rotate(45deg); }
 details > :not(summary) { max-width: var(--measure); }
 details p:last-child { margin-bottom: 1.2rem; }
 
+/* Install by hand (Issue #567): wide enough for the tabs, and its link target clears the top of the window */
+.by-hand { max-width: 52rem; margin-top: 2rem; }
+.by-hand > :not(summary) { max-width: none; }
+.by-hand > .prose { max-width: var(--measure); }
+.by-hand[open] { padding-bottom: 1rem; }
+
+#setup, #first-day { margin-top: 1.6em; }
+#first-issue .note { margin-bottom: 1.4em; }
+
 /* Inner pages */
 .page-head { padding-block: clamp(2.5rem, 7vw, 5rem) 1rem; }
 .page-head h1 { font-size: clamp(2.2rem, 5.5vw, 3.8rem); max-width: 18ch; }
@@ -290,11 +299,14 @@ html.lenis, html.lenis body { height: auto; }
 .hero-copy { position: relative; z-index: 1; }
 .hero-layers { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .layer { position: absolute; inset: -12% 0; }
+/* The dots (--line, written out: a picture cannot read a variable) with their fade drawn into the picture, so the layer
+   that moves needs no mask (Issue #594). The picture is painted once and then only moved. */
 .layer-grid {
-  background-image: radial-gradient(circle, var(--line) 1.6px, transparent 1.8px);
-  background-size: 34px 34px;
-  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 72% 40%, #000 15%, transparent 72%);
-  mask-image: radial-gradient(ellipse 70% 80% at 72% 40%, #000 15%, transparent 72%);
+  top: round(-12%, 1px); /* whole pixels keep the dots sharp on a 1x screen */
+  bottom: auto;
+  height: 124%; /* for a browser without round() */
+  height: round(124%, 1px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cdefs%3E%3Cpattern id='d' width='34' height='34' patternUnits='userSpaceOnUse'%3E%3Crect width='34' height='34' fill='url(%23c)'/%3E%3C/pattern%3E%3CradialGradient id='c' gradientUnits='userSpaceOnUse' cx='17' cy='17' r='1.8'%3E%3Cstop offset='.889' stop-color='%23292E3B'/%3E%3Cstop offset='1' stop-color='%23292E3B' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='g' cx='0' cy='0' r='1' gradientTransform='translate(.72 .4) scale(.7 .8)'%3E%3Cstop offset='.15' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cmask id='m' style='mask-type:alpha'%3E%3Crect width='100%25' height='100%25' fill='url(%23g)'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23d)' mask='url(%23m)'/%3E%3C/svg%3E");
 }
 .hero-orb { position: absolute; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffff55, transparent 42%), var(--accent); }
 .o1 { width: 4.2rem; height: 4.2rem; top: 18%; left: 52%; opacity: 0.9; }
@@ -319,8 +331,10 @@ html.lenis, html.lenis body { height: auto; }
 .fc2 { top: 38%; right: 26%; }
 .fc3 { top: 60%; right: 6%; }
 .fc4 { top: 80%; right: 30%; }
+/* They float a fraction of a pixel per frame: without this the browser draws each one again every time (Issue #594) */
+.is-active .float-card, .is-active .hero-orb { will-change: transform; }
 @media (max-width: 44rem) {
-  .layer-grid { -webkit-mask-image: none; mask-image: none; opacity: 0.6; }
+  .layer-grid { background: radial-gradient(circle, var(--line) 1.6px, transparent 1.8px) 0 0 / 34px 34px; opacity: 0.6; }
   .fc2, .fc4, .o1, .o2 { display: none; }
   .fc1 { top: 4%; right: 4%; }
   .fc3 { top: auto; bottom: 3%; right: 4%; }
@@ -438,7 +452,7 @@ html.lenis, html.lenis body { height: auto; }
 .same { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.15rem; color: var(--link); text-align: center; }
 .is-active .mark, .is-active .same { will-change: transform, opacity; }
 
-/* 7. Install: a terminal that types its own commands */
+/* 7. Install: the prompt to paste, with its copy button (js/copy.js) */
 .terminal {
   background: var(--board);
   color: var(--board-ink);
@@ -446,7 +460,7 @@ html.lenis, html.lenis body { height: auto; }
   border-radius: 24px;
   overflow: hidden;
   max-width: 46rem;
-  margin: 0 0 1.5rem;
+  margin: 1.5rem 0;
   box-shadow: 0 26px 50px -30px rgb(0 0 0 / 0.78);
 }
 .term-bar { position: relative; display: flex; align-items: center; gap: 0.9rem; height: 2.7rem; padding-inline: 1rem; border-bottom: 1px solid var(--board-line); }
@@ -457,30 +471,21 @@ html.lenis, html.lenis body { height: auto; }
 .copy {
   position: absolute;
   right: 0.6rem;
-  top: 0.4rem;
+  top: 0.3rem;
+  min-height: 2.1rem;
   font-family: var(--display);
   font-weight: 700;
   font-size: 0.85rem;
-  color: var(--board-ink);
-  background: transparent;
-  border: 1px solid var(--board-line);
+  color: var(--on-accent);
+  background: var(--accentBright);
+  border: 0;
   border-radius: 999px;
-  padding: 0.22rem 0.9rem;
+  padding: 0.22rem 1rem;
   cursor: pointer;
 }
-.copy:hover, .copy:focus-visible, .copy:active { background: var(--board-line); }
+.copy:hover, .copy:active { background: var(--board-ink); }
 .terminal pre { background: none; border: 0; border-radius: 0; margin: 0; color: inherit; padding: 1.2rem 1.3rem 1.3rem; }
-.prompt { color: var(--link); user-select: none; }
-.tl { position: relative; display: inline-block; }
-.tl-mask {
-  position: absolute;
-  inset: 0 -0.3ch 0 0;
-  background: var(--board);
-  border-left: 2px solid var(--board-accent);
-  transform: scaleX(0);
-  transform-origin: 100% 50%;
-}
-.is-active .tl-mask { will-change: transform; }
+.terminal .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 8. Final call */
 .final { margin-top: clamp(3rem, 8vw, 5rem); padding-top: clamp(2.5rem, 6vw, 4rem); border-top: 1px solid var(--line); }
@@ -491,25 +496,21 @@ html.lenis, html.lenis body { height: auto; }
 /* Motion. The hero says its words one after the other, then the buttons come in; that part is CSS only, so the
    headline is on screen at once even if the script never loads. The rest is the script's job. */
 @media (prefers-reduced-motion: no-preference) {
-  body { animation: ambient-drift 22s ease-in-out infinite alternate; }
-  .two > div, .role, .only-you, .float-card { transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
-  .two > div:hover, .role:hover, .only-you:hover, .float-card:hover { transform: translateY(-5px); border-color: rgb(76 141 255 / 0.48); box-shadow: 0 26px 52px rgb(0 0 0 / 0.3); }
+  .two > div, .role, .only-you { transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+  .two > div:hover, .role:hover, .only-you:hover { transform: translateY(-5px); border-color: rgb(76 141 255 / 0.48); box-shadow: 0 26px 52px rgb(0 0 0 / 0.3); }
   .hero h1 .w { display: inline-block; animation: word 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i) * 55ms); }
   .hero .actions { animation: rise 0.5s ease both; animation-delay: 0.55s; }
   .hero-layers { animation: layers-in 1.2s ease both; }
 }
-@keyframes ambient-drift { to { background-position: 12% 8%, 88% 32%, 54% 94%, 0 0; } }
 @keyframes word { from { opacity: 0; transform: translateY(0.5em); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(0.6rem); } to { opacity: 1; transform: none; } }
 @keyframes layers-in { from { opacity: 0.2; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  body { animation: none; }
   html { scroll-behavior: auto; }
   summary::after { transition: none; }
   .hero h1 .w, .hero .actions, .hero-layers { animation: none; }
   .deco { animation: none; transition: none; }
-  .tl-mask { display: none; }
 }
 
 /* Shared label colours for the dashboard-style status pills. */

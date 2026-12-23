@@ -26,21 +26,33 @@ Coach changes the team. Read `platform`, `host`, `project` and `default_branch` 
 5. Write the one-line reason to a temporary UTF-8 file. For the title argument, choose `--title "Team: add <login>" or "Team: remove <login>"` as appropriate. Open the PR with
    `gh pr create --base <default_branch> --title <title> --body-file <file>` or the MR with `glab mr create --target-branch <default_branch> --title <title> --description-file <file> --yes`. Never pass the reason inline.
    **Never merge it.** The Coach merges it after looking, like any change. Give them the link.
-6. On **add**, print the message to send the new person, in the Coach's language, with the commands as they are:
+6. On **add**, print this message to send the new person. Translate the lines around the prompt so they are in the Coach's language, and fill in `<name>`, `<project>` and `<link>` (the
+   project's web address); the prompt stays in English, word for word (it is the one of the README, for Claude Code and Codex):
 
 ````text
-Hi <name>! You are on the <project> team. To start, once, on your machine:
+Hi <name>! You are on the <project> team. Your computer needs one thing, once, and an AI does it for you:
 
-1. In a terminal, install the plugin:
-   claude plugin marketplace add SrProfessional/Huddle
-   claude plugin install huddle@huddle
-2. Log in to the platform: gh auth login   (GitLab: glab auth login, adding --hostname <host> on a self-managed server)
-3. GitLab only, so that git can push from a session (use your host instead of gitlab.com if it is self-managed):
-   git config --global --add credential.https://gitlab.com.helper "!glab auth git-credential"
-4. Open a new Claude Code session in the repo and ask it to run the Huddle doctor check: every line should show ✔.
+1. Open the project in Claude Code or Codex, the one you use. If it is not on your computer yet, open any folder there and write: "Download the project <link> and tell me which folder to open". Then open that folder.
+2. Copy the text below, from «Install Huddle» to «install.md», paste it there and press Enter.
+3. Answer what it asks. At the end it tells you what is left for you to do, and what to type to start.
+
+Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me. Do every step yourself and talk to me in my language. Ask me only what you cannot find out, one question at a time.
+
+1. Check git, Node 22 or newer, and gh (GitHub) or glab (GitLab). Tell me what is missing, then install it.
+2. If gh or glab is not signed in, start its browser sign-in and tell me what to click. Never ask me for a token or a password.
+3. Install the plugin for the tool you are:
+   Claude Code: claude plugin marketplace add SrProfessional/Huddle, then claude plugin install huddle@huddle
+   Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
+4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
+5. Run the plugin's huddle doctor and fix what you can.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
+
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md
+
+If you prefer to do it by hand: https://github.com/SrProfessional/Huddle#install
 ````
 
-   Drop step 3 on GitHub, and write `gh` or `glab` only for the platform in use. Say that Issues start arriving after the PR/MR is merged.
+   Give no list of commands with it: that link has them. Say that Issues start arriving after the PR/MR is merged.
 7. On **remove**, say that open Issues already assigned to that person keep them: the Coach reassigns them by hand if needed.
 
 ## Who does each step

@@ -26,7 +26,7 @@ const sequence = (w) => {
 test('an Issue that came back with changes requested and waits for room still holds its points: no new start passes the capacity', async () => {
   const h = mk(sequence);
   const r = await next(h);
-  assert.equal(r.used, 6, '#1 + #2 + #3 (active again)');
+  assert.equal(r.used, 3, '#1 + #2 + #3 (active again)');
   assert.deepEqual(r.start, [], '#10 would make it worse');
   assert.deepEqual(r.resume, []);
 });
@@ -35,12 +35,12 @@ test('over capacity, next starts nothing and says why, in --json and in words', 
   const h = mk(sequence);
   const r = await next(h);
   const why = Object.fromEntries(r.wait.map((w) => [w.issue, w.why]));
-  assert.match(why[10], /6 of 5 points in use: finish one first/);
+  assert.match(why[10], /waits only for room: up to 2 at once here/);
   h.out.length = 0;
   assert.equal(await run(['next'], h.ctx), 0);
-  assert.match(h.text(), /Capacity: 5 points, 6 in use/);
+  assert.match(h.text(), /Limit: 2 at once on this computer \(the recommended number\), 3 in use, room for 0/);
   assert.match(h.text(), /Start now: nothing\./);
-  assert.match(h.text(), /6 of 5 points in use: finish one first/);
+  assert.match(h.text(), /3 at work here and the limit is 2: nothing new starts until there is room/);
 });
 
 test('with room, a waiting request holds its points: a start that would leave it no room waits', async () => {
@@ -52,9 +52,9 @@ test('with room, a waiting request holds its points: a start that would leave it
     w.issue({ number: 10, title: 'Ready small', body: body(1, ['d.mjs']), assignees: ['ana'], labels: ['assigned'] });
   });
   const r = await next(h);
-  assert.deepEqual(r.resume.map((x) => x.issue), [3], '3 + 2 fits');
-  assert.deepEqual(r.start, [], '#10 would make 6 of 5');
-  assert.equal(r.used, 5);
+  assert.deepEqual(r.resume.map((x) => x.issue), [3], '1 + 1 fits');
+  assert.deepEqual(r.start, [], '#10 would make 3 of 2');
+  assert.equal(r.used, 2);
 });
 
 test('a request that waits for a dependency holds its points, so the start round never reads used above capacity', async () => {
@@ -79,30 +79,31 @@ test('the sequence: in review, a different Issue is offered and started, then th
     w.issue({ number: 10, title: 'Offered', body: body(2, ['d.mjs']), assignees: ['ana'], labels: ['assigned'] });
     w.issue({ number: 11, title: 'Shares a file', body: body(1, ['a.mjs']), assignees: ['ana'], labels: ['assigned'] });
   });
+  h.ctx.writeFile('/data/limit.json', '{"limit":3}');
   let r = await next(h);
-  assert.equal(r.used, 3, 'the Issue in review holds nothing');
+  assert.equal(r.used, 2, 'the Issue in review holds nothing');
   assert.deepEqual(r.start.map((s) => s.issue), [10], 'a different Issue is offered');
   assert.equal(r.over, null);
   // It is started (the label the session sets), so it now holds its points.
   h.world.issue({ number: 10, title: 'Offered', body: body(2, ['d.mjs']), assignees: ['ana'], labels: ['in progress'] });
   r = await next(h);
-  assert.equal(r.used, 5, 'at the capacity, not above it, after the offered start');
+  assert.equal(r.used, 3, 'at the limit, not above it, after the offered start');
   assert.deepEqual(r.start, []);
   // The reviewed Issue comes back with changes requested.
   h.world.issue({ number: 2, title: 'In review', body: body(2, ['b.mjs']), assignees: ['ana'], labels: ['changes requested from Coach'], reviews: [20] });
   h.world.comment(20, request(200));
   r = await next(h);
-  assert.equal(r.used, 7);
+  assert.equal(r.used, 4);
   assert.deepEqual(r.start, [], 'nothing new starts');
   assert.deepEqual(r.resume, []);
-  assert.equal(r.over, '7 of 5 points in use: finish one first', 'the overall reason is in the JSON');
+  assert.equal(r.over, '4 at work here and the limit is 3: nothing new starts until there is room (to change it: huddle limit <n>)', 'the overall reason is in the JSON');
   const why = Object.fromEntries(r.wait.map((w) => [w.issue, w.why]));
-  assert.match(why[2], /resume later: no room/, 'the per-Issue reason stays');
-  assert.match(why[11], /7 of 5 points in use: finish one first/, 'a candidate that shares a file gets the reason too');
+  assert.match(why[2], /resume later: waits only for room/, 'the per-Issue reason stays');
+  assert.match(why[11], /shares a\.mjs with #1/, 'a candidate that shares a file says the file, as the board does');
   h.out.length = 0;
   assert.equal(await run(['next'], h.ctx), 0);
-  assert.match(h.text(), /Capacity: 5 points, 7 in use/);
-  assert.match(h.text(), /Over capacity: 7 of 5 points in use: finish one first\./);
+  assert.match(h.text(), /Limit: 3 at once on this computer \(chosen by you\), 4 in use, room for 0/);
+  assert.match(h.text(), /Over the limit: 4 at work here and the limit is 3: /);
 });
 
 test('two running 2-point Issues and a returned 2-point request, no candidate: the overall reason is still there', async () => {
@@ -114,8 +115,8 @@ test('two running 2-point Issues and a returned 2-point request, no candidate: t
     w.comment(30, request(300));
   });
   const r = await next(h);
-  assert.equal(r.over, '6 of 5 points in use: finish one first');
+  assert.equal(r.over, '3 at work here and the limit is 2: nothing new starts until there is room (to change it: huddle limit <n>)');
   h.out.length = 0;
   assert.equal(await run(['next'], h.ctx), 0);
-  assert.match(h.text(), /Over capacity: 6 of 5 points in use: finish one first\./);
+  assert.match(h.text(), /Over the limit: 3 at work here and the limit is 2: /);
 });

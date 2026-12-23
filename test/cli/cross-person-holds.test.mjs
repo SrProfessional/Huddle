@@ -29,7 +29,7 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(r.start.map((i) => i.issue), [3], 'the full-capacity Issue starts: luis uses none of ana\'s room');
     assert.match(r.wait.find((w) => w.issue === 2).why, /^shares scene\.unity with #1, which runs for luis/);
     assert.equal(r.used, 0, 'the other login\'s points are not ana\'s');
-    assert.equal(r.capacity, 5);
+    assert.equal(r.capacity, 2);
   });
 
   test(`${on}: the board shows blocked with the reason, and the holder's own capacity is unchanged for luis`, async () => {
@@ -73,6 +73,6 @@ for (const gitlab of [false, true]) {
     }, gitlab);
     const r = await nextJson(h);
     assert.match(r.wait.find((w) => w.issue === 2).why, /^shares scene\.unity with #1: it waits until that one is done/);
-    assert.equal(r.used, 2);
+    assert.equal(r.used, 1);
   });
 }

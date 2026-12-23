@@ -72,7 +72,7 @@ for (const gitlab of [false, true]) {
     });
     assert.equal(await run(['labels', '--no-assign'], h.ctx), 0);
     assert.deepEqual(h.world.labelsOf(6), ['assigned']);
-    assert.deepEqual(h.world.labelsOf(7), ['assigned'], 'over capacity, the scheduler gives capacity first, as huddle next does');
+    assert.deepEqual(h.world.labelsOf(7), ['blocked'], 'the shared file is said before the room, as huddle next does');
     assert.deepEqual(h.world.labelsOf(8), ['blocked']);
     assert.match(h.text(), /#8 → blocked − assigned \(waits for #99\)/);
   });

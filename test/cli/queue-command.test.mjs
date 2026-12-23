@@ -72,6 +72,9 @@ test('--json prints the items; pr and head only for review', async () => {
   h.ctx.now = fakeNow('2026-11-30T10:00:00Z');
   assert.equal(await run(['queue', '--json'], h.ctx), 0);
   assert.deepEqual(JSON.parse(h.text()), {
+    limit: 2,
+    used: 0,
+    room: 2,
     waiting: [
       { issue: 42, title: 'Add login form', waits: 'review', pr: 51, head: 'a1b2c3d', effort: 2, merge: 'clean' },
       { issue: 47, title: 'Which payment provider?', waits: 'decision', milestone: null, heldWork: [], question: 'which one?', why: null, recommendation: null, ageMs: 1_728_000_000 },
@@ -111,7 +114,7 @@ test('the head of each review item is read once, and decision and triage items n
 test('--json with nothing waiting is an empty list', async () => {
   const h = mk(() => {});
   assert.equal(await run(['queue', '--json'], h.ctx), 0);
-  assert.deepEqual(JSON.parse(h.text()), { waiting: [], unlinked: [], mergedWithoutClosing: [] });
+  assert.deepEqual(JSON.parse(h.text()), { limit: 2, used: 0, room: 2, waiting: [], unlinked: [], mergedWithoutClosing: [] });
 });
 
 test('the renamed labels of huddle.json are understood', async () => {

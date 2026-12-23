@@ -47,7 +47,7 @@ test('the README and the team guide list what is adapted but not yet tried live 
   for (const f of ['README.md', 'docs/team-guide.md']) {
     const t = flat(f);
     assert.match(t, /not yet tried live in Codex/i, f);
-    for (const w of ['/huddle-bug', '/huddle-areas', '/huddle-team', 'GitLab', 'macOS']) assert.ok(t.includes(w), `${f}: ${w}`);
+    for (const w of ['/huddle-bug', '/huddle-areas', '/huddle-team', 'GitLab']) assert.ok(t.includes(w), `${f}: ${w}`);
   }
 });
 
@@ -84,13 +84,12 @@ test('the home page shows $huddle-setup for Codex next to /huddle-setup', () => 
   assert.match(t, /\$huddle-setup/);
 });
 
-test('the get-started page shows $huddle-setup and $huddle-issue for Codex, and signposts language, one watch and the tested scope', () => {
+test('the get-started page shows $huddle-setup and $huddle-issue for Codex, and signposts language and one watch', () => {
   const r = raw('site/get-started/index.html');
   const t = flat('site/get-started/index.html');
   for (const c of ['/huddle-setup', '$huddle-setup', '/huddle-issue', '$huddle-issue']) assert.ok(t.includes(c), c);
   assert.match(t, /in (their|your) language/i);
   assert.match(t, /one watch per repo/i);
-  assert.match(t, /not yet tried live in Codex/i);
   assert.match(r, /<h3 id="codex">In OpenAI Codex<\/h3>/);
   assert.match(r, /href="https:\/\/github\.com\/SrProfessional\/Huddle\/blob\/main\/docs\/team-guide\.md#a-mixed-team-claude-code-and-codex"/);
 });
@@ -145,7 +144,7 @@ test('Codex Player: no silent sequential fallback when subagents cannot run in t
 
 test('the Codex Player rule is also in huddle-play SKILL.md (Issue #404)', () => {
   const s = raw('skills/huddle-play/SKILL.md').replace(/\s+/g, ' ');
-  assert.match(s, /`\$huddle-play` with no number[^.]*one subagent per Issue[^.]*capacity[^.]*in parallel/i);
+  assert.match(s, /`\$huddle-play` with no number[^.]*one subagent per Issue[^.]*`huddle limit`[^.]*in parallel/i);
 });
 
 test('Codex Coach: the watch and /huddle-review review independent PRs in parallel, one subagent per PR, merges stay ordered (Issue #404)', () => {
@@ -168,6 +167,6 @@ test('design §18, §24 and §25, README and CHANGELOG record parallel work in C
   assert.match(s25, /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
   assert.match(s25, /one subagent per PR/);
   assert.doesNotMatch(sec('## 18.', '## 19.'), /\*\*Parallel work in Codex \(Issue #404\)\.\*\*/);
-  assert.match(raw('README.md').replace(/\s+/g, ' '), /In Codex, `\$huddle-play` fills the Player's capacity in parallel/);
+  assert.match(raw('README.md').replace(/\s+/g, ' '), /In Codex, `\$huddle-play` works on several Issues in parallel, up to \[your limit\]/);
   assert.match(raw('CHANGELOG.md').replace(/\s+/g, ' '), /\(Issue #404\)/);
 });

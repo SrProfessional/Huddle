@@ -30,9 +30,9 @@ test('queue --wait prints the effort of the new review items too', async () => {
   assert.deepEqual(JSON.parse(h.text()).waiting.map((w) => w.effort), [3, 2]);
 });
 
-test('review_capacity is read from huddle.json: default 5, at least 1', () => {
+test('review_capacity is read from huddle.json: no default, at least 1', () => {
   const load = (extra) => loadConfig('/r', () => JSON.stringify({ ...CONFIG, ...extra }));
-  assert.equal(load({}).review_capacity, 5);
+  assert.equal(load({}).review_capacity, undefined);
   assert.equal(load({ review_capacity: 3 }).review_capacity, 3);
   assert.throws(() => load({ review_capacity: 0 }), /review_capacity/);
 });

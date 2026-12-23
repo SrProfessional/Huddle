@@ -44,14 +44,14 @@
   <div class="wrap">
     <div class="page-head">
       <h1>How Huddle works</h1>
-      <p class="lead">One task is one Issue, one branch and one pull request. Two roles, seven labels, and a rule: the AI never guesses at a decision that is not its to make.</p>
+      <p class="lead">One task is one Issue, one branch and one pull request. Two roles, a few labels, and a rule: the AI never guesses at a decision that is not its to make.</p>
       <ul class="toc">
         <li><a href="#roles">Roles</a></li>
         <li><a href="#labels">Labels</a></li>
         <li><a href="#areas">Areas and progress</a></li>
         <li><a href="#decisions">Decisions</a></li>
         <li><a href="#reviews">Reviews</a></li>
-        <li><a href="#effort">Effort and capacity</a></li>
+        <li><a href="#effort">How many at once</a></li>
         <li><a href="#staging">Staging</a></li>
         <li><a href="#only-you">Only you</a></li>
       </ul>
@@ -60,7 +60,7 @@
     <article>
       <section id="roles">
         <h2>Roles</h2>
-        <p class="prose">Huddle has two roles. They are about people, not about the AI: every person has their own session, in Claude Code or OpenAI Codex, whichever they like. The Coach and the Players may mix the two tools at the same time, and one person can be both, on two plans. The sessions never talk to each other directly: they talk through GitHub or GitLab, with Issues, pull requests, comments and labels. Only design work still needs Claude Code. Every session chats with each person in their language from the first message, while the repo stays in English. To set up Codex (install, trust the hook, network access), see <a href="../get-started/#codex">get started in OpenAI Codex</a>. Adapted but not yet tried live in Codex: bug triage, areas, team changes, playing several Issues in parallel, GitLab, and Codex on macOS.</p>
+        <p class="prose">Huddle has two roles. They are about people, not about the AI: every person has their own session, in Claude Code or OpenAI Codex, whichever they like. The Coach and the Players may mix the two tools at the same time, and one person can be both, on two plans. The sessions never talk to each other directly: they talk through GitHub or GitLab, with Issues, pull requests, comments and labels. Only design work still needs Claude Code. Every session chats with each person in their language from the first message, while the repo stays in English. To set up Codex (install, trust the hook, network access), see <a href="../get-started/#codex">get started in OpenAI Codex</a>. Not yet tried live in Codex: <code>/huddle-bug</code>, <code>/huddle-areas</code>, <code>/huddle-team</code>, several Issues in parallel, and GitLab. On macOS, the two install commands ran live in Codex, and a Player's watch woke its chat through <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#verified-macos-desktop-connection" target="_blank" rel="noopener">one special connection<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>. The whole way from an empty Mac to a first Issue has no record yet.</p>
         <div class="two">
           <div>
             <h3>Coach</h3>
@@ -71,7 +71,7 @@
             <p>Takes an Issue, works on its own branch and answers what the session asks. Their session never merges, never touches the default branch or secrets, and touches only the files the Issue allows.</p>
           </div>
         </div>
-        <p class="prose">Why one Coach: decisions that nobody owns get answered in a rush, or twice in two ways. One owner keeps the answers consistent and keeps production in a single pair of hands. Each person runs one or two Issues at a time.</p>
+        <p class="prose">Why one Coach: decisions that nobody owns get answered in a rush, or twice in two ways. One owner keeps the answers consistent and keeps production in a single pair of hands.</p>
       </section>
 
       <section id="labels">
@@ -85,8 +85,10 @@
               <tr><th scope="row"><code>ready</code></th><td>Everything it depends on is merged. Waiting for someone.</td></tr>
               <tr><th scope="row"><code>assigned</code></th><td>A Player has it. Not started.</td></tr>
               <tr><th scope="row"><code class="status-pill status-in-progress">in progress</code></th><td>A session is working on it.</td></tr>
+              <tr><th scope="row"><code>waits for you</code></th><td>It waits for steps that only the person can do.</td></tr>
               <tr><th scope="row"><code>in review</code></th><td>A pull request is open and waits for the Coach.</td></tr>
-              <tr><th scope="row"><code>blocked</code></th><td>It depends on an Issue that is not merged yet.</td></tr>
+              <tr><th scope="row"><code>blocked</code></th><td>It waits for an Issue that is not merged yet, or for a file that another Issue is changing.</td></tr>
+              <tr><th scope="row"><code>paused</code></th><td>The Coach paused it.</td></tr>
               <tr><th scope="row"><code class="status-pill status-decision">needs decision</code></th><td>The session asked the Coach and waits.</td></tr>
               <tr><th scope="row"><code class="status-pill status-changes">changes requested from Coach</code></th><td>The Coach asked for changes and nobody has taken the request yet.</td></tr>
               <tr><th scope="row"><code class="status-pill status-done">merged</code></th><td>The Coach merged the pull request.</td></tr>
@@ -100,7 +102,7 @@
       <section id="areas">
         <h2>Areas and progress</h2>
         <p class="prose">A team sees how far each part of its project has come, as a percentage, and the total. Areas are milestones, on GitHub and on GitLab alike, and a project has as many as it needs. The Coach keeps an estimate of the Issues not written yet in each milestone, so the percentage is honest about the work still to come.</p>
-        <p class="prose">Progress shows in three places: a pinned «Huddle progress» Issue that rewrites itself, the <code>huddle progress</code> command, and one line when a Claude Code session opens. The skill <code>/huddle-areas</code> proposes the areas and puts Issues in them, and it changes nothing until the Coach says yes.</p>
+        <p class="prose">Progress shows in three places: a pinned «Huddle progress» Issue that rewrites itself, the <code>huddle progress</code> command, and one line when a session opens. The skill <code>/huddle-areas</code> proposes the areas and puts Issues in them, and it changes nothing until the Coach says yes.</p>
       </section>
 
       <section id="decisions">
@@ -111,21 +113,28 @@
           <li>It comments on the Issue with the question, the options with their trade-offs and a recommendation, and adds the <code>needs decision</code> label.</li>
           <li>It stops. The Coach answers with <code>/huddle-decide</code>, and the session continues on the same branch.</li>
         </ol>
+        <p class="prose">A question waits until the Coach answers. A team that prefers a time limit sets <code>decision_timeout_minutes</code> in <code>huddle.json</code>: after that time, the Coach's session takes the option the Player recommended for what users see or do, and writes it on the Issue. It never does that for money, accounts, secrets, security, privacy, deleting work or data, or production.</p>
       </section>
 
       <section id="reviews">
         <h2>Reviews</h2>
-        <p class="prose">The session works test first: the failing test, then the code, touching only the allowed files. It opens the pull request with the real test counts and «What was NOT done», and ends with a message that starts with «Issue #N finished». CI runs the tests. The Coach reviews with <code>/huddle-review</code> (<code>$huddle-review</code> in a Codex Coach session) and either merges or asks for changes.</p>
+        <p class="prose">The session works test first: the failing test, then the code, touching only the allowed files. It opens the pull request ready for review, never as a hidden draft, with the real test counts, the exact version they ran on and «What was NOT done», and ends with a message that starts with «Issue #N finished». CI runs the tests. The Coach reviews with <code>/huddle-review</code> (<code>$huddle-review</code> in a Codex Coach session) and either merges or asks for changes. The review trusts the Player's recorded test run and does not repeat it, unless the record is missing, shows a failure, or the code around it changed since.</p>
         <p class="prose">A request for changes is a comment with a «Prompt for Claude Code» heading. The session waiting in the background picks it up, pushes the fix and answers «Ready for review again». The waiting is a small Node process on the Player's computer that asks GitHub or GitLab every two minutes, with the Player's own login: it uses no Claude tokens and no GitHub Actions or CI minutes. In OpenAI Codex the same wait runs as <code>huddle wait &lt;n&gt; --codex</code>, in a process of its own with no tokens, and wakes the open Codex chat when the Coach answers. If the session was closed meanwhile, a hook says on the next start that a request is pending. Either way, <code>/huddle-play &lt;n&gt;</code> (<code>$huddle-play &lt;n&gt;</code> in Codex) picks the Issue up again after the Coach answered a review or a decision.</p>
         <p class="prose">The Coach can also let their session do the checking: <code>/huddle-watch</code> looks every few minutes at what waits and reviews it (<code>/huddle-watch status</code> and <code>/huddle-watch off</code> do what they say). Turning it on is the order to merge what it approves. Decisions and bug triage stay with the person, and <code>huddle queue</code> lists what waits. The watch is turned on by hand in each session. It waits in the background like a Player's session, so it uses no Claude tokens while nothing waits, and wakes the session only when something waits. Without it, the Coach's session start says what waits. <code>/huddle-watch always</code> keeps it on: it starts again in each of the Coach's sessions of that repo on that machine (a mark on the machine, not a file of the repo), until <code>/huddle-watch off</code>. It never starts for a Player.</p>
         <p class="prose">The Coach may watch from Codex too: <code>$huddle-watch</code> waits with no tokens and wakes the open Codex chat when something waits, and that chat reviews, requests changes, merges and lands. There is one watch per repo on a machine, whatever the tool: the first session that turns it on reviews, and another one says «The watch already runs in Codex…» (or in Claude Code) and does not start a second. If the owner goes quiet while it reviews, <code>/huddle-watch</code> (<code>$huddle-watch</code> in Codex) in another session asks «Take over?» first; the automatic «always» start never takes over.</p>
       </section>
 
       <section id="effort">
-        <h2>Effort and capacity</h2>
-        <p class="prose">Each Issue says how big it is: 1 small, 2 medium, 3 large (2 when it says nothing). <code>/huddle-issue</code> suggests the effort from the Issue's own files, tests and migrations, and warns when an Issue is too big and should be split into parts.</p>
-        <p class="prose">Each Player has a capacity of 5 points by default, set by the Coach in <code>huddle.json</code>. With <code>/huddle-play</code> alone, the Player's session works on as many assigned Issues as fit at once, each in a subagent with a clean context, and starts the next one when room frees. Work in review uses no room, and two Issues that share a file never run at once. A Player can only lower their capacity, on their machine, with <code>huddle capacity</code>; <code>huddle next</code> shows what starts and what waits.</p>
-        <p class="prose">The Coach's watch does the same with the reviews: it reviews several pull requests at once within <code>review_capacity</code> points, and still merges them one at a time, checking each one again against the updated base first.</p>
+        <h2>How many at once</h2>
+        <p class="prose">One number of yours says how many Issues may run at the same time on your computer, in each repo, and, apart, how many reviews. Huddle recommends one for your computer, from its processor and memory.</p>
+        <ul class="prose">
+          <li><strong>To change it, just ask:</strong> «use 8 at once», or «no limit». By hand it is <code>huddle limit 8</code>, and <code>huddle limit</code> alone shows it.</li>
+          <li><strong>What it counts:</strong> each active Issue counts one, large or small, and each running review counts one. Work in review, paused, or waiting for a file, a decision or you uses no room.</li>
+          <li><strong>What a high number costs:</strong> a high number can make the computer slow, and each Issue uses disk. With less than 5 GB of disk free, nothing new starts until there is room; what runs goes on.</li>
+          <li><strong>Claude Code and Codex have a cap of their own.</strong> When you choose a number above it, Huddle raises it for you.</li>
+        </ul>
+        <p class="prose">With <code>/huddle-play</code> alone, the Player's session works on as many assigned Issues as that number allows, each in a subagent with a clean context, and starts the next one when room frees. The Coach's watch does the same with the reviews, and still merges one at a time. Two Issues that share a file never run at once.</p>
+        <p class="prose">Each Issue also says its size: 1 small, 2 medium, 3 large. That is for planning, and it limits nothing. When an Issue is merged, Huddle removes its folder and gives the disk back. A few stay for the next Issues, and one with unsaved work or its own <code>.env</code> file always stays.</p>
       </section>
 
       <section id="staging">

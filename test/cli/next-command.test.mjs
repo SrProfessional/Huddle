@@ -24,15 +24,15 @@ const asAna = (extra = {}) => {
   return h;
 };
 
-test('next --json: in-progress work uses room, in-review uses none, the rest fills the capacity by effort; shared files, blocked and design wait', async () => {
+test('next --json: in-progress work uses room, in-review uses none, the rest fills the limit whatever its effort; shared files, blocked and design wait', async () => {
   const h = asAna();
   assert.equal(await run(['next', '--json'], h.ctx), 0);
   const r = JSON.parse(h.text());
-  assert.equal(r.capacity, 5);
-  assert.equal(r.used, 2, 'only #5 (in progress) uses room; #6 is in review');
-  assert.deepEqual(r.start.map((s) => [s.issue, s.effort]), [[10, 1]], '#10 fits (2+1); #11 (3) would make 6');
+  assert.equal(r.capacity, 2);
+  assert.equal(r.used, 1, 'only #5 (in progress) uses room; #6 is in review');
+  assert.deepEqual(r.start.map((s) => [s.issue, s.effort]), [[10, 1]], '#10 fits (1+1); #11 would make 3');
   const why = Object.fromEntries(r.wait.map((w) => [w.issue, w.why]));
-  assert.match(why[11], /no room: 3 of 5 points in use, it needs 3/);
+  assert.match(why[11], /waits only for room: up to 2 at once here/);
   assert.match(why[12], /shares api\/a\.mjs with #5/);
   assert.match(why[13], /waits for #99/);
   assert.match(why[14], /a Design Issue: work it in a session of its own/);
@@ -42,32 +42,33 @@ test('next --json: in-progress work uses room, in-review uses none, the rest fil
 test('next prints the same in words', async () => {
   const h = asAna();
   assert.equal(await run(['next'], h.ctx), 0);
-  assert.match(h.text(), /Capacity: 5 points, 2 in use/);
+  assert.match(h.text(), /Limit: 2 at once on this computer \(the recommended number\), 1 in use/);
   assert.match(h.text(), /Start now:\n  #10 \(effort 1\) Ready small/);
-  assert.match(h.text(), /Waits:\n[\s\S]*#11 \(effort 3\): no room/);
+  assert.match(h.text(), /Waits:\n[\s\S]*#11 \(effort 3\): waits only for room/);
 });
 
-test('capacity_per_person and capacity in huddle.json set the allowed value', async () => {
+test('capacity_per_person and capacity in huddle.json no longer set the value', async () => {
   const h = asAna({ config: { ...CONFIG, capacity: 4, capacity_per_person: { ana: 3 } } });
   await run(['next', '--json'], h.ctx);
-  assert.equal(JSON.parse(h.text()).capacity, 3);
+  assert.equal(JSON.parse(h.text()).capacity, 2);
 });
 
-test('huddle capacity lowers it on this machine, refuses to raise it, and reset restores it', async () => {
+test('huddle capacity sets the limit of this machine, lower or higher, and reset restores it', async () => {
   const h = asAna();
+  h.ctx.replaceFile = h.ctx.writeFile;
   assert.equal(await run(['capacity', '3'], h.ctx), 0);
-  assert.match(h.text(), /Your capacity in this repo on this machine is now 3 points \(the Coach allows 5\)/);
+  assert.match(h.text(), /Subagents at once on this computer: 3 \(chosen by you/);
   h.out.length = 0;
   await run(['next', '--json'], h.ctx);
   assert.equal(JSON.parse(h.text()).capacity, 3);
   h.out.length = 0;
-  assert.equal(await run(['capacity', '6'], h.ctx), 1);
-  assert.match(h.text(), /can only be lowered: the Coach allows 5/);
+  assert.equal(await run(['capacity', '6'], h.ctx), 0);
+  assert.match(h.text(), /Subagents at once on this computer: 6 \(chosen by you/);
   h.out.length = 0;
   assert.equal(await run(['capacity', 'reset'], h.ctx), 0);
   h.out.length = 0;
   await run(['next', '--json'], h.ctx);
-  assert.equal(JSON.parse(h.text()).capacity, 5);
+  assert.equal(JSON.parse(h.text()).capacity, 2);
 });
 
 test('bad arguments are exit 2', async () => {

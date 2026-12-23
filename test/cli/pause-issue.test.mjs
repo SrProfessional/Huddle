@@ -28,20 +28,21 @@ for (const gitlab of [false, true]) {
 
   test(`${on}: a pause comment gives the points back, the Issue is listed apart and never offered; a resume comment brings it back`, async () => {
     const plain = await next(asAna(base, gitlab));
-    assert.equal(plain.used, 3);
-    assert.deepEqual(plain.start, [], '#10 needs 3 and only 2 are free; #12 shares a file with #5');
+    assert.equal(plain.used, 2);
+    assert.deepEqual(plain.start, [], '2 of 2: no room for #10; #12 shares a file with #5');
     const h = asAna((w) => { base(w); pause(5, '2026-11-22T10:00:00Z', 501)(w); }, gitlab);
     const r = await next(h);
     assert.equal(r.used, 1, 'only #6 counts');
     assert.deepEqual(r.paused.map((p) => [p.issue, p.reason]), [[5, 'staging on hold']]);
-    assert.deepEqual(r.start.map((s) => s.issue), [10, 12], 'its points are free and, with no branch, its file does not hold');
+    assert.deepEqual(r.start.map((s) => s.issue), [10], 'its room is free');
+    assert.match(r.wait.find((w) => w.issue === 12).why, /^waits only for room/, 'with no branch, its file does not hold');
     assert.ok(!r.active.some((a) => a.issue === 5));
     h.out.length = 0;
     await run(['next'], h.ctx);
     assert.match(h.text(), /paused: #5/);
-    assert.match(h.text(), /Capacity: 5 points, 1 in use/);
+    assert.match(h.text(), /Limit: 2 at once on this computer \(the recommended number\), 1 in use/);
     const back = await next(asAna((w) => { base(w); pause(5, '2026-11-22T10:00:00Z', 501)(w); resume(5, '2026-11-22T11:00:00Z', 502)(w); }, gitlab));
-    assert.equal(back.used, 3);
+    assert.equal(back.used, 2);
     assert.deepEqual(back.paused, []);
     const newest = await next(asAna((w) => { base(w); resume(5, '2026-11-22T10:00:00Z', 501)(w); pause(5, '2026-11-22T11:00:00Z', 502)(w); }, gitlab));
     assert.equal(newest.used, 1, 'the newest of the two wins');
@@ -96,7 +97,7 @@ for (const gitlab of [false, true]) {
       w.reviewComment(70, request(700));
     }, gitlab));
     assert.deepEqual(back.parked, []);
-    assert.equal(back.used, 2, 'the Player has to act on it: it counts');
+    assert.equal(back.used, 1, 'the Player has to act on it: it counts');
   });
 
   test(`${on}: a draft PR that waits for an open dependency is parked, and counts again when the dependency merges`, async () => {
@@ -111,7 +112,7 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(r.parked.map((p) => [p.issue, p.why]), [[8, 'waits for #99']]);
     assert.ok(r.wait.some((x) => x.issue === 13 && /shares e\.mjs with #8, which is parked/.test(x.why)), 'it has commits, so its file holds');
     const done = await next(asAna(world('merged'), gitlab));
-    assert.equal(done.used, 2, 'the dependency merged: it counts again');
+    assert.equal(done.used, 1, 'the dependency merged: it counts again');
     assert.deepEqual(done.parked, []);
   });
 
@@ -273,7 +274,7 @@ for (const gitlab of [false, true]) {
     assert.deepEqual(h.world.labelsOf(5), ['paused']);
   });
 
-  test(`${on}: used and every «points in use» message give the same number (8 of 5, not 4 of 5)`, async () => {
+  test(`${on}: used and the reason over the limit give the same number (4, not only the 2 that resume)`, async () => {
     const r = await next(asAna((w) => {
       for (const n of [1, 2, 3, 4]) {
         w.issue({ number: n, title: `Came back ${n}`, body: body(2, [`f${n}.mjs`]), assignees: ['ana'], labels: ['changes requested from Coach'], reviews: [n * 10] });
@@ -281,15 +282,15 @@ for (const gitlab of [false, true]) {
         w.reviewComment(n * 10, request(n * 100));
       }
     }, gitlab));
-    assert.equal(r.used, 8);
-    assert.equal(r.over, '8 of 5 points in use: finish one first');
+    assert.equal(r.used, 4);
+    assert.equal(r.over, '4 at work here and the limit is 2: nothing new starts until there is room (to change it: huddle limit <n>)');
     assert.ok(r.wait.length > 0);
     for (const w of r.wait) {
-      const m = /(\d+) of 5 points in use/.exec(w.why);
-      if (m) assert.equal(m[1], '8', w.why);
+      const m = /up to (\d+) at once here/.exec(w.why);
+      if (m) assert.equal(m[1], '2', w.why);
     }
     assert.equal(r.resume.length, 2, 'resuming is how it gets back under: two fit, the others wait');
-    assert.equal(r.wait.filter((w) => /no room/.test(w.why)).length, 2);
+    assert.equal(r.wait.filter((w) => /waits only for room/.test(w.why)).length, 2);
   });
 }
 

@@ -1,7 +1,8 @@
 # Huddle on GitLab
 
 Huddle works on gitlab.com and on a company's own GitLab server. The commands are the same as on GitHub, but GitLab
-differs in a few places. Everything on this page except the first section is done by the Coach.
+differs in a few places. To install, use the prompt of the [README](../README.md#install): it works for GitLab too. A Player needs only
+[On the Player's machine](#on-the-players-machine); the rest of this page is for the Coach.
 
 ## Configuration
 
@@ -25,8 +26,8 @@ differs in a few places. Everything on this page except the first section is don
 1. Put the server name in `"host"`, without `https://` (for example `gitlab.example.com`).
 2. Log in to that server: `glab auth login --hostname gitlab.example.com`. Check it with `huddle doctor`: the `login`
    line must say you are logged in to that host.
-3. In CI nothing more is needed: the job uses the server's own name (`CI_SERVER_FQDN`).
-4. A self-managed server must reach `gitlab.com` (to download `glab`) and `github.com` (to fetch Huddle) from its
+3. Only with a [cloud labels job](#the-schedule): nothing more is needed in CI, the job uses the server's own name (`CI_SERVER_FQDN`).
+4. Also only with that job: a self-managed server must reach `gitlab.com` (to download `glab`) and `github.com` (to fetch Huddle) from its
    runners. If it cannot, mirror both inside your network and point `HUDDLE_REF` and the job's download lines at the
    mirrors.
 
@@ -89,8 +90,7 @@ Huddle only reads the variable. It never reads a token from a file, never prints
 
 ## On the Player's machine
 
-Every Player who works on a GitLab repo needs two things on their own machine. The Coach's session checks them once in
-the [smoke test](smoke-test.md).
+Every Player who works on a GitLab repo needs two things on their own machine. The [install prompt](../README.md#install) does both; by hand:
 
 1. **`glab` must be on the PATH of the terminal that starts Claude.** If it is not, the SessionStart hook stays silent
    and `huddle doctor` shows ✖ on `login`: «glab is not installed or not on the PATH of this terminal», with the install
@@ -117,7 +117,7 @@ The sessions change the labels; with a hand-written cloud job, its schedule also
 | Notes include system notes («added label ...»). | The adapter drops them before anything reads comments. |
 | Issues and merge requests are numbered separately (Issue #2 and MR !2 are different things). | Requests left on an MR are read through the MR, and messages say «MR !2» instead of «PR #2». |
 | Self-approval may be disabled. | The Coach approves with a comment, then merges. |
-| `Closes #N` works only for MRs into the default branch. | The MR template uses `Closes #N`. Open the MR into the default branch. |
+| `Closes #N` works only for MRs into the default branch. | The MR template uses `Closes #N`, and Huddle opens the MR into the right branch. With a staging branch, Huddle closes the Issue itself (see [below](#with-a-staging-branch)). |
 | Merging can remove the source branch. | Huddle merges without removing it. |
 | There are no pinned Issues. | The «Huddle progress» Issue is created, but not pinned. Find it in the Issue list by its title, «Huddle progress». |
 | Reading progress costs one call per closed Issue (`closed_by`). | At most 8 `glab` calls run at once. A milestone with 300 closed Issues means 300 calls on every labels run and every session start, so keep finished areas closed: a closed milestone leaves the percentage after 90 days. In the session hook the progress read is dropped after 20 s. |
@@ -129,12 +129,12 @@ The sessions change the labels; with a hand-written cloud job, its schedule also
 
 When `huddle.json` has a `staging_branch`, an MR into it does not close its Issue: GitLab closes an Issue only for an MR into the
 default branch, and it does not link the two. Huddle reads the link itself, from the MR description (`Closes #N`, `Fixes #N`,
-`Resolves #N`; not inside a comment or a code block), using the Issue's `related_merge_requests`. Put the keyword in the description,
+`Resolves #N`; not inside a comment or a code block), using the Issue's `related_merge_requests`. After the merge the Coach's session closes the Issue with `huddle land`. Put the keyword in the description,
 not only in a commit. A self-managed server with a custom closing pattern is not read: Huddle uses the keywords above.
 
 ## Check it
 
-1. `huddle doctor`: all ✔.
-2. In **CI/CD > Schedules**, run the schedule once with **Play**. The `huddle-labels` job should pass and log the label
+1. `huddle doctor`: no line starts with ✖. With no cloud labels job, which is the default, this is all.
+2. With a cloud labels job: in **CI/CD > Schedules**, run the schedule once with **Play**. The `huddle-labels` job should pass and log the label
    changes, or `0 label change(s)`.
 3. If it fails with «HUDDLE_TOKEN is not set», go back to the token step.

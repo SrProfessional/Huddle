@@ -68,7 +68,7 @@ huddle/
     huddle-review/SKILL.md        the Coach reviews a PR/MR and posts the request or merges
     huddle-decide/SKILL.md        the Coach answers a «needs decision»
     huddle-watch/SKILL.md         the Coach's session checks every few minutes what waits for it and reviews it
-  hooks/hooks.json                SessionStart (startup|resume) -> bin/huddle hook
+  hooks/hooks.json                SessionStart (startup|resume|clear) -> bin/huddle hook
   bin/huddle                      one CLI: labels | wait | take | pending | queue | hook | doctor (and progress, areas, team, clean, update, notice)
   lib/
     core/                         pure logic, no network (today: issue-status.mjs, review-requests.mjs)
@@ -85,7 +85,14 @@ huddle/
   LICENSE  README.md  CHANGELOG.md
 ```
 
-Node ≥ 22 and no runtime dependencies. The only tools it calls are `git` plus `gh` or `glab`.
+Node ≥ 22 and no runtime dependencies. The only tools it calls are `git` plus `gh` or `glab`, with one
+narrow exception: on macOS, `huddle packages` starts `/usr/bin/osascript` to make copies that share the disk (§16, «The macOS exception»).
+
+**Installing starts from one prompt (Issue #567).** A person copies one English prompt into Claude Code or Codex, opened in the project, and the AI does the rest: the tools, the
+sign-in, the plugin, the setup or joining the team, and the doctor. It is the first thing in the README, the home page, Get started, the first-day guide, the «Installing Huddle» of the
+team guide and both PDFs (Issue #573), and in the message for a new Player (§25). It is one text: the README has it, and tests compare every copy with it, word for word. The details for the AI are in
+`site/install.md`, which the prompt names. The steps by hand stay closed or behind a link. Two things stay with the person, and every page says so: the sign-in in the browser, and
+the trust of the startup hook in Codex, again after each update.
 
 ## 5. What moves out of SocialCortex, and what stays
 
@@ -457,17 +464,24 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
 **The command.** `huddle clean [--dry-run] [--no-fetch] [--quiet]`. It lists the worktrees with
 `git worktree list --porcelain` and removes the ones that pass **every** check below. For each candidate it prints
 `removed <path>` or `kept <path>: <reason>`. `--dry-run` reports candidates as `would remove` and changes nothing;
-`--quiet` prints nothing (the hook). Worktree and temporary-folder cleanup only need Git and Node's file system APIs.
+`--quiet` prints nothing (the hook). Worktree and temporary-folder cleanup only need Git and Node's file system APIs; the
+platform is asked, best effort, only for «The worktree goes with the merge» below.
 
 **What it removes.** A worktree is removed only when all of these hold; one failed check keeps it:
 
-1. It is directly under `<main worktree>/.claude/worktrees/` or under `$CODEX_HOME/worktrees/` (default
+1. It is directly under the `.claude/worktrees/` of the main worktree, or of another registered worktree of the repo (Issue #577: a session
+   inside one makes its own there; a branch with a slash is deeper, and counts when its path there is the name of its branch), or under `$CODEX_HOME/worktrees/` (default
    `~/.codex/worktrees/`, including Codex's nested repository checkout). The main worktree is the first entry of
    `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
    its path within or outside that directory is kept.
-2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare.
+2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare. No other registered
+   worktree of the repo is inside it (by real path) while that one's folder still exists: deleting the outer folder would delete
+   the inner one with its uncommitted work, and neither `git status` nor `git worktree remove` sees it, because `.claude/worktrees/`
+   is ignored. A session that makes a worktree by its relative path while still inside another one gets exactly that. When the inner one is
+   finished it goes like any other, and the outer one in the next run.
 3. It has no uncommitted work: `git status --porcelain` is empty. For Codex, ignored local files also keep a worktree,
-   except an ignored root `node_modules` directory. The Claude Code policy for ignored files is unchanged.
+   except an ignored root `node_modules` directory. In `.claude/worktrees/` ignored files (builds, caches, installed packages) keep
+   nothing, except the ones of «Files found nowhere else» below.
 4. Everything in it is merged: its HEAD commit is an ancestor of the default branch (`git merge-base --is-ancestor`). That
    covers branches and the detached `rev-*` worktrees. The base is `origin/<default_branch>` of `huddle.json`, then
    `origin/HEAD`, then `origin/master`; when none resolves, **nothing is removed**. With `staging_branch` set (§21) the base is `origin/<staging_branch>` and nothing else: an Issue's work is finished when it is merged into staging, and a fallback to the default branch would remove work that has not reached staging. A squash merge is not detected, so that
@@ -475,29 +489,182 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
 5. It has not been touched for 24 hours (modification time of its HEAD reflog, `<git-dir>/logs/HEAD`). A branch just created
    from `main` is also an ancestor of `main` and clean; it must not go while a session starts on it.
 
+**The worktree goes with the merge (Issue #566).** Checks 4 and 5 are replaced, so there is no 24-hour wait, when all of this holds:
+
+- the worktree is on a branch (not detached, and not the default or staging branch), and the newest PR/MR from that branch merged
+  into the base has **exactly the worktree's HEAD** as its head. So a new branch with no commit and a head that moved after the merge
+  do not count, and a squash merge does. `clean` reads the 100 newest merged PRs/MRs in one call, only when a clean worktree
+  could go this way, and then the head of each one that matches;
+- checks 1 to 3 hold: nothing uncommitted or untracked. Ignored files do not count, except in a Codex worktree, where check 3 still
+  keeps them, and except the files found nowhere else (below);
+- **no live session works in it**: it is not locked, no running `huddle wait` waits for the Issue its PR/MR closes, and neither the worktree
+  (its HEAD reflog) nor the Issue's worker mark (§24) shows a sign of work in the last 15 minutes (signs older than the computer's last start do not count). The session
+  that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does;
+- its HEAD reflog is not newer than the merge (Issue #574): one that is belongs to an Issue taken up again, with nothing committed yet. This holds the folder for 24 hours after that touch.
+
+A finished folder that the next Issue can reuse may stay a while: «An Issue takes the folder of a finished one» below.
+
+In any other case, also when the platform cannot be read or with `--no-fetch`, the five checks above decide, the 24 hours included. The checks
+run again right before each deletion, on a fresh list of all the worktrees. `git status` runs without git's optional index lock, so looking at a worktree never makes a
+commit there fail. After the merge, the session that worked the Issue leaves the worktree and runs `clean` from the main checkout, and so does the
+Coach's after `huddle land`.
+
+**An Issue takes the folder of a finished one (Issue #574).** Asked by the Coach on 2026-12-22: each Issue made a folder of its own, 414 to 960 MB on his computer, most of it
+installed packages with the same lock file. A session that starts an Issue runs `huddle worktree <branch>` and gets `.claude/worktrees/<branch>` of the main checkout with the branch
+checked out: the folder of a finished Issue when there is one, or a new one (`git worktree add`). Two Issues at the same time still have a folder each. The first line says which («Folder:
+reused …» or «Folder: new …»), with its path and where the branch starts; the second is the line of `huddle packages`. A branch that already has its folder changes nothing, and one that
+exists, here or on origin, is checked out as it is and never moved.
+
+*Which folder.* The most recently finished one that passes checks 1 to 3 and the ones of «The worktree goes with the merge», always the merged head: being an ancestor of the base (check
+4) is not enough, whatever its age. So the platform must answer; without it, a new folder is made. On top of that, a folder is never reused when:
+
+- it holds a file found nowhere else, or a tracked file with a name that is not valid UTF-8 (both below);
+- any file is hidden from `git status`, also one with no edit: git would not show the next Issue's edit of it;
+- git has something of its own there: a merge, rebase, cherry-pick, revert or bisect in progress, a configuration of that worktree, or submodules (git does not move those);
+- it was touched after its merge (its HEAD reflog), however long ago: the Issue was taken up again;
+- it is one of Codex's own, under `$CODEX_HOME/worktrees/`.
+
+*How.* `git worktree move` gives the folder the name of the new branch, because the cost reports read the branch from the folder's name (`lib/usage/`): what the previous Issue spent stays under its
+own path. A branch with a slash is two folders deep, and the local branch, which is always kept, tells its name. Then, in the new place, where nobody finds it by its old path:
+
+0. before the move, a note is written, `huddle-reuse.json` in the worktree's own git folder: the old branch, commit and path, the new branch, commit and path, and the process at work. Its stage is
+   `move`: nothing in the folder may be discarded (Issue #586);
+1. after the move, HEAD, `git status` and the checks above are read again;
+2. everything git does not track is deleted (builds, logs, local data, environment files, caches of tools inside `node_modules`, other repos), except the `node_modules` next to a tracked `package.json`.
+   An install with a link of a full path that leads out of the folder goes too, with the `node_modules` of its workspaces: the link still leads to the old path (on Windows, a junction always does);
+3. the checks of step 1 are read once more, and the stage of the note becomes `switch`: from here on what is in the folder is git's own;
+4. `git switch` makes the branch from the base that was just fetched (without the network, from the last one known, and the line says so);
+5. what the new base no longer tracks or ignores is deleted the same way, and the folder must be as a new one: the right branch (by its full name, so a tag with that name changes nothing) and
+   commit, `git status` empty. Then the note goes.
+
+When the move fails (on Windows, a file in use), the folder is as it was. When a later step fails, it goes back to its path and its branch, without the ignored files already deleted. In both cases the
+Issue gets a new folder and the line says why: an Issue never fails for this. When the lock file changed, `huddle packages` puts the right packages in place of the old ones if another folder of the repo can
+share them (Issue #586); when none can, the old ones stay and the line says «still to install». The line also names the project's own
+scripts (`postinstall`, `prepare`…) that did not run there, as for a new folder: what they made outside `node_modules` was deleted.
+
+With `"clean_worktrees": false` no finished folder is reused (Issue #586): the team asked Huddle to leave its folders alone, so each Issue gets a new one and the line says why. A folder that a killed run
+left half way is still taken back to its place.
+
+*Going back once the switch began.* From the stage `switch` on, everything in the folder is git's own, so going back discards it: `git switch --discard-changes --force` to the old branch, with no hook of the
+project, also when HEAD never moved but some files were written. **Without a note at that stage nothing is ever discarded.** Then the stage is `move` again, the folder goes to its old path (or to a free
+one next to it, `<branch>-2`, when something else is there by now), and only then the note goes. When git cannot restore the files either (a full disk), HEAD alone goes back, so the branch is
+free and the Issue gets a new folder; the note stays, and the next run repairs the old one. When not even that works, the command ends with an error that names the folder and why, and no later run
+calls that folder a good one.
+
+*What a reuse discards.* Everything in the finished folder that git does not track, as step 2 says, and also **a file that somebody writes there during the few seconds of the switch**: the last check is right
+before it, and after it Huddle cannot tell that file from one that git or a hook wrote. It goes when git writes over it, in the sweep of step 5, or on the way back. Only a finished folder with no live
+session gets this far, so it takes a program left running there, or a person who opens a file of a merged Issue at that moment. A change, or a new file that git does not ignore, that is there at the last check sends the folder back with it.
+
+*A run that was stopped.* The next `huddle worktree` reads the notes first. They are all it needs: it does not ask the platform, so it works offline too (Issue #586), and then the Issue gets a new folder,
+because only the platform tells which folders are finished. A folder at the stage `move` goes back to its place with everything that is in it, also when the run was killed inside `git worktree move`
+(`git worktree repair` tells git where it is). One at the stage `switch` is taken back as above, git's `index.lock` included. Either is then used like any other. For the second, all of this must hold:
+
+- the process of the note is gone, and git's lock is 30 seconds old or was waited for: the git of a killed run may go on alone;
+- HEAD is where the note says, at the old commit or at the new one. Somewhere else means that somebody committed there: the folder is theirs and only the note goes. One that is on its new
+  branch already is touched only by a run for that branch, because a session of that Issue may be in it;
+- everything that differs is git's own: gone, with the content that the old or the new commit has at that path, a part of it cut short, or installed packages. A run that begins to go back notes what
+  else is there, each file with the hash of its content (what a hook of the project changed, for example), and that counts too, while the content is still that one. One other file (staged, edited, untracked
+  or ignored) keeps the whole folder as it is, and the error names the file. When another Issue asks, it gets its folder, and the line names the one that stays half way and why.
+
+A folder that stays half way is never reused, also not by the run that found it so, and `huddle clean` keeps it: `kept <path>: a run of huddle worktree stopped half way in it; the next one puts it right,
+or says what is in the way`. Once that file is gone, the next `huddle worktree` takes it back, and then it is a finished folder like any other.
+
+So a run killed while it goes back is finished the same way. The error for a folder that Huddle left half way says that, and not «already exists», which is for a folder that is not Huddle's to touch: it says which one it is and why.
+
+*One session at a time.* Between the move and the switch a folder looks finished to everybody else, so `worktree` and each deletion of `clean` hold one lock for the repo, in the shared folder
+(`~/.huddle`). A lock whose process is gone is taken over. A session that waits half a minute for it makes a new folder.
+
+*How many stay.* `clean` keeps a finished folder that could be reused, and says so. The newest ones stay, never more than fit in the person's number of `huddle limit` (§24) next to the other
+folders of the repo in the two worktree directories, reviews included; with no limit, up to 5. When the active ones alone reach the limit, none stays; an active folder is never removed for it.
+One that no Issue took in 24 hours goes, counted from its merge or its last touch, the later of the two. With less than 5 GB free (§24) all of them go, also after `huddle limit --anyway`.
+`clean` runs at the start of a session, after a merge, and in a process of its own after each `huddle worktree`; `"clean_worktrees": false` turns off the first and the last, and the reuse.
+
+**A new worktree starts with the installed packages (Issue #576).** `huddle worktree` does it, and after a `git worktree add` by hand the session runs `huddle packages [<folder>]` (default: the
+worktree it is in). It needs only git and Node's file system, no login. For every tracked `package-lock.json` or `npm-shrinkwrap.json`, in the root and in
+subfolders, it fills the `node_modules` next to it from the first other worktree of the repo, the main checkout first, that has the same folder with
+
+- the same lock file, byte for byte, and
+- a complete install of it. npm writes `node_modules/.package-lock.json`, the list of what it installed, at the end: it must be there, have everything the lock
+  file asks for in the same version, nothing else, and match the folders on disk. An optional package may be missing: npm leaves out what is for another system or
+  did not build, and calls the install complete. With scripts of the project's own (`postinstall`, `prepare`…), which npm runs after that list, the list must be
+  2 minutes old. A package without its `package.json` is not complete. An install that starts during the copy is seen at the end (another list, another lock file or a changed folder), and the copy is thrown away.
+
+The copies share the disk until a file changes (copy-on-write: Node's `COPYFILE_FICLONE_FORCE`, which fails instead of making a plain copy; on macOS, the exception below), so a session that adds a
+package or a tool that writes there changes only its own folder. A live folder is never linked to several Issues. Links inside are kept, so a workspace leads to
+the new worktree's own; a link with a full path would lead into the source, and that source is not used. Executable files stay executable, and the
+`node_modules` of npm workspaces come with the root one. The caches that tools keep there (`.cache`, `.vite`) are not copied. A `node_modules` that is already there is never touched, with one exception: `huddle worktree`, right after it reused a folder, replaces the packages of the previous Issue
+when they are not the ones of the new lock file and another folder has those (Issue #586). The old ones, with those of the workspaces, leave their place only when the copy is whole, and come back if it cannot take it.
+
+A `node_modules` is never there half filled. The copy is made in `.huddle-packages-<pid>-<random>`, a folder next to its place that git does not see (it holds a
+`.gitignore` of its own), and is renamed when it is whole, the root one last. When anything fails, that folder is removed and nothing else changes. When the run is
+killed, it stays, and the next `huddle packages` there removes it once that process is gone. One file is shared before any folder is made, so a disk that cannot do it is
+known at once (Issue #574); on macOS that is one more start of `osascript` for each source. When the source changes meanwhile, or another session fills the folder first, the line says that.
+
+**The macOS exception.** Decided by the Coach on 2026-12-23. Node cannot make this copy on macOS: libuv answers `ENOSYS` to `COPYFILE_FICLONE_FORCE`, also on APFS, and the
+softer `COPYFILE_FICLONE` makes a plain copy. So there, and only for this copy, Huddle starts `/usr/bin/osascript`, a part of macOS, once per install and once for its first file, with no shell. Its
+fixed script reads pairs of paths from the standard input and calls the system's `clonefile` on each file, which shares the disk or fails and never makes a plain copy.
+The paths are never part of the script, and it uses no Apple Events, no other app and no network. `/bin/cp -c` was not chosen because it falls back to a plain copy
+without saying so. All the copies of one run have 90 seconds. When `osascript` is missing, blocked or too slow, nothing is copied, it is not started again in that run,
+and the session installs as before.
+
+Where the disk or the system cannot share files (Windows, ext4), with no such source, or for another package manager (yarn, pnpm, bun: Huddle cannot tell that their
+install is complete), it copies nothing and the session installs as before. It always exits 0: an Issue never fails for this. One line says what was reused and from
+where, what is still to install and why, and which scripts of the project did not run, because a reuse runs none.
+
+**Files found nowhere else (Issue #577).** Git calls a worktree clean although it holds two kinds of file that would be lost with it. Both keep it,
+in every way of removing it (early, after 24 hours, Codex) and in the last checks right before the deletion:
+
+- **an environment file** (`.env` or `.env.*`, in the root or in any subfolder, but never inside a `node_modules`) that git does not track and that
+  the main checkout does not have at the same path with the same bytes. An identical copy there does not keep the worktree. A link is not followed
+  out of the worktree: what it leads to is not lost, so it keeps nothing. A link in the main checkout that leads back into the worktree is not a copy;
+- **a hidden edit**: a tracked file marked `skip-worktree` or `assume-unchanged` whose content is not the committed one. `git status` never shows it.
+  What git itself converts on commit (line endings, a filter) is not an edit, and neither is a file that is not there (a sparse checkout).
+
+The reason names up to five files with their relative path, and how many more there are: `kept <path>: files found nowhere else: apps/web/.env (not in the main
+checkout)`. The content is only compared in memory: it is never printed, logged or stored. When the check fails, the worktree stays and the reason says
+so. A tracked file whose name is not valid UTF-8 (possible on Linux) keeps the worktree too: Node reads that name as another one, so it cannot be compared (Issue #574). It runs last, only on a worktree that would go, and does not enter `node_modules`, so a large one costs nothing. Any other ignored file goes with the folder.
+
+**How much space it gave back.** Each `removed` line and the last line say it («1 removed, 2 kept. Gave back up to about 420 MB.»: a maximum for a worktree,
+because packages that share the disk with another folder free nothing and Node cannot tell; Issue #574), and the
+session repeats it in one line at the end of the Issue. The size is read with Node before deleting; a file with another hard link outside the folder
+(a shared package store) counts as nothing. `--quiet` does not measure.
+
 **Fetch.** Before judging it runs `git fetch origin --quiet` once, best effort and limited to 20 s, because a merge on the
 platform is only visible after a fetch. A failure (offline) is not an error: it judges with what it has. `--no-fetch` skips it.
 
 **How it removes.** `node_modules` first, with `fs.rm` (`recursive`, `force`, `maxRetries`, which copes with Windows file
 locks and deep trees); then `git worktree remove <path>` **without `--force`** (git itself refuses an unclean worktree: a
-second guard); then `git worktree prune`. Tracked `node_modules` files are left to Git. A failure on one worktree (a file in use, another session) is
+second guard); then `git worktree prune`, except while git would forget a folder that was killed inside its move (Issue #586). That is a folder with a note
+that is not where git has it and is at its old path, at the new one or at a free one next to the old. A folder that is at none of them was deleted by somebody, and holds nothing back. When one of those
+places cannot be looked at (no permission, a disk that is not mounted), or the process of the note lives, the prune waits for a later run. `huddle worktree` prunes with the same rule. Git also refuses a worktree where a submodule was ever filled, so that is checked before anything is deleted, and it is
+`kept <path>: it has submodules, and git does not remove a worktree with those`, whole (Issue #586). Tracked `node_modules` files are left to Git. A failure on one worktree (a file in use, another session) is
 `kept <path>: could not remove: <first line>` and the run goes on. The local branch is **not** deleted.
 
 **Temporary folders.** Use `huddle clean --temp-dir` for disposable Huddle scratch work. It creates a private folder in the
-OS temp directory with a `huddle-tmp-<repo id>-` prefix and a matching `.huddle-temp` ownership marker. The ID comes
+OS temp directory with a short name, `hd-<first 6 characters of the repo id>-<6 random>`, and a `.huddle-temp` ownership marker with the
+whole ID (`huddle-tmp-<repo id>-`, which was also the name before Issue #566: those folders are still cleaned). The ID comes
 from the canonical main checkout, so another worktree in the same repo can recognize it. Pass the exact returned path to
 `huddle clean --remove-temp-dir <path>` when finished. Automatic cleanup checks both the prefix and marker and keeps recent
 folders, including ones with nested entries changed in the last 24 hours. It keeps the current directory, linked folders,
-unreadable entries, embedded Git checkouts, and folders without valid ownership. Other programs' temporary folders are untouched.
+unreadable entries, embedded Git checkouts, and folders without valid ownership. Other programs' temporary folders are untouched:
+`huddle clean` never deletes a folder in the system's temporary folder that Huddle did not create.
+
+**Test leftovers go with the run (Issue #566).** The Player and the Coach run a project's tests with `TMPDIR` (`TMP` and `TEMP` on
+Windows) pointing at a folder from `huddle clean --temp-dir --tests`, and remove it when the run ends, also when it failed or was stopped; the
+command is in `huddle-verify`. `--tests` ends the marker with `tests`: the Git repos in such a folder were made by the tests, so they do not keep
+it, but a registered worktree of this repo inside always does. A folder left by a killed run goes with the automatic cleanup after 24 hours.
+The name is short because macOS allows 104 bytes for the path of a socket, and its temporary folder already takes about 57. When a project's tests cannot
+work there, they run as before and the session says so once.
 
 **Automatic.** The SessionStart hook starts `huddle clean --quiet` as a detached process (`detached`, `stdio: 'ignore'`,
 `windowsHide: true`, `unref()`), so a slow delete never delays or breaks the start of a session, and the hook's output does not
-change. `huddle.json` has `clean_worktrees` (boolean, default `true`); `false` turns the hook off and the command still works.
+change. `huddle.json` has `clean_worktrees` (boolean, default `true`); `false` turns the hook off and the command still works;
+`huddle worktree` then reuses no finished folder either.
 Two sessions that start together may both run it: the second finds nothing or fails on a path that is gone, silently.
 
 **Windows, macOS and Linux.** Paths from git (`D:/x`, `/private/var/x`) and from Node (`D:\x`, `/var/x`) are compared after
 `fs.realpathSync` and one normal form, case-insensitively on Windows and macOS (their default file systems) and
-case-sensitively on Linux. No shell, no `rm -rf`, no `du`: only `git` and Node's own modules. CI runs the tests on
+case-sensitively on Linux. No shell, no `rm -rf`, no `du`: only `git` and Node's own modules (and, for `huddle packages` on macOS, the exception above). CI runs the tests on
 `ubuntu-latest`, `macos-latest` and `windows-latest`.
 
 ## 17. Updating a repo: `huddle update` and `/huddle-update`
@@ -587,7 +754,7 @@ and to send every Player the install routes, which read as missing steps; `huddl
 - `/huddle-update`'s last line says the project's Huddle files apply to every branch once its PR/MR is merged into the default branch
   (older branches get them when updated from it), and that the plugin itself is per machine, not per branch.
 
-**The opt-in offers are asked, and kept per machine (Issue #457).** `huddle update --json` lists `offers` (today the status line of §26); they are not `huddle.json` questions, so they never block an update. `/huddle-update` and `/huddle-setup` ask each one once as a multiple choice (the recommended option first), and write nothing until the person chooses: `huddle update --accept <id>` merges the setting into the per-machine, git-ignored `.claude/settings.local.json` of the **main checkout** (resolved from `git rev-parse --path-format=absolute --git-common-dir`, its parent; `/huddle-update` runs in a linked worktree that is removed afterwards, so the worktree's own folder would lose the setting and miss the person's existing local status line; it falls back to the repo root when git cannot say). Every other key stays. When `git check-ignore` says the file is not ignored, the line goes to `<git-common-dir>/info/exclude`, never to the tracked `.gitignore`, so accepting leaves no uncommitted change on the default branch. The skill asks the offers in every path where `update --json` returned them (`updated`, `questions` after the answers, `up-to-date`); `huddle update --decline <id>` records the no in the shared folder (`huddle-offers.json`), so it is not asked again on that machine and never lands in the repo. The committed `.claude/settings.json` is never written by an offer.
+**The opt-in offers are asked, and kept per machine (Issue #457).** `huddle update --json` lists `offers` (today the status line of §26); they are not `huddle.json` questions, so they never block an update. `/huddle-update` and `/huddle-setup` ask each one once as a multiple choice (the recommended option first), and write nothing until the person chooses: `huddle update --accept <id>` merges the setting into the per-machine, git-ignored `.claude/settings.local.json` of the **main checkout** (resolved from `git rev-parse --path-format=absolute --git-common-dir`, its parent; `/huddle-update` runs in a linked worktree that is removed afterwards, so the worktree's own folder would lose the setting and miss the person's existing local status line; it falls back to the repo root when git cannot say). Every other key stays. When `git check-ignore` says the file is not ignored, the line goes to `<git-common-dir>/info/exclude`, never to the tracked `.gitignore`, so accepting leaves no uncommitted change on the default branch. The skill asks the offers in every path where `update --json` returned them (`updated`, `questions` after the answers, `up-to-date`); `huddle update --decline <id>` records the no in the shared folder (`huddle-offers.json`), so it is not asked again on that machine and never lands in the repo. The committed `.claude/settings.json` is never written by an offer. In every path the two skills also ask how many subagents may work at once, when nothing was chosen on the machine: `huddle limit --ask` (§24, Issue #572).
 
 ## 18. One command to work on an Issue: `/huddle-play`
 
@@ -608,7 +775,7 @@ written before it that names the old commands has to be edited. There is no new 
 2. **The branch exists:** the Issue was started. It enters the Issue's worktree (`.claude/worktrees/<branch>`; if the folder is gone but the
    branch exists, it creates it again without `-b`) and switches the session into it. It runs `huddle pending <n>`. Nothing pending: it says so,
    changes nothing, and offers to wait (`huddle wait <n>`). Pending: it runs `huddle take <n>` (it marks the request 👀 and prints the Coach's prompt) and follows that prompt with the same rules. Only comments by the `coach` login count. The Player is told which
-   request it is and is **not** asked to paste anything. It pushes, comments «Ready for review again» with the real counts (none for a design
+   request it is and is **not** asked to paste anything. It pushes, comments «Ready for review again» with the real counts and the record of the run (Issue #560; none for a design
    Issue), never touches the status labels, and starts `huddle wait <n>` again.
 3. It closes with the usual message («✅ Issue #N finished» or «⛔ Issue #N stopped»), the link, the counts, what was not done and the next
    step (a step the session takes, or 🙋 steps), as in §13. «Who does each step» stays as it is.
@@ -626,7 +793,7 @@ written before it that names the old commands has to be edited. There is no new 
 **A requirement line that cannot be read (Issue #494).** A line of «Required model» or «Required harness» that cannot be a label (a comma, as in `- Claude Code, Codex`; a double quote; or a label over 50 characters) leaves no label on the Issue, so a mismatch message would not tell the person what is wrong. The Coach decided on 2026-12-07 to keep stopping and to explain. `huddle models` and `huddle harness`, with or without `--session`, exit 1 with one line for such an Issue, even when another line of the section matches: «#N cannot read «text» under «Required harness»: write one name per line (no comma or double quote, at most 41 characters)» (43 for a model; every unreadable line of the section is named). It is the same rule the labels pass uses to skip a name (`fitsInLabel`). `/huddle-play`, also in the parallel flow, puts that line in its closing message and asks the Coach to fix the Issue, not to switch model or harness. Readable lines behave as described above.
 
 **Parallel play in Codex (Issue #402).** The parent turn stays open while any delegated Issue is still running.
-A completion or a bounded wait timeout prompts a fresh `huddle next --json` check. The parent fills available capacity with
+A completion or a bounded wait timeout prompts a fresh `huddle next --json` check. The parent fills the free room with
 independent work, accounting for delegated Issues that have not registered their start yet. When all subagents finish, the parent
 confirms that the Player watch is running before returning. Parallel play starts the detached Player watch with `--keep-polling`. It continues after an actionable notice
 resumes the chat, so a missed rearm cannot stop later assignments from waking it.
@@ -640,7 +807,7 @@ the name the person types changes.
 
 ## 19. Watching what waits for the Coach: `huddle queue`, `/huddle-watch` and `/huddle-pending`
 
-**One unread wake per watch in a Codex chat (Issue #410).** `codex queue` can only add a message: Codex offers no way to list, replace or remove one (checked on `codex-cli 0.171.0-alpha.13.2`: `codex queue --help` has only `--thread`, `--message`, `--resume` and the remote options). So each detached watch (the Player's and the Coach's) keeps a record per Codex thread in the shared folder (`~/.huddle/huddle-wake-<watch>-<id>.json`) of the wake it queued that the chat has not read yet (`codexQueue` answered `{ queued: true, resumed: false }`). While it stands, the watch queues no other and leaves the new keys unseen. The chat acting on the wake clears it, and nothing else does (Issue #415): only the first read of `$huddle-play` or `$huddle-watch` starting from a wake, `huddle next --json --wake-read` or `huddle queue --json --wake-read` from that thread, clears it. Any other `huddle next` or `huddle queue` run from the thread, such as a Player checking capacity mid-task, leaves it, so no second wake is queued while the first is unread. The flag is ignored with `--wait` and does nothing outside a Codex thread. The next change after the clear queues exactly one new wake. A record older than 6 hours is ignored, so a message the person deleted never silences the watch. A wake is a pointer to the current state («the board changed; run $huddle-play or $huddle-watch to read it», with the seen keys and the person's language), never a specific order, so a stale one is harmless: the skill reads `huddle next --json` or `huddle queue --json`, and when the items are gone ends in one line. A failed delivery is retried as before.
+**One unread wake per watch in a Codex chat (Issue #410).** `codex queue` can only add a message: Codex offers no way to list, replace or remove one (checked on `codex-cli 0.171.0-alpha.13.2`: `codex queue --help` has only `--thread`, `--message`, `--resume` and the remote options). So each detached watch (the Player's and the Coach's) keeps a record per Codex thread in the shared folder (`~/.huddle/huddle-wake-<watch>-<id>.json`) of the wake it queued that the chat has not read yet (`codexQueue` answered `{ queued: true, resumed: false }`). While it stands, the watch queues no other and leaves the new keys unseen. The chat acting on the wake clears it, and nothing else does (Issue #415): only the first read of `$huddle-play` or `$huddle-watch` starting from a wake, `huddle next --json --wake-read` or `huddle queue --json --wake-read` from that thread, clears it. Any other `huddle next` or `huddle queue` run from the thread, such as a Player checking the room mid-task, leaves it, so no second wake is queued while the first is unread. The flag is ignored with `--wait` and does nothing outside a Codex thread. The next change after the clear queues exactly one new wake. A record older than 6 hours is ignored, so a message the person deleted never silences the watch. A wake is a pointer to the current state («the board changed; run $huddle-play or $huddle-watch to read it», with the seen keys and the person's language; every message has the words «the board changed», because `/huddle-watch` adds `--wake-read` by them, Issue #572), never a specific order, so a stale one is harmless: the skill reads `huddle next --json` or `huddle queue --json`, and when the items are gone ends in one line. A failed delivery is retried as before.
 
 **Pending questions on demand (Issue #356).** In a Coach or Both session, run `/huddle-pending` in Claude Code or `$huddle-pending`
 in Codex, or ask «what is pending?», «¿qué pendientes hay?» or «qué decisiones faltan». The skill reads `huddle queue --json`, gives
@@ -711,7 +878,7 @@ for a waiting decision tells the session to read `huddle queue --json`, ask each
 turns the watch off), record each ask with `huddle asked <n>`, and end a turn that leaves a decision waiting with «Pending decisions: #n, #m».
 Turning the watch off turns off the watch, never the asking. The same hook serves Claude Code and Codex (§25).
 
-**`huddle queue [--json]`.** Read-only: it never writes a label, a comment or a file. The pure function
+**`huddle queue [--json] [--reviewing <pr>,<pr>]`.** (`limit`, `used`, `room` and `--reviewing`: §24, Issue #569.) Read-only: it never writes a label, a comment or a file. The pure function
 `waitingFor({ open, openPrs, requests })` in `lib/core/queue.mjs` (`requests`: Issue number to `requestState`, as `plan` takes it) returns
 the items sorted by Issue number. Text output:
 
@@ -803,7 +970,7 @@ if the login is not `coach`.
    requested» comment. Either way the item leaves the queue by itself. If the review **stops** (a failing test, a missing requirement, a
    merge the platform refuses, a missing permission) the watch says it once, with the reason, and does not try that PR with that `head`
    again; a new commit changes `head` and makes it a new item. The message names the PR and the reason once.
-   **A red base does not stall reviews (Issue #290, asked on 2026-11-22 after four PRs sat «in review» for 27 failures that master already had).** When the full suite of a PR fails, the review runs the same suite (or the failing tests only) on the base branch in a fresh worktree and compares the failing test names with the base. A PR whose failures all also fail on the base adds no new failure: no new failure counts as passing, it is merged as usual, and the failures the base already has are written once as one follow-up Issue (an open one is reused). A baseline that cannot be compared (the base run cannot start, the failures differ between runs, or a test is flaky) is never a silent stop: the review comments «❓ Decision for the Coach:» on the Issue and runs `huddle labels --issue <n> --needs-decision`, and the watch reports it once.
+   **A red base does not stall reviews (Issue #290, asked on 2026-11-22 after four PRs sat «in review» for 27 failures that master already had).** When a run of the review fails (Issue #560, below, says when it runs one), the review runs the same suite (or the failing tests only) on the base branch in a fresh worktree and compares the failing test names with the base. A PR whose failures all also fail on the base adds no new failure: no new failure counts as passing, it is merged as usual, and the failures the base already has are written once as one follow-up Issue (an open one is reused). A baseline that cannot be compared (the base run cannot start, the failures differ between runs, or a test is flaky) is never a silent stop: the review comments «❓ Decision for the Coach:» on the Issue and runs `huddle labels --issue <n> --needs-decision`, and the watch reports it once.
 4. **`decision` is asked at once; `triage` is only reported (Issue #321, asked by the Coach on 2026-11-24).** A technical `decision` is answered as `/huddle-decide` does. A product `decision` is asked right away with the question below (one question per waiting Issue, batched up to 4 per call; the options come from the Player's comment), then answered as `/huddle-decide` does. `triage` is never answered by the watch: one line per new item, once per Issue, offered as «triage now with /huddle-bug» or «later».
 5. **Off:** `huddle queue --wait-off` leaves a stop mark for this repo (next to the update cache, never in the repo); the waiting loop finds
    it at its next round, clears it, prints `{ "stopped": true }` and ends, so off works even when the session lost the background command's
@@ -837,12 +1004,27 @@ say both.
 
 **Faster review rounds (Issue #244, decided 2026-11-21).** Each round used to run the whole suite twice (the Player before pushing, the Coach
 again in a clean copy), about 8 minutes of tests for even a one-line change. Now, and never CI (its minutes end up paid, so no workflow is added
-or widened, for this repo or a project's): the Coach reads the change first and runs the full suite **only when it is about to approve**; when it
-already has something to ask for, it asks without running the tests, since another round follows anyway. Before any approval and merge the
-full suite runs in a fresh worktree on the exact head it merges (the watch's recheck too): never a merge without that run. A docs-only round
-(the delta since `Reviewed head:` touches no code and no test) is approved without a new run, saying so in the review: the head's last full run
-by the Coach, in an earlier round of the same PR, stands. The Player runs the tests of the area it touches while it fixes and the full suite once,
+or widened, for this repo or a project's): the Coach reads the change first and decides about tests **only when it is about to approve**; when it
+already has something to ask for, it asks without running the tests, since another round follows anyway. What it runs before the merge is the rule of
+Issue #560, below. The Player runs the tests of the area it touches while it fixes and the full suite once,
 right before pushing, after merging the base; the counts it reports are that last full run's.
+
+**The review trusts the Player's test run (Issue #560, Coach decision, 2026-12-22).** This replaces the merge run of Issue #244 (the Coach ran the
+full suite before every merge). In the 12 reviews that merged the 1.0.16 work the Coach's run gave the same result as the Player's every time, the
+problems came out of reading the code and probing cases, and on a loaded machine the repeated run gave false failures.
+**The record.** In the PR/MR text and in each «Ready for review again» comment, next to the counts and the command, the Player writes
+`Tested head: <full sha>` (the pushed commit the full suite ran on) and `Tested base: <full sha>` (the base commit merged into it). A later commit with code or tests needs a new run.
+**What the Coach runs.** The review reads the code and probes the doubtful cases with focused checks. (1) It trusts the record and repeats no suite when
+the record's head is the PR/MR's head (or only docs changed since: no code and no test), the counts have no failure, and the base gained no change
+since `Tested base` in the parts the PR/MR touches or depends on. (2) When the base did change those parts, it runs only the affected tests, on the
+head merged with the current base, in a fresh worktree. (3) It runs the full suite, on the exact head it merges updated with the base, in a fresh worktree, when the record is
+missing, does not match the head or reports a failure, or when it cannot tell which tests are affected. Issue #290 stays for every run the Coach does.
+The Coach's own earlier run of the same PR/MR counts as a record too, with the head and the base it ran on (there, a failure the base already has is no new failure). Only the record of the PR/MR's author counts as the Player's.
+The watch's recheck before each merge follows the same rule, so merging one PR/MR does not make the next one repeat its whole suite.
+A rule about tests in the project's own `CLAUDE.md`, outside the Huddle block, wins over this one (for example «run every suite when the PR changes the database»).
+**What the approval says.** Which case applied: the Player's run was trusted (with its sha), or what the Coach ran and its counts. It never presents the Player's counts as the Coach's own.
+The clean check of `/huddle-release` is unchanged: the whole suite runs once on staging before production.
+**Known limit.** A wrong report by a Player can be found as late as the clean check before the release, and a repo with no staging branch has no such check from Huddle.
 
 **A new session after a closed chat or a restart (Issue #304).** The watch lives in a session, so closing the chat or turning the computer off leaves its files behind: an owner record, a heartbeat, wait markers. None of them blocks a new session. The owner record carries the `pid` of the loop and the time of the claim; a new `queue --wait` takes the watch over, with no question and no `--take-over`, when the owner is dead: its process is gone while it was running, or the machine started after its claim (`ctx.bootTime`, the time of the last boot: a restart also ends the session that held the watch to review, which the loop's pid cannot show). A live owner on this machine keeps the one watch; an owner that took a PR to review and whose machine did not restart still asks for `--take-over` (its session may be reviewing, and no process says otherwise). The session start (`hook`) removes the wait markers whose process is gone, whose last round is older than the last boot, or that are stale with no pid, so `huddle status` stops warning «run /huddle-play n» for an Issue with nothing to resume; a Coach request that waits is still offered by the same start, because it is read from the Issue, not from the marker. The first round of a new watch has lost its `--seen` keys: for reviews it rebuilds them from the platform: a PR/MR whose newest `Reviewed head: <sha>` line, in a comment by the Coach's login, is its current head (a short sha counts) is not told again, and one with a new push is. A decision or a triage that still waits is asked again: it still waits. A plain `queue` read is unchanged. Known limit: the boot time is `now - os.uptime()`; a machine whose uptime does not count sleep may read its boot as later than it was and treat sessions from before a long sleep as gone.
 
@@ -855,6 +1037,8 @@ computer off, starting the watch when a session opens, a cheaper model for the r
 the most judgment).
 
 **A decision that waits too long is due (Issue #528).** Seen on SocialCortex #986 on 2026-12-13: a Player stopped with a product question at 01:17, nobody answered for 8 hours 14 minutes, and the Issue that depended on it waited too. `decision_timeout_minutes` in `huddle.json` (optional integer, at least 1, no default: absent means a decision is never due) sets how long a waiting decision may wait. Once it has waited that many minutes since the Player's «Decision for the Coach» comment, `huddle queue --json` adds `due: true` and `askedAt` (that comment's time) to it, and `huddle queue` marks the line «DUE». The Coach's watch (`queue --wait`) then wakes once more, even for a decision it told before, under the key `#<issue>:due` (an Issue's key stays `#<issue>` until it is due); a watch started with that key in `--seen` stays quiet. **The Coach's session answers a due product decision (Issue #529).** When `decision_timeout_minutes` is set in `huddle.json` and `huddle queue --json` shows `due: true` on a decision about what users see or do (a screen, a flow, a text, a feature's behaviour or scope, the order of work), the Coach's session answers it with the Player's recommended option, without asking: it writes on the Issue «Decided after N minutes without an answer: <option> (the recommended one)» (N the minutes waited), says the same in one line in the chat and as that comment on the Issue, and answers as `/huddle-decide` does (post the answer, then `huddle labels`). The Coach can change it later with a new decision. `due` and `askedAt` come from the time of the Player's «❓ Decision for the Coach:» comment, not from `huddle asked`; a decision with no «❓ Decision for the Coach:» comment has no asked time and is never due: the session asks it as today. If the Player's «❓ Decision for the Coach:» comment names no recommended option, it is never answered this way and is asked as today. A decision about money, accounts or secrets, security or privacy, deleting work or data, or production is never answered this way, whatever the setting: it stays asked until the person answers. This overrides «elapsed time never counts as approval» only for this setting. When the setting is absent, nothing changes.
+
+**No new review on an almost full disk (Issue #570).** With less than 5 GB free (§24, «A computer in trouble»), `huddle queue` says so with the reason, `queue --json` has it in `computer` and marks each review that waits with `disk: true` (not one named with `--reviewing`: it runs), and `queue --wait` tells no review to start. Decisions, steps, triage, drafts and the automatic «update the branch» answer go on. The held reviews are kept like those held by a decision (`.held`, next to the heartbeat, so a restarted wait keeps them) and are told once when the disk has room or after `huddle limit --anyway`, also when their key was in `--seen`: the session may have been told of one and not have started it. One that the Coach already reviewed at that head is not told again. **The stop itself is told once:** when the disk begins to hold a review the wait wakes the Coach's session, also when nothing else waits, with `computer` and its `why` (the free space, what to do, `huddle limit --anyway`) and `waiting` empty; in Codex the queued message says it in words, after «the board changed» like every other message of the watch (Issue #572). The record is `.disk`, next to the heartbeat, and not a `--seen` key, so neither the next rounds nor a wait that starts again repeat it, and another held review is the same stop. The stop ends with clear room (10 GB free, or an hour in which the disk holds nothing: §24, it lets go at 6 GB), so free space that goes back and forth around 5 GB is one stop, and when `--anyway` lets work start: a stop after that is a new one and is told (`stopStillTold`). With no review held, or while `--anyway` runs, nothing is told. A record that cannot be written on a full disk never keeps the stop from being told.
 
 **A step that waits for the person stays in front of them (Issue #340).** `huddle queue` adds a block «Steps only you can do» (and the key `steps` in `--json`, left out when none waits): one line «waits for you: step i of n of #N: <action>» for each open Issue of the Coach's login that has a step pending (the order of `huddle steps`), with «(asked <n> times, last at <time>)» and «holds #a, #b». The Stalled block of `huddle next` (Issue #302) puts the same words before any other reason of that Issue, also a paused one, and `huddle queue` and `huddle steps` keep the line in the shared folder so `huddle status` repeats it («waits for you: …») for an hour with no network call. The ask uses the record of Issue #335: `huddle asked <n>` accepts an Issue that has a step pending as well as a waiting decision (the record of one is not dropped by asking the other), so the Coach's session and the watch ask the current step again once per turn and per wake, with «asked at <time>, still waiting», until it is closed. **Only the dependent work is held:** the Issue that waits for the step and what depends on it by «Depends on» or shares an allowed file with it (`CHANGELOG.md` alone is no share, as for decisions) do not go on, and a review of that work shows `heldBy` with `heldFor: "step"` («held: waits for the step on #N»); reviews and merges of independent work go on.
 
@@ -1186,7 +1370,7 @@ adds `needs decision` (each under its `labels` name), then the same run recomput
 nothing changed). `/huddle-play` and the `CLAUDE.md` block use these flags and never say to add the label by hand. Each output line says
 what goes on and what comes off (`#5 → in progress − assigned`, `#6 − in progress`); «(keeps its label)» hid a removal and is gone.
 
-**`blocked` also means «waits for a shared file» (Issue #250).** `blocked` means «waits for a dependency or for a shared file». An assigned Issue whose start the scheduler (§24, the same `schedule` that `huddle next` uses) holds because it shares an allowed file with an active Issue of the same person (in progress, or with changes requested) gets `blocked` instead of `assigned`, keeps its assignee, and the run prints the reason: `#239 → blocked − assigned (waits for #5: shares lib/cli/run.mjs with #5)`; `huddle next` prints the same Issue and path. There is no new label. The labels run puts `blocked` on when the conflict starts and takes it off (back to `assigned`) when it clears, also when the blocking Issue goes to review or closes, since each run recomputes from the state. Active work is classified once, by `holdsFiles` (`lib/core/issue-status.mjs`), for the board and for `huddle next`: in progress (also a taken request), or a request that came back (pending) with no open dependency, even when its PR is open; an Issue only awaiting review, stopped for a decision or waiting for a dependency holds nothing. A scoped run on the blocker (`labels --issue n`, `--started`, or after it closes) also reconciles the assigned Issues that may wait for its files, so the start and the close move them with no other run. A wait for capacity alone, or for another candidate that has not started, is not a block: it stays `assigned`, because it is the Player's own load; and when the person is over capacity the scheduler gives capacity first, as `huddle next` does. The capacity used is what the Coach allows, never a Player's local lowering. This came from the board showing only `assigned` while `huddle next` held #239 (`lib/cli/run.mjs`) and #244 (`docs/design.md`) (#230).
+**`blocked` also means «waits for a shared file» (Issue #250).** `blocked` means «waits for a dependency or for a shared file». An assigned Issue whose start the scheduler (§24, the same `schedule` that `huddle next` uses) holds because it shares an allowed file with an active Issue of the same person (in progress, or with changes requested) gets `blocked` instead of `assigned`, keeps its assignee, and the run prints the reason: `#239 → blocked − assigned (waits for #5: shares lib/cli/run.mjs with #5)`; `huddle next` prints the same Issue and path. There is no new label. The labels run puts `blocked` on when the conflict starts and takes it off (back to `assigned`) when it clears, also when the blocking Issue goes to review or closes, since each run recomputes from the state. Active work is classified once, by `holdsFiles` (`lib/core/issue-status.mjs`), for the board and for `huddle next`: in progress (also a taken request), or a request that came back (pending) with no open dependency, even when its PR is open; an Issue only awaiting review, stopped for a decision or waiting for a dependency holds nothing. A scoped run on the blocker (`labels --issue n`, `--started`, or after it closes) also reconciles the assigned Issues that may wait for its files, so the start and the close move them with no other run. A wait for room alone, or for another candidate that has not started, is not a block: it stays `assigned`. The pass reads and assumes nobody's limit, and `schedule` says a shared file before the room, so the board and `huddle next` agree (§24, Issue #569). This came from the board showing only `assigned` while `huddle next` held #239 (`lib/cli/run.mjs`) and #244 (`docs/design.md`) (#230).
 
 **`blocked` follows the pause and parking rules of `huddle next` (Issue #294).** The file wait of the board reads the same rule as `huddle next` (§24, Issue #291): a paused or parked Issue (`needs decision`, or a draft PR waiting for an open dependency) is never a candidate, and its allowed files hold another Issue only when it has commits or a pushed branch (an explicitly paused Issue holds none, Issue #300), so an Issue is not `blocked` on the board while `huddle next` offers it. `fileWaits` and `plan` take this as an optional `parked` map (number to `{ kind, holds }`), decided by the caller as `huddle next` does; the core stays pure. A paused dependency still must be merged. The dependent Issue keeps `blocked`, and its reason says «waits for #n, which is paused». An explicitly paused Issue gets `paused` instead of its usual status, including when it has an open dependency (Issue #400). Its own dependents still show `blocked`. The newest authorized pause or resume comment remains authoritative across subsequent label passes, and the request labels keep their existing rules.
 
@@ -1283,8 +1467,7 @@ Asked by the Coach on 2026-11-15 (Issue #162), as the base of two later steps: h
 (Issue #164) and how many PRs/MRs the Coach's watch reviews at once (Issue #165).
 
 **The scale.** 1 small (a text, a one-file fix), 2 medium (a screen or an endpoint with its tests), 3 large (a migration, several layers,
-many files). Not 5: with a capacity of 5 points, one Issue of 5 would fill it alone, and between 3 and 5 people argue more than they
-estimate. An Issue clearly larger than «large» is a sign to split it into parts with «Depends on» between them.
+many files). Not 5: between 3 and 5 people argue more than they estimate. An Issue clearly larger than «large» is a sign to split it into parts with «Depends on» between them.
 
 **The section.** Every Issue template has «## Effort» right after «## Depends on». `effortOf(body)` in `lib/core/effort.mjs` reads `1`, `2`,
 `3`, `S`/`M`/`L` or `small`/`medium`/`large` (HTML comments left out), and gives **2** when the section is missing or unreadable, so old
@@ -1309,14 +1492,11 @@ Issue that is not open is one line and exit 1. `huddle effort --suggest <file>` 
 write its effort in the section and show the reasons; the Coach may change it. With `split: true` they propose the split before creating
 the Issue.
 
-**Capacity and several Issues at once (Issue #164).** A Player's **capacity** is how many effort points of active work their session takes
-on at once: `capacity` in `huddle.json` (default **5**), or `capacity_per_person` (`{ login: points }`), both set by the Coach. The Player can
-only **lower** theirs, on their machine: `huddle capacity <points>` leaves a mark next to the update cache (never in the repo), a higher
-value is refused, and `huddle capacity reset` restores it. `schedule({ active, candidates, capacity })` in `lib/core/schedule.mjs` decides:
-active work (in progress, or with changes requested) uses room and an Issue in review uses none; the candidates (assigned, ready, no stop
-label, not a Design Issue) go in by order, blocking bugs first then the oldest, while the sum stays within the capacity; two Issues that
-share an allowed file never run at once; an Issue bigger than the whole capacity runs alone when nothing else is active. `huddle next
-[--json]` prints it, with the reason of each wait. An assigned Issue held by a shared file with active work shows `blocked` on the board (§22, Issue #250). `/huddle-play` with no number follows `skills/huddle-play/parallel.md`: it hands each
+**Several Issues at once (Issues #164 and #569).** `schedule({ active, candidates, limit })` in `lib/core/schedule.mjs` decides which of a Player's Issues
+start: active work (in progress, or with changes requested) uses room, one each, and an Issue in review uses none; the candidates (assigned, ready, no stop
+label, not a Design Issue) go in by order, blocking bugs first then the oldest, while there is room; two Issues that share an allowed file never run at once.
+The room is the person's own number, `huddle limit` (below). `huddle next [--json]` prints it, with the reason of each wait. An assigned Issue held by a shared
+file with active work shows `blocked` on the board (§22, Issue #250). `/huddle-play` with no number follows `skills/huddle-play/parallel.md`: it hands each
 Issue that starts to a background subagent with a clean context (so no Issue pays for another's context), keeps the review waits in the
 main session, continues the same subagent with SendMessage when a request comes (or a new one when SendMessage is not available, as the
 docs do not promise it in the VS Code extension), and runs `huddle next` again when room frees. Checked against the Claude Code docs on
@@ -1324,23 +1504,149 @@ docs do not promise it in the VS Code extension), and runs `huddle next` again w
 in the main session; closing the main session stops them. Each subagent makes its own worktree from the staging branch with git (the
 Agent tool's worktree isolation starts from the default branch).
 
-**Machines of one login (Issues #283 and #385).** Capacity is per machine. `huddle machine` prints this machine's ID and name (`huddle machine <name>` sets the name). Huddle keeps the ID in `~/.huddle/machine.json` and records which machine last took active work in an Issue comment. `huddle next` and `huddle status` report it as the last recorded machine with unverified activity. An old comment can still hold shared files and keep the Issue out of automatic resume on other machines. It uses no capacity there. Issues started before machine claims continue to work as before.
+**The limit counts work, not points (Issue #569).** Decided by the Coach on 2026-12-22, after being held at 3 Issues in Codex while Huddle showed 12 of 1000
+points in use. Four limits could hold work back (the effort points of `capacity`, `review_capacity`, `max_open_per_person` and the tool's own cap), and a
+person who met one could not tell which. Now one number does, `huddle limit`, chosen per person and per machine:
+
+- **What counts.** Each active Issue counts one, whatever its effort, and so does each running review: with 6, a Player's session has up to 6 Issues active and
+  the Coach's watch up to 6 reviews at once. The two are counted apart, and each repo counts its own work. Merges stay one at a time. What used no room still
+  uses none: work in review, paused, parked, waiting for a file, on another machine, or of another login. An Issue with a large effort no longer runs alone.
+  Since Issue #570 an Issue that waits for the person's steps uses none either (below), a PR/MR that closes two Issues is one review, and `huddle limit` says in
+  words that the number is not one total for the computer.
+- **What the outputs give.** `huddle next --json` and `huddle queue --json` carry `limit` (`null`: no limit), `used` and `room` (`null`: no limit). `next` also
+  has `chosen`, marks with `room: true` each wait that is only for room, and says «waits only for room: up to 2 at once here (to change it: huddle limit <n>)»; it
+  keeps `capacity` and `allowed`, with the same number as `limit`, for a session with an older skill. `queue` says in `waitsForRoom` how many of the waiting reviews do
+  not fit. Huddle keeps no record of a review that runs, so its `used` counts the PRs/MRs that the session names with `--reviewing <pr>,<pr>` and that still
+  wait in the queue; with nothing named it is 0.
+- **`max_open_per_person`** keeps limiting the assignment (§22) when a team set it. When there are `ready` Issues that nobody gets because everyone in `assignees`
+  has that many open Issues, `next` and `queue` say so and name the setting (`heldByOpenCap: { max, issues, why }`): no `huddle limit` changes that.
+- **`capacity`, `capacity_per_person` and `review_capacity`** in `huddle.json` stay valid and limit nothing. `huddle doctor` says so in one line when one is set.
+  `huddle capacity` is another name for `huddle limit`; what a Player had lowered with it before is not read any more.
+- **What the labels pass assumes for the other people of the team: nothing.** A limit belongs to a person and a machine, and a pass runs on somebody else's, so
+  `plan`, `fileWaits` and `huddle unstick` run the same `schedule` with no limit, for everyone, the person who runs the pass included. A wait for room is never on the board:
+  the Issue stays `assigned`. The pass and `huddle next` still name the same Issues as `blocked`, because `schedule` looks at the shared files before the
+  room, so an Issue that waits for both says the file in both places.
+- The effort of an Issue stays for its cost, for the dashboard and for splitting a large one.
+
+**How many subagents at once: `huddle limit` (Issue #568).** One number per person and per machine, for the Player and the Coach. It is what holds work back, as
+described above.
+
+- `huddle limit` prints the number in use, whether the person chose it, and the recommended one with its reason (cores and memory). `huddle limit <n>` sets it
+  (a whole number from 1 to 999, also above the recommended one), `huddle limit none` means no limit, `huddle limit reset` goes back to the recommended one.
+  A bad value changes nothing, says what is allowed and exits 2. A number above the recommended one, and `none`, are saved like any other, with one sentence:
+  the computer may get slow and each Issue uses disk (`warning` in `--json`). A choice that cannot be saved is said in a plain sentence, with exit 1.
+- `--json`, alone or with any of them: `{ limit, chosen, recommended, cores, memoryGb, reason }`. `limit` is `null` for no limit; `chosen` is false when the
+  recommended number applies because nothing was chosen. `memoryGb` is `null` when the memory cannot be read; the text says that, never «0 GB».
+- The recommended number is `max(2, min(floor(cores / 2), floor(memory in GB / 3)))`, at most 16 (`recommendedLimit` in `lib/core/limit.mjs`, a pure function:
+  `ctx.hardware()` gives the cores and the memory; inside a container, the container's own memory, `process.constrainedMemory()`). It is worked out each time and never saved.
+- The choice is in `~/.huddle/limit.json`, `{ "limit": 4 }` (`null`: no limit; empty: the recommended one), for all the repos of the machine and never in a repo.
+  The file is replaced whole (`ctx.replaceFile`: a temporary file that takes its name), so sessions that write at once leave one complete choice, the last
+  one. A file that cannot be understood counts as no choice. The command reads files only: no `huddle.json`, no login, no network.
+- `huddle limit --anyway` (Issue #570, below) is not a number: it lets new work start for 24 hours with the disk almost full. While it runs, `--json` also has `anywayUntil`.
+  `huddle limit --anyway off` ends it at once, and `huddle limit` always says whether it is on and until when (Issue #571).
+
+**The number is asked once and said in every session (Issue #572).** Decided by the Coach on 2026-12-22, after being held back in Codex by a limit that nobody had told them
+about: Huddle recommends a number from the data of the computer, asks for it once, and reminds the person in every session that asking is enough to change it.
+
+- **The reminder.** The session-start hook gives every session whose login is the Coach or a Player, with or without a role yet, one line to say in the person's language, in its
+  first message and once: «Huddle: up to 5 subagents work at once on Issues and, apart, up to 5 on reviews, in each repo (the recommended number). You can change it any
+  time just by asking (for example «use 8 at once»); a high number runs many subagents, which can slow the computer and fill its disk.» It does not read like one total for the
+  computer (Issue #579). «The recommended number» is there while nothing was chosen. The same line carries an
+  almost full disk, a slow computer, and a cap of the session's own tool that is below the number (above). The hook gives it as context and not as its own visible message,
+  because its text is English: the session says it in the language of the person. It writes nothing and starts no process (`limitAtStart` in `lib/cli/run.mjs`).
+- **The question.** `huddle limit --ask [--json]` gives it (`limitQuestion` in `lib/setup/questions.mjs`): the recommended number first with its reason (cores, memory and free
+  disk), twice as many, no limit, and «Other». `--json`: `{ limit, chosen, recommended, asked, question }`, with `question` `null` when a number was chosen (and `notRecorded` when the ask could not be saved: §25). It records the ask in
+  `~/.huddle/limit-asked.json`, and `asked` is the time of the ask before it. `/huddle-setup` and `/huddle-update` ask it whenever nothing was chosen on the machine. A Player
+  usually runs neither, so the first Coach, Player or Both session asks it when nobody was asked before on that machine; it starts the work first, with the recommended number,
+  and never waits for the answer. It is a choice of a person and a machine, not of the repo: it is not in `huddle.json`, not a pending question, and holds no update back.
+- **Once.** Any choice ends it, the recommended number too, because it is saved as a number. A session start does not ask again without an answer; the reminder stays.
+  `huddle limit reset` leaves nothing chosen: `/huddle-update` asks then, a session start does not.
+- **Plain words are enough.** «Use 8 at once» or «no limit»: the session runs `huddle limit` itself, with no confirmation, says what changed and starts what now fits. Above twice
+  the recommended number, or with no limit, it warns once, in one sentence, and does it all the same.
+- **Work that waits only for room** (`room: true` in `next --json`, `waitsForRoom` in `queue --json`) is said at that moment, with the number and the offer to change it. A session
+  never says then that there are no Issues available.
+- The rule is in the hook and in the skills and not in the managed block, which has no room left (16 KiB).
+
+**The tool's own cap (Issue #571).** Decided by the Coach on 2026-12-22, after a Codex session could run only 4 agents and nothing in Huddle said so. The number chosen
+in Huddle is the number the person gets, so `huddle limit <n>` also raises the cap that each tool installed on this machine has of its own, when it is lower or not set.
+`lib/setup/tool-cap.mjs` does it; `lib/setup/codex-config.mjs` reads and edits the TOML, with no dependency.
+
+- **Codex:** `max_concurrent_threads_per_session` under `[agents]` in the `config.toml` of `CODEX_HOME` (default `~/.codex`). Codex does not count the main thread, and
+  chooses the number itself when the key is not set ([configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)). When only its older name
+  `max_threads` is there, that one is raised and the new one is not added next to it.
+- **Claude Code:** `env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` in the user's `settings.json` (`CLAUDE_CONFIG_DIR`, default `~/.claude`), only when the limit is above its
+  default or a lower value is set. A value that Claude Code ignores (not a whole number in plain digits) counts as not set.
+- **The default of Claude Code** (decided by the Coach on 2026-12-23). The [environment variables](https://code.claude.com/docs/en/env-vars) page says «64, or 32 with 4 GB
+  of memory or less. Before v2.1.349, it could be as low as 20», and [sub-agents](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit) says the same of
+  the memory. So Huddle compares the number with 20 when `claude --version` says a version older than 2.1.349, else with 32 on a computer with 4 GB of memory or less,
+  else with 64, also when the memory cannot be read. The version is asked with no shell, a limit of 3 seconds and no network; no such command, no answer in time or a strange
+  answer count as a new version, because the VS Code extension updates itself. It is asked only when it can change the answer: no cap in the file and a number above
+  20, and not for one above the default of a new version, which is written anyway. With an old version the text also says that updating Claude Code fixes it, when that is enough.
+- `huddle limit none` writes 1000 in both. `reset`, `--anyway` and a look at the number write nothing: nobody chose a number.
+- **It never lowers a value and changes nothing else.** The value is replaced, or one line is added, in the text itself: comments, order, spacing and the other keys stay,
+  and the result is read again before it is written. The file is replaced in one step with the same permissions, through a link when it is one, and what the tool saved
+  meanwhile is kept. Of two changes at the same moment the higher number stays: one session at a time reads and writes the caps, with a lock in Huddle's own shared folder
+  (`~/.huddle/tool-caps.lock`), never next to the person's files (Issue #586). A lock whose process is gone, or older than 10 seconds, is taken over. When it stays held for 12 seconds, or cannot be made,
+  the cap is raised without it: the number was saved before. For that case, and for a change that the tool itself saves, each read compares the cap again, and the file is read once more just
+  before the new one takes its place (Issue #579). The file as it was stays next to it as `<file>.huddle-backup`, one only, from the last change, with the same permissions: it can hold secrets.
+- **What is left alone:** a file that is not valid TOML or JSON, that is not UTF-8, that its owner made read-only, or that cannot be written. Nothing in it changes, the
+  text gives the reason and the exact line to add, and the number of `huddle limit` is saved all the same. The reason is the real one (Issue #579): not valid TOML or JSON, a
+  number in quotes, no permission to read it, a folder in its place. An inline table over several lines or with a comma at the end, which Codex reads, is edited like any other.
+- **What it says:** what changed and where, that it applies to all the projects of the person, and that a new Codex chat or a restarted Claude Code is needed.
+  `huddle limit` and `huddle doctor` show the cap of each tool and say when it is below the number, or when the project's own `.codex/config.toml`, which Codex puts before
+  the person's, is; that file belongs to the repo, so Huddle only reads it. `--json` has `caps: { codex, claude, project }`, each `{ file, cap, below }`, with `raised`,
+  `from` and `backup`, or `why` and `add`, after a change; `claude` has `standard: true` for a default, with `version` for an old one and
+  `updating: true` when a new version is enough.
+- A tool counts as installed when the session runs in it or its command is found, and Claude Code also when it has a settings file.
+
+**A computer in trouble (Issue #570).** Decided by the Coach on 2026-12-22, after the Coach's computer reached 1.2 GB free with a load of 75 on 10 cores while
+sessions kept starting work. Huddle warns when the machine is slow, and holds new work only for the disk. `computerState` in `lib/core/limit.mjs` decides (pure);
+`computerNow` in `lib/cli/run.mjs` reads, each time and with nothing saved.
+
+- **The disk.** Under 5 GB free (decimal, as Huddle writes every disk size; `fs.statfs`, what a normal user may use) where the repo or the temporary folder lives,
+  whichever is lower, `huddle next` starts no new Issue (each one waits with `disk: true`) and the Coach's watch starts no new review. The text gives the free
+  space, what to do and how to go on. Work already running is never stopped, and a resume is not a start: a returned request, an answered decision and an interrupted
+  Issue go on. A shared file is still said first, so the board and `next` agree; the labels pass knows nothing of the disk.
+- **A margin before it starts again (Issue #571).** Once the disk holds work in a repo, new work starts there again with 6 GB free, not at the first look above 5, so a disk
+  that moves around 5 GB does not wake a session again and again for the same item. `next`, `queue` and the waits keep that record, `huddle-disk-<repo>.json` in the shared
+  folder; `status` and `doctor` only read it. `--anyway` ends it.
+- **A small temporary disk (Issue #571).** A temporary folder on a disk smaller than 5 GB in total (some Linux computers keep it in memory) can never have 5 GB free, so it
+  holds nothing. With less than 10% of it free there is one warning line, `temp` in `computer`.
+- **`huddle limit --anyway`** lets work start on this machine for 24 hours. It is in `~/.huddle/limit-anyway.json`, `{ "until": <ms> }`, apart from `limit.json`,
+  so neither choice erases the other, also when two sessions write at once. A date that cannot be read, has passed or is more than 24 hours away counts as none.
+- **A slow machine.** A load of the last minute above twice the cores, or less than 10% of the memory available, is one line that says so and stops nothing.
+- **What cannot be read counts as fine:** a refused read, zeros, Windows (no load). «Available» is what the system can give back, `process.availableMemory()`,
+  never `os.freemem()`: on macOS that one counts only the free pages, about 1% on a healthy Mac, and would warn all the time. `process.availableMemory()` did the
+  same there until libuv 1.52, so on a Mac with an older one (Node 22, and Node 24 before its libuv update) the memory is not judged (`tellsAvailable`).
+- **Where it shows.** `huddle next --json`, `huddle queue --json` and `huddle status --json` have `computer`: `{ freeGb, minFreeGb, load, cores, memoryPercent, holds }`
+  (`null`: not read), with `why` while it holds, `note` while --anyway lets work start on a low disk, `slow`, `temp` and `anywayUntil`. `next` and `queue` print a line only
+  when there is something to say; `status` and `doctor` always print the free disk.
+- **The waits wake once.** While the disk holds, the Player's watch tells no start, and the stop itself is told once like any stalled flow (Issue #302): the reason
+  of each Issue has no figure, so a change of the free space wakes nobody. When there is room, or after --anyway, a held start is told again, also when its key was
+  seen before, because it did not begin. The Coach's watch: §19.
+
+**An Issue that waits for the person's steps uses no room (Issue #570).** Before, with a limit of 1, one Issue in `waits for you` (§22) stopped everything. No subagent
+works on it, so while a step of its list is pending it is not counted in `used`, is not offered as interrupted, does not count as running for an Issue that needs the tool (Issue #339), and keeps its files; `next` lists it apart
+(`waitsForYou`, each `{ issue, step, of }`). When the last step closes on a list that ends with `resume` and none failed, it counts again and is offered under
+`resume` with `kind: "interrupted"` and `stepsDone: true` (key `resume:#n:steps:<time>`), before every other resume and start, so it takes the first free room. The
+offer is for any session on this machine, the one that posted the steps too, and ends with `huddle take <n>` or any newer sign of work.
+
+**Machines of one login (Issues #283 and #385).** The limit is per machine. `huddle machine` prints this machine's ID and name (`huddle machine <name>` sets the name). Huddle keeps the ID in `~/.huddle/machine.json` and records which machine last took active work in an Issue comment. `huddle next` and `huddle status` report it as the last recorded machine with unverified activity. An old comment can still hold shared files and keep the Issue out of automatic resume on other machines. It uses no room there. Issues started before machine claims continue to work as before.
 
 **Transfer from the Player queue.** Stop work for the Issue on the source machine and push its Issue branch normally. Run `huddle next --offer-handoff <issue> <destination-machine-id>` on the source. Huddle checks that the Issue worktree is clean and the local branch tip equals the live branch on origin, then offers that exact snapshot to the named machine. Leave the source worktree alone once the offer is posted. The destination sees the offer in `huddle next` and runs `huddle next --accept-handoff <issue>`. Huddle verifies that the offer still applies to the Issue branch, origin still matches it, and any destination branch or worktree is clean and matches origin. A fresh destination can accept with no local Issue branch. After acceptance, continue from the published branch in the usual Issue worktree. A refusal leaves the current claim and Git state intact. When the remote changes, the source must verify it and offer again. Both machines need a Huddle version that understands handoff offers. Git-ignored files and work in other clones or detached checkouts are outside the worktree check. Neither command resets, pushes, stashes, switches, or creates a Git branch.
 
-**Pause and parked work (Issue #291).** Seen on 2026-11-22: an Issue waiting because staging was on hold kept counting as active (6 of 5 points, so nothing could start or resume), and on another project four Issues of 2 points were all parked (one paused, one waiting for a decision, one a draft waiting for an Issue that could not start for lack of points, one needing 2 points to resume): 8 of 5, a deadlock. Parked work must not hold the Player's capacity. **The Coach records a pause in an Issue comment:** «⏸️ Paused by the Coach: <reason>» with the hidden marker `<!-- huddle-paused -->`; a comment with `<!-- huddle-resumed -->` ends it; the newest of the two wins (`lib/core/pause.mjs`, like the newest claim of `machine.mjs`), and only the Coach's comments count. `huddle pause <n> [--reason <text>]` and `huddle pause <n> --off` leave them, only for the Coach's login, then run `labels --issue <n>`. The board shows `paused` during the pause (Issue #400). An authorized resume comment, including the final step of a list that resumes the Issue, restores the usual label on the next pass. **Parked with no command:** an active Issue with `needs decision`, or whose PR is a draft while one of its «Depends on» Issues is still open and not merged. Not parked: an Issue with changes requested (the Player has to act). `huddle next` treats paused and parked Issues alike: they are out of `used`, `start` and `resume`, are listed apart (`paused` and `parked` in `--json`; «paused: #n (reason)» and «parked: #n (needs decision | waits for #m)» in words), and the allowed files of a parked Issue hold other Issues only when it already has a branch with commits (a PR with commits, or the branch named under «## Branch» on the remote); a clash then reads «shares <file> with #n, which is parked». **An explicit pause takes precedence over a draft waiting for a dependency and holds no files (Issue #300):** a paused Issue never holds its files, with or without commits or a pushed branch, in `huddle next` and in the `blocked` label of `huddle labels` (`holdsFilesOf` reads the one rule, so both agree). A pause is the Coach's decision to leave that work still and to deal with a merge conflict when it comes back; without this a pause could close a circle no scheduler step could break (#318 paused for #311, holding the file #309 needed). When a paused Issue that has commits shares a file with another of the Player's Issues, `huddle next` says once, on its «paused» line: «its files are free; update its branch from the base when it comes back» (`filesFree` in `--json`). `huddle pause <n> --off` puts its files back in play. `schedule` takes this as `parked: 'paused' | 'parked'` and `holds` on an active Issue. **A stop for a dependency (Issue #298).** The parked rule above reads «Depends on», so a session that stops «waiting for #X» writes `- #X` there and turns its open PR/MR into a draft (§18); without it the Issue is never parked and keeps its points. Nothing is edited when the dependency is merged. That draft is the only one Huddle expects: any other draft of an `in progress` Issue is a hidden draft that `huddle next` and `huddle queue` name (Issue #539, §19). **One count:** `used`, the over-capacity line and the «points in use» of every `wait` read the same total, the sum of all active work; the resume weighing gets it as `total` (before, it showed only the work already running: 4 of 5 beside 8 of 5). The `paused` label replaces the usual board status. If an Issue had already started, the pause written by the CLI records that fact. Before removing an existing «in progress» label from an older pause, reconciliation under the Coach login records the start on the original pause comment. If a different login runs labels or that edit fails, the Issue keeps its start label until the record can be repaired, and reconciliation continues for the rest of the board. The pause still releases its files and capacity. A later successful run under the Coach login records the start and replaces the start label with `paused`. An authorized resume restores that state on the next labels pass, including after a failed label write or when the resume comment was posted separately. A paused review stays out of the Coach's queue.
+**Pause and parked work (Issue #291).** Seen on 2026-11-22: an Issue waiting because staging was on hold kept counting as active (6 of 5 points, so nothing could start or resume), and on another project four Issues of 2 points were all parked (one paused, one waiting for a decision, one a draft waiting for an Issue that could not start for lack of points, one needing 2 points to resume): 8 of 5, a deadlock. Parked work must not hold the Player's capacity. **The Coach records a pause in an Issue comment:** «⏸️ Paused by the Coach: <reason>» with the hidden marker `<!-- huddle-paused -->`; a comment with `<!-- huddle-resumed -->` ends it; the newest of the two wins (`lib/core/pause.mjs`, like the newest claim of `machine.mjs`), and only the Coach's comments count. `huddle pause <n> [--reason <text>]` and `huddle pause <n> --off` leave them, only for the Coach's login, then run `labels --issue <n>`. The board shows `paused` during the pause (Issue #400). An authorized resume comment, including the final step of a list that resumes the Issue, restores the usual label on the next pass. **Parked with no command:** an active Issue with `needs decision`, or whose PR is a draft while one of its «Depends on» Issues is still open and not merged. Not parked: an Issue with changes requested (the Player has to act). `huddle next` treats paused and parked Issues alike: they are out of `used`, `start` and `resume`, are listed apart (`paused` and `parked` in `--json`; «paused: #n (reason)» and «parked: #n (needs decision | waits for #m)» in words), and the allowed files of a parked Issue hold other Issues only when it already has a branch with commits (a PR with commits, or the branch named under «## Branch» on the remote); a clash then reads «shares <file> with #n, which is parked». **An explicit pause takes precedence over a draft waiting for a dependency and holds no files (Issue #300):** a paused Issue never holds its files, with or without commits or a pushed branch, in `huddle next` and in the `blocked` label of `huddle labels` (`holdsFilesOf` reads the one rule, so both agree). A pause is the Coach's decision to leave that work still and to deal with a merge conflict when it comes back; without this a pause could close a circle no scheduler step could break (#318 paused for #311, holding the file #309 needed). When a paused Issue that has commits shares a file with another of the Player's Issues, `huddle next` says once, on its «paused» line: «its files are free; update its branch from the base when it comes back» (`filesFree` in `--json`). `huddle pause <n> --off` puts its files back in play. `schedule` takes this as `parked: 'paused' | 'parked'` and `holds` on an active Issue. **A stop for a dependency (Issue #298).** The parked rule above reads «Depends on», so a session that stops «waiting for #X» writes `- #X` there and turns its open PR/MR into a draft (§18); without it the Issue is never parked and keeps its room. Nothing is edited when the dependency is merged. That draft is the only one Huddle expects: any other draft of an `in progress` Issue is a hidden draft that `huddle next` and `huddle queue` name (Issue #539, §19). **One count:** `used` and the line over the limit read the same total, all the active work (before, a wait showed only the work already running: 4 of 5 beside 8 of 5). The `paused` label replaces the usual board status. If an Issue had already started, the pause written by the CLI records that fact. Before removing an existing «in progress» label from an older pause, reconciliation under the Coach login records the start on the original pause comment. If a different login runs labels or that edit fails, the Issue keeps its start label until the record can be repaired, and reconciliation continues for the rest of the board. The pause still releases its files and capacity. A later successful run under the Coach login records the start and replaces the start label with `paused`. An authorized resume restores that state on the next labels pass, including after a failed label write or when the resume comment was posted separately. A paused review stays out of the Coach's queue.
 
-**Never above the capacity (Issue #240).** A request that came back (changes requested) is active work again even while it waits for room or a shared file, so
-its points count in `used` and a new start is weighed against them (only a request that waits for an open dependency holds nothing). When `used` is
-already above the capacity, `schedule` starts nothing and says why on each Issue: «6 of 5 points in use: finish one first» (before any shared-file reason), and `next` also gives the overall reason in words («Over capacity: …») and in `--json` (`over`).
+**Never above the limit (Issue #240).** A request that came back (changes requested) is active work again even while it waits for room or a shared file, so
+it counts in `used` and a new start is weighed against it (only a request that waits for an open dependency holds nothing). When `used` is
+already above the limit, `schedule` starts nothing, and `next` gives the overall reason in words («Over the limit: 4 at work here and the limit is 3: …») and in `--json` (`over`).
 
 **Parallel reviews (Issue #165).** When several PRs/MRs wait, the Coach's watch reviews them at once, each in a background subagent with
-a clean context, while the sum of their efforts stays within `review_capacity` in `huddle.json` (default **5** points; a PR/MR bigger than
-it is reviewed alone). Each review item of `huddle queue --json` and `queue --wait` carries its Issue's `effort` (2 when it has none). A
+a clean context, up to the Coach's own `huddle limit`, one each (Issue #569; before, `review_capacity` counted effort points). The session names the ones that run each time it reads the queue, `huddle queue --json --reviewing <pr>,<pr>`, and starts more while `room` allows (Issue #572). Each review item of `huddle queue --json` and `queue --wait` carries its Issue's `effort` (2 when it has none). A
 subagent follows «Reviewing for the watch» of `/huddle-review`: the whole review, the «🔁 Changes requested» comment when something must
 change, and a verdict («ready to merge», «needs changes», «stopped»), but it never approves or merges. The merges stay in the watch's main
-session, **one at a time**: before each one, the PR/MR is checked again against the updated base (it still merges cleanly and its tests
-pass on the branch updated with the base, in a fresh worktree), because the merge before it may have changed the base; if not, the
+session, **one at a time**: before each one, the PR/MR is checked again against the updated base (it still merges cleanly, and its tests
+follow the rule of Issue #560, §19, for the base of that moment), because the merge before it may have changed the base; if not, the
 Player gets a «🔁 Changes requested» comment to update the branch and nothing is merged. Then the next review that fits starts.
 
 **Standing orders of the Coach (Issue #175).** Claude Code asks before an outward action (a merge, a push) unless the authorization is
@@ -1350,8 +1656,8 @@ update the labels», and waited. The `CLAUDE.md` block now has «Standing orders
 merging into staging (or the default branch when there is none) an Issue PR/MR that passed `/huddle-review`, `huddle land` and `huddle
 labels` right after, the PRs/MRs of `/huddle-update` and `/huddle-team`, and starting the watch with `/huddle-watch always` set need no
 confirmation. Only `/huddle-release` (staging to production) still waits for the Coach's word. And a Coach who works on an Issue (a team
-of one) does not stop after opening the PR/MR: `/huddle-play` runs `/huddle-review` on it right away, in a fresh worktree with the tests
-run again, and merges on all good. A Player who is not the Coach never merges.
+of one) does not stop after opening the PR/MR: `/huddle-play` runs `/huddle-review` on it right away, which trusts the run just recorded
+by the same rule (Issue #560), and merges on all good. A Player who is not the Coach never merges.
 
 **Heartbeats (Issue #181).** Only the session that started the watch or a wait knew it was running; if it hung, closed or lost its context,
 nobody could tell. Each round, `huddle queue --wait` writes `{ at, every }` to `huddle-watch-<repo id>.beat` next to the update cache (never in
@@ -1399,14 +1705,14 @@ PRs fell behind the base branch and were reviewed again after each update. Four 
 - **The watch answers a conflict itself, with no tokens.** When `queue --wait` finds a `review` item with `merge: 'conflicting'`, it does
   not wake the Coach's session: it posts on the PR/MR and on its Issue a «🔁 Changes requested: update the branch» comment whose «Prompt
   for Claude Code» block asks the Player to run `git fetch origin` and `git merge origin/<base>` (the staging branch, else the default
-  branch), resolve the conflicts, run the tests, push and comment «Ready for review again» with the counts; then it runs
-  `labels --issue <n>`. It posts once per PR/MR head: a hidden marker in the comment (`<!-- huddle: update requested for <sha> -->`)
+  branch), resolve the conflicts, commit the merge, run the full suite once, push and comment «Ready for review again» with the counts and the
+  `Tested head:` and `Tested base:` lines, as /huddle-play defines them (Issue #562); then it runs `labels --issue <n>`. It posts once per PR/MR head: a hidden marker in the comment (`<!-- huddle: update requested for <sha> -->`)
   keeps a restarted watch from asking again. The Player's wait picks it up as any request. A `clean` or
   `unknown` item wakes the session as before (GitHub computes `mergeable` lazily, so `unknown` is never treated as a conflict).
 - **The Player brings the base in first.** `/huddle-play` merges `origin/<base>` before opening the PR/MR and before «Ready for review
-  again», and reports the test counts after that merge.
+  again», and reports the test counts after that merge, with the record of the run (`Tested head:` and `Tested base:`, Issue #560).
 - **A later round reads only what changed.** `/huddle-review` ends each review comment with `Reviewed head: <sha>`; on the next round it
-  reads the Player's answer to each item and `git diff <old>..<new>`, not the whole PR again. The tests still run in a fresh worktree.
+  reads the Player's answer to each item and `git diff <old>..<new>`, not the whole PR again. Which tests it runs is the rule of Issue #560 (§19).
 - **Test output is summarized.** The review keeps only the summary lines of the test output (the counts and the failures).
 
 ### The Player's watch (Issue #248)
@@ -1423,7 +1729,7 @@ gets `--run <id>`. A live, not stopped run refuses a second launch; a dead one f
 keeps its ownership until it exits). At every round and right before telling anything, a run that is stopped, or that another launch
 took over, ends without waking anyone. `huddle status` shows «player watch», with a note when Codex only queued the message (it could
 not resume the session). A resume is scheduled like a start: against the work already running (an active Issue whose request was
-taken), the capacity and the open dependencies, never a Design Issue. An Issue the watch followed is told finished (`actionable.finished`,
+taken), the limit and the open dependencies, never a Design Issue. An Issue the watch followed is told finished (`actionable.finished`,
 key `done:#n`) only when it really closed, and stays pending until a delivery succeeds. Parallel play resumes first, then starts, and
 never ends on an empty queue: it keeps that one watch, which replaces the per-Issue waits of parallel play. This holds in Claude Code
 as in Codex, by the Coach's decision on #248 (numbered play keeps its per-Issue wait).
@@ -1434,7 +1740,7 @@ as in Codex, by the Coach's decision on #248 (numbered play keeps its per-Issue 
 - any other Issue is told to exactly one watch, the one running longest, and to the other when that one stops;
 - a resume goes to the harness that was working on the Issue on this machine (kept when `labels --started` and `take` mark it, also past a stop for a decision) while its watch runs; otherwise the rule above;
 - `huddle next` and `next --wait` offer only what is routed to the harness that runs them and list the rest under «Waits» (`--json`: `otherHarness`, each `{ issue, title, kind, to }`, `to: null` when no watch can take it). A session with no watch yet counts as the newest one. A finished Issue and a stalled flow are also told to one watch only. `huddle take <n>` and `/huddle-play <n>` by number are not routed;
-- the capacity stays one total for the Player; `huddle status` shows one «player watch» line per harness; `next --wait-off` stops only the watch of the harness that runs it;
+- the limit stays one total for the Player, shared by both harnesses; `huddle status` shows one «player watch» line per harness; `next --wait-off` stops only the watch of the harness that runs it;
 - a watch that ends to wake its session (Claude Code) keeps its place and its seniority for 10 minutes, so the other is not told the same Issue while the session works the round and starts it again;
 - the same record is left by `huddle next` of a session that may work (one with a session id and the Player or Both role) that is offered something to start or resume while its harness has no watch: the first run, or the one after a restart, starts the watch only after the round, so without it both harnesses would be offered the same Issue. The other lists it as waiting; each such `next` renews the 10 minutes, and the watch started afterwards keeps the seniority;
 - what a harness is offered (by its watch, or by `next` of a session that may work) stays with it for those 10 minutes while it is still there, also when its watch is silent after a sleep, and takes its points and files before anything is weighed for the other; the decision is taken under one short lock, and a Coach chat, or one with no role, holds nothing (Issue #505);
@@ -1455,7 +1761,7 @@ says to open `/huddle-bug`, as `/huddle-test` does. A list that ends with `none`
 
 **When nothing moves (Issue #302).** Seen on 2026-11-22: the Player and the Coach looked stopped for hours, and the person had to ask each chat why (a decision of the Coach, a step only the person could do, and a circle of waits). Now, when `start` and `resume` are both empty and an Issue of the login is open, `huddle next` (text, and `--json` key `stalled`) says why, one line per Issue and who must act: «waits for the Coach: decision on #n» (`needs decision`), «waits for the Coach: review of PR #p (#n)», «waits for you: <first «🙋 Only you» step>» (only when the Issue's last comment, not a Coach prompt, carries that block), «waits for #m» (a dependency, or a shared file with the Issue and the file), «paused: #n (reason)», «last recorded machine: <machine>; activity unverified». It uses only what `next` already read. An Issue in progress with no step for the person is work being done, so the flow is not stalled. A chain of waits that comes back to the same Issue (dependencies, or a file held by an Issue that itself waits) is named: «circular wait: #a → #b → #c → #a», with the link the Coach can break (pause the Issue that holds the file, since a pause frees its files, or change a «Depends on»); `findCycle` in `lib/core/schedule.mjs` is the pure finder. `next` keeps the summary in the shared folder, so `huddle status` repeats it in one line («the flow waits for: …») for an hour, with no network call. The Player's watch (`next --wait`) takes the state of its first round as the baseline and wakes the session once when the set of reasons then changes: `actionable.stalled` and its key `stalled:<hash of the reasons>`, so the same set is not told twice and a changed set is.
 
-**An Issue that waits only for a file uses no points (Issue #303).** Seen on 2026-11-22: #257 counted 2 points while it could do nothing (it waited for #273, which shares its allowed folder), so the project showed 6 of 5 points and Issues that could have started waited for room. Now an active Issue whose only reason to wait is a file held by another Issue that counts (a request that came back and would resume if the file were free) does not count in `used`: `huddle next` lists it apart as «waits for files: #n (file, #m)» (`--json`: `waitsForFiles`, each `{ issue, file, holder, effort }`), it keeps its place and its files, and when the holder is done it counts again and resumes as before. It keeps its reason under «Waits» and in the stalled block of Issue #302. The holder is the one already running or the older Issue; two Issues never wait for each other's files: a circle of file waits is resolved by the order the scheduler already uses (the older Issue number goes first) and the output says so (`fileWaitCircles`). A holder that itself waits does not count. A wait for a dependency or for capacity counts as before, and the board's labels (`blocked`, Issues #250 and #294) do not change: there is no new label. The pure settling is `settleFileWaits` in `lib/core/schedule.mjs`; `schedule` takes `fileWait: true` on an active Issue (no points, files still held).
+**An Issue that waits only for a file uses no room (Issue #303).** Seen on 2026-11-22: #257 counted 2 points while it could do nothing (it waited for #273, which shares its allowed folder), so the project showed 6 of 5 points and Issues that could have started waited for room. Now an active Issue whose only reason to wait is a file held by another Issue that counts (a request that came back and would resume if the file were free) does not count in `used`: `huddle next` lists it apart as «waits for files: #n (file, #m)» (`--json`: `waitsForFiles`, each `{ issue, file, holder, effort }`), it keeps its place and its files, and when the holder is done it counts again and resumes as before. It keeps its reason under «Waits» and in the stalled block of Issue #302. The holder is the one already running or the older Issue; two Issues never wait for each other's files: a circle of file waits is resolved by the order the scheduler already uses (the older Issue number goes first) and the output says so (`fileWaitCircles`). A holder that itself waits does not count. A wait for a dependency or for room counts as before, and the board's labels (`blocked`, Issues #250 and #294) do not change: there is no new label. The pure settling is `settleFileWaits` in `lib/core/schedule.mjs`; `schedule` takes `fileWait: true` on an active Issue (no room, files still held).
 
 **A new Player session after a closed chat or a restart (Issue #304).** The Player's watch takes over from a dead owner with no question: `holds` now asks that the owner's pid runs, that it started no earlier than the last boot (a pid can be reused by another program after a restart), and that its beat, or its claim before the first beat, is fresh (twice its interval plus a minute); the owner record carries `at`. Only a live owner that still shows life refuses a second launch. A new case of `resume`: an Issue of this login that is active on this machine (`in progress`, or its request taken), has a branch with commits (local, ahead of the base, or a PR/MR with commits), is not paused, parked, in review or claimed by another machine (Issue #283), and whose worker is gone, is listed in `huddle next --json` under `resume` with `kind: "interrupted"`, its `branch` and the key `resume:#n:interrupted`; the Coach's requests carry `kind: "request"`. It is weighed like any resume (capacity, files, dependencies; never a Design Issue). «Worker is gone» is decided by the pure `workerGone` (`lib/core/machine.mjs`) from three signs and no network: a per-Issue worker mark `{ session, tool, at }` that `labels --started` and `take` leave in the shared folder (cleared by `--needs-decision`; an Issue whose PR/MR is ready for review, paused or parked is not active, so its mark is ignored); the Issue's own activity (the last commit of its branch and the touch of its worktree, from local git); and the last boot. Gone when all the signs are older than the last boot, or, in a session other than the marked one, there has been no sign for 15 minutes. The marked session itself is never gone for its own check. The mark and the idle window were chosen over a process id because the worker is a chat, whose pid no command of Huddle can see; edits not yet committed count as activity too (Issue #308): the newest modification time of the worktree's changed files (`git status --porcelain`, tracked and untracked, never ignored files or `node_modules`; stat only, no file is read) joins the last commit and the touch of the worktree, so a chat that edits for 15 minutes without committing is not offered as interrupted. The key of the entry is `resume:#n:interrupted:<hash>`, the hash of the branch's last commit and the worker mark (session and time), so a later interruption of the same Issue is a new key and wakes a long-running Player watch again, while the same one is told once. `huddle take <n>` with no request waiting claims an interrupted Issue for this session (a mark and the machine claim) and says to continue it in its worktree: run the tests, finish what the Issue asks and open the PR/MR; a plain `take` with nothing to resume still prints nothing.
 
@@ -1465,11 +1771,11 @@ says to open `/huddle-bug`, as `/huddle-test` does. A list that ends with `none`
 
 **Interrupted Issues across logins (Issue #318).** An interrupted Issue of this login gives way to another login's active Issue only when that Issue has a lower number (`yields` in `lib/core/schedule.mjs`); the other login reads the same rule from its side, so one of the two always resumes. A foreign holder that waits for a decision holds no file here. **The words (Issue #329):** `crossLoginCircles` (key `crossLoginCircles` in `--json`, same shape) says «interrupted in a circle across logins: #n (login) and #m (login) share <file>; #n goes first, #m waits for it» only when the foreign Issue is interrupted too (each side yields to the other); for an Issue that is simply active, which is every foreign Issue `huddle next` reads today (it knows them by the label `in progress` alone), it says «#m waits for #n, which runs for <login>: they share <file> and #n has the lower number». Words only: no decision of the scheduler changes.
 
-**Active work holds its files against every Player (Issue #313).** `holdsFiles` work (in progress, or a request that came back) holds its allowed files against the candidates of EVERY login, not only of the same person: in a project where Issues of different people edit the same scene or prefabs, they no longer collide at merge. The candidates and the capacity stay per login: a holder of another login is passed to `schedule` as `forLogin` (that login), so it holds files but never uses this login's points (`used` and `capacity` are unchanged), and the wait reads «shares <file> with #n, which runs for <login>». Two candidates that have not started never block each other, whatever their logins. What it reads, with no new call: `fileWaits` takes the holders from `all` (the board, `huddle labels`, which also applies the pause and parking rule of Issues #291 and #300 to other logins through the `parked` map, so another person's explicitly paused Issue holds nothing). `nextPlan` (`huddle next`) starts with other Players' «in progress» Issues. It reads their Issue comments only when their allowed files overlap work this Player can start or resume, so an older pause that still carries a start label releases its files for every Player. A scoped `labels --issue` run reads the holders and waiters of every login that share a file. Same-login behaviour is unchanged.
+**Active work holds its files against every Player (Issue #313).** `holdsFiles` work (in progress, or a request that came back) holds its allowed files against the candidates of EVERY login, not only of the same person: in a project where Issues of different people edit the same scene or prefabs, they no longer collide at merge. The candidates and the room stay per login: a holder of another login is passed to `schedule` as `forLogin` (that login), so it holds files but never uses this login's room (`used` is unchanged), and the wait reads «shares <file> with #n, which runs for <login>». Two candidates that have not started never block each other, whatever their logins. What it reads, with no new call: `fileWaits` takes the holders from `all` (the board, `huddle labels`, which also applies the pause and parking rule of Issues #291 and #300 to other logins through the `parked` map, so another person's explicitly paused Issue holds nothing). `nextPlan` (`huddle next`) starts with other Players' «in progress» Issues. It reads their Issue comments only when their allowed files overlap work this Player can start or resume, so an older pause that still carries a start label releases its files for every Player. A scoped `labels --issue` run reads the holders and waiters of every login that share a file. Same-login behaviour is unchanged.
 
-**An Issue that needs a tool open on the person's checkout (Issue #339).** Asked by the Coach on 2026-11-24 in a real project that uses a game engine's editor: the tool is open on the main checkout, the only one the sessions' tools see, and an Issue worked in its own worktree cannot use it, so Players stopped and the person opened the branch by hand. The Task template has an optional `## Needs` section (after «How to test in staging»); a line `- Editor: <tool>` (or plain `- Editor`; `- Unity Editor` is an alias of `- Editor: Unity`) marks the Issue, and `needsTool` in `lib/core/tool-slot.mjs` reads it, with the tool's name or none as data. An Issue without the section behaves as before. **The slot is exclusive per login:** the main checkout is one slot, whatever the tool. An Issue that needs a tool starts only when no other Issue of the login is active (running, or a request resuming); while it holds the slot no other Issue of that login starts. `huddle next` says «waits for the tool: #n is running» or «waits for the tool: #m uses it»; other logins, parked work and work on another machine are not counted, and a resume is held only when it needs the tool itself. The slot is held from the Issue's start until it verifies the return after its test steps are closed (done, failed or skipped), or until it ends when it has none (`schedule` takes `toolHolders`, read in `nextPlan` from the Issues that need a tool and are active or have open steps); the Issue never counts more points than its effort. **A clean main checkout, or one question.** Before switching, the session reads `git status --porcelain`, the current branch and whether the tool is connected. Changes not committed: it NEVER stashes, resets or switches; it stops and posts ONE step (§13, `huddle steps <n> --post`) with the choices «commit them», «save them aside with a stash and I will give them back», «wait»; only a «stash» answer lets it stash, and it gives the stash back after the return. A branch that is neither the base nor the Issue's is one question too, one at a time. **The detector is pluggable:** `DETECTORS` maps a tool name to a small function and `toolState` answers `connected`, `not connected` or `unknown`; the first entry is for a game engine's editor (seen through the sessions' tools for it), any other or unnamed tool is `unknown`, which always gives the step «Open <tool> on the main checkout» (asked once: it goes on when the person closes it). A new tool is a new entry, with no change anywhere else. **Work, then leave it ready:** the session switches the main checkout to the Issue's branch (created there from `origin/<base>`, with no worktree), works through the tools for it, commits and pushes as always, and ends with the test steps for the person; nothing else touches the checkout while they are open. **An Issue that closes while its steps are open:** it closes when its PR lands in staging, usually while the person is testing, so the slot cannot depend on the Issue being open. `steps --post` for a tool Issue records it in the shared folder (`huddle-toolslot-<id>.json`, this machine, as the main checkout is); the record holds the slot (`next`: «waits for the tool: #n (closed, its test steps are still open) uses it»), keeps its steps listed by `huddle steps` and closable by the Coach, and stays held until a verified return after the last step closes (the record stores the login that wrote it and counts only for that login, a record without one counts for every login; an Issue that is gone is dropped with one line, any other read failure keeps it held with the test step state unconfirmed, an unreadable file is ignored with one line); a closed Issue that is not in the record is still refused. **It returns by itself:** Closing the final test step records a pending return, while the closing attempt itself reserves the slot even if it was interrupted before recording the outcome. The session that closes the step or a later session on this machine finds the handoff in the `returns` field of `huddle next --json` or `huddle steps --json`. The session fast-forwards the base branch in the main checkout and runs `huddle steps <n> --return`. That command fetches origin and verifies the actual main checkout is clean, on the base, and up to date before releasing the slot. Uncommitted changes, a moved branch, or a failed return keep the slot held. The session asks one question and forces nothing. Before switching to the Issue branch, use `huddle steps <n> --post <file> --preflight` for setup questions. Add `--checkout-changes` for the uncommitted-changes question. The Coach's `/huddle-steps` uses that record to ask for Commit, Stash or Wait. Commit checks the checkout is clean before closing, Wait leaves the question pending, and Stash parks the Issue until the choice is carried out. When the Coach has recorded the person's explicit stash choice, `huddle steps <n> --stash` records a unique tag in the shared folder before saving the changes and pins the exact stash commit for recovery. The return verifies the clean base before restoring that commit and releases the slot after restoration succeeds. An interrupted or conflicting restoration keeps the record. A clean checkout can retry the exact restore. A dirty checkout requires checking the saved changes with the person, resolving conflicts, and recording their confirmation with `--return --confirm-restored`. The stash remains available as a backup. The library is pure (`checkoutPlan`, `returnPlan` and `verifyReturn` take a fake status, branch and detector answer and return the commands and the one step); the session runs the commands, as `skills/huddle-play/parallel.md` says (section 7).
+**An Issue that needs a tool open on the person's checkout (Issue #339).** Asked by the Coach on 2026-11-24 in a real project that uses a game engine's editor: the tool is open on the main checkout, the only one the sessions' tools see, and an Issue worked in its own worktree cannot use it, so Players stopped and the person opened the branch by hand. The Task template has an optional `## Needs` section (after «How to test in staging»); a line `- Editor: <tool>` (or plain `- Editor`; `- Unity Editor` is an alias of `- Editor: Unity`) marks the Issue, and `needsTool` in `lib/core/tool-slot.mjs` reads it, with the tool's name or none as data. An Issue without the section behaves as before. **The slot is exclusive per login:** the main checkout is one slot, whatever the tool. An Issue that needs a tool starts only when no other Issue of the login is active (running, or a request resuming); while it holds the slot no other Issue of that login starts. `huddle next` says «waits for the tool: #n is running» or «waits for the tool: #m uses it»; other logins, parked work and work on another machine are not counted, and a resume is held only when it needs the tool itself. The slot is held from the Issue's start until it verifies the return after its test steps are closed (done, failed or skipped), or until it ends when it has none (`schedule` takes `toolHolders`, read in `nextPlan` from the Issues that need a tool and are active or have open steps); the Issue counts one, like any other. **A clean main checkout, or one question.** Before switching, the session reads `git status --porcelain`, the current branch and whether the tool is connected. Changes not committed: it NEVER stashes, resets or switches; it stops and posts ONE step (§13, `huddle steps <n> --post`) with the choices «commit them», «save them aside with a stash and I will give them back», «wait»; only a «stash» answer lets it stash, and it gives the stash back after the return. A branch that is neither the base nor the Issue's is one question too, one at a time. **The detector is pluggable:** `DETECTORS` maps a tool name to a small function and `toolState` answers `connected`, `not connected` or `unknown`; the first entry is for a game engine's editor (seen through the sessions' tools for it), any other or unnamed tool is `unknown`, which always gives the step «Open <tool> on the main checkout» (asked once: it goes on when the person closes it). A new tool is a new entry, with no change anywhere else. **Work, then leave it ready:** the session switches the main checkout to the Issue's branch (created there from `origin/<base>`, with no worktree), works through the tools for it, commits and pushes as always, and ends with the test steps for the person; nothing else touches the checkout while they are open. **An Issue that closes while its steps are open:** it closes when its PR lands in staging, usually while the person is testing, so the slot cannot depend on the Issue being open. `steps --post` for a tool Issue records it in the shared folder (`huddle-toolslot-<id>.json`, this machine, as the main checkout is); the record holds the slot (`next`: «waits for the tool: #n (closed, its test steps are still open) uses it»), keeps its steps listed by `huddle steps` and closable by the Coach, and stays held until a verified return after the last step closes (the record stores the login that wrote it and counts only for that login, a record without one counts for every login; an Issue that is gone is dropped with one line, any other read failure keeps it held with the test step state unconfirmed, an unreadable file is ignored with one line); a closed Issue that is not in the record is still refused. **It returns by itself:** Closing the final test step records a pending return, while the closing attempt itself reserves the slot even if it was interrupted before recording the outcome. The session that closes the step or a later session on this machine finds the handoff in the `returns` field of `huddle next --json` or `huddle steps --json`. The session fast-forwards the base branch in the main checkout and runs `huddle steps <n> --return`. That command fetches origin and verifies the actual main checkout is clean, on the base, and up to date before releasing the slot. Uncommitted changes, a moved branch, or a failed return keep the slot held. The session asks one question and forces nothing. Before switching to the Issue branch, use `huddle steps <n> --post <file> --preflight` for setup questions. Add `--checkout-changes` for the uncommitted-changes question. The Coach's `/huddle-steps` uses that record to ask for Commit, Stash or Wait. Commit checks the checkout is clean before closing, Wait leaves the question pending, and Stash parks the Issue until the choice is carried out. When the Coach has recorded the person's explicit stash choice, `huddle steps <n> --stash` records a unique tag in the shared folder before saving the changes and pins the exact stash commit for recovery. The return verifies the clean base before restoring that commit and releases the slot after restoration succeeds. An interrupted or conflicting restoration keeps the record. A clean checkout can retry the exact restore. A dirty checkout requires checking the saved changes with the person, resolving conflicts, and recording their confirmation with `--return --confirm-restored`. The stash remains available as a backup. The library is pure (`checkoutPlan`, `returnPlan` and `verifyReturn` take a fake status, branch and detector answer and return the commands and the one step); the session runs the commands, as `skills/huddle-play/parallel.md` says (section 7).
 
-**In Codex (Issue #404).** The capacity is filled in parallel: one subagent per Issue in `start`, and the watch's `review_capacity` is filled in parallel too, one subagent per PR; see §25.
+**In Codex (Issue #404).** The room is filled in parallel: one subagent per Issue in `start`, and the watch's reviews too, one subagent per PR, up to the same limit; see §25.
 
 **Unsticking an Issue (Issue #470).** Asked by the Coach on 2026-12-06: an Issue gets stuck (it cannot be taken, it waits for a decision that was already answered, its labels contradict each other) and the Coach finds out why by reading comments and labels by hand, and cannot fix it by editing labels, because Huddle puts them back. `huddle unstick [<issue>] [--json]` is the diagnosis: one finding for each stuck open Issue (or for the one named), each with `id`, `issue`, `cause` (plain words), `fix` and `safe` (the fix is reversible and inside Huddle's own state; otherwise it needs the Coach's word), sorted by Issue number. It is read-only: it changes nothing on the platform and nothing on disk. With nothing stuck it prints «Nothing is stuck.» (or «Nothing is stuck in #n.»). A login that is not the Coach (`ai_manager`) is refused with «huddle unstick is for the Coach». The rules are in `lib/core/unstick.mjs` (pure: it gets the state already read), the reading is in `lib/cli/run.mjs`. This command only says what they are; `--fix` and `--apply` (below) apply them.
 
@@ -1499,7 +1805,7 @@ A finding with nothing to apply carries `nothing: true` in the JSON of `huddle u
 | `interrupted` | Posts the fix's one comment with a «Prompt for Claude Code» block, so it is a request of the Coach: `huddle next` and the Player watch offer it and `take` hands it to a session, which goes on in the existing worktree (and commits what is there first). No branch, commit, file or worker mark is touched, and once the request waits the finding is gone. |
 | `bad-assignee` | Takes off every assignee that is not in `assignees` of `huddle.json` (the platform adapters' `unassign(n, login)`; the people who are in the team stay). With `=<login>` it also gives the Issue to that login, which must be in `assignees`; any other login is refused and nothing changes. Once fixed, the finding is gone, so running it again changes nothing. |
 
-**Abandoned work, and paused Issues (Issue #515).** Decided by the Coach on 2026-12-08: abandoned work shows in `unstick` with what it holds back. The `interrupted` finding follows `huddle next`: the same signs and idle time (Issues #304 and #514), never the session that holds the mark, and not an Issue that is paused, parked, waiting for a dependency, answered by a pending request or claimed by another machine. Its cause names the worktree or the branch, never with an absolute path, so the folders of the machine stay out of what is posted (from `.claude/worktrees/` on, «the main checkout», or the folder's name alone), and the Issues that wait: those that list it under «Depends on», and those not started that share an allowed file with it. `gone-holder` stays for a gone session that left nothing of this kind (for example with an open PR/MR). The `labels` finding is computed with what the labels pass gives `plan` (the paused and parked Issues, the resumed starts and each person's capacity), so a paused or parked Issue that the pass would leave as it is gets no finding. With one Issue named, `unstick` also reads the Issues that share an allowed file with it.
+**Abandoned work, and paused Issues (Issue #515).** Decided by the Coach on 2026-12-08: abandoned work shows in `unstick` with what it holds back. The `interrupted` finding follows `huddle next`: the same signs and idle time (Issues #304 and #514), never the session that holds the mark, and not an Issue that is paused, parked, waiting for a dependency, answered by a pending request or claimed by another machine. Its cause names the worktree or the branch, never with an absolute path, so the folders of the machine stay out of what is posted (from `.claude/worktrees/` on, «the main checkout», or the folder's name alone), and the Issues that wait: those that list it under «Depends on», and those not started that share an allowed file with it. `gone-holder` stays for a gone session that left nothing of this kind (for example with an open PR/MR). The `labels` finding is computed with what the labels pass gives `plan` (the paused and parked Issues and the resumed starts), so a paused or parked Issue that the pass would leave as it is gets no finding. With one Issue named, `unstick` also reads the Issues that share an allowed file with it.
 
 The Coach's skill `/huddle-unstick` (`$huddle-unstick` in Codex, `skills/huddle-unstick/SKILL.md`) runs the diagnosis, applies the safe fixes with `--fix`, asks each finding that needs a word as a multiple choice (the Issue number and title, its area, what is held, the recommended fix first, what each option changes and what stays blocked) and applies the chosen ones with `--apply`; a finding with `nothing: true` is only reported, never asked.
 
@@ -1507,14 +1813,22 @@ When `huddle next` prints its «Stalled: nothing can start or resume.» block (I
 
 ## 25. OpenAI Codex
 
-(The capacity of §24 is filled in parallel in Codex too: Issue #404, below.)
+(The room of §24 is filled in parallel in Codex too: Issue #404, below.)
 
 **Parallel work in Codex (Issue #404).** Measured on 2026-11-30 from 131 Codex sessions of the last 14 days (`$CODEX_HOME/sessions`): 347 `spawn_agent` calls in 59 sessions
 (at most 65 in one), but 8,156 `wait_agent` and 2,173 `wait` calls, so most of the time goes to waiting and polling, and Issues were often handed out one at a time. Codex clients have
 `spawn_agent`, `wait_agent`, `followup_task` and `list_agents`, so subagents run in the background. Decided by the Coach: `$huddle-play` with no number launches one subagent per Issue in
-`start` up to the capacity in one step and refills it as soon as one ends; without background subagents it says so with evidence and uses several Codex threads, never a silent sequential
-fallback. The Coach's watch and `$huddle-review` review independent PRs in parallel, one subagent per PR, keeping the one-watch rule, the merge order of shared files and «Depends on», and the
-standing orders; merges stay one at a time. A worktree needs no dependency install (no runtime dependencies), so there is no repeated setup to remove.
+`start` up to the limit (§24) in one step and refills it as soon as one ends; without background subagents it says so with evidence and uses several Codex threads, never a silent sequential
+fallback. The Coach's watch and `$huddle-review` review independent PRs in parallel, one subagent per PR and as many at once as the same limit allows, keeping the one-watch rule, the merge order of shared files and «Depends on», and the
+standing orders; merges stay one at a time. A worktree of Huddle's own repo needs no dependency install (no runtime dependencies); in a project with packages, `huddle packages`
+(§16) reuses what is installed.
+
+**The number in Codex (Issue #572).** The reminder, the question and the plain-words rule of §24 are the same in Codex. The question uses `request_user_input`, else
+`request_user_input_async`, else a numbered list. Both commands write in the person's home folder, which Codex's sandbox does not allow: `huddle limit --ask` its record in `~/.huddle`, and `huddle limit <n>` the
+number there and the cap in Codex's own `config.toml`. So the session runs both outside the sandbox, with Codex's approval; the session start, `/huddle-setup` and `/huddle-update` say it.
+An ask that is not on record would come back in every new session, so when `huddle limit --ask` cannot write it, it still gives the question and says so, in words and in
+`notRecorded` of `--json`: run it once more with approval before asking the person, go by that answer, and ask only once in the session, recorded or not. When the disk is full the
+approval changes nothing, so it only says that a later session may ask again.
 
 A Coach or Both session can use `$huddle-pending` to retrieve pending decisions and steps on demand (§19). It uses the shared
 question workflow, presents one Codex question at a time and records the submitted answer before presenting the next one.
@@ -1543,9 +1857,13 @@ same time, on two plans.
   input is `{ session_id, transcript_path: null, cwd, hook_event_name: "SessionStart", model, permission_mode, source }`. The
   `hookSpecificOutput.additionalContext` it prints reaches the model (asked, the model quoted it back).
 - **The hook must be trusted once in terminal Codex.** The VS Code chat has no `/hooks`, but terminal Codex shares its configuration:
-  start it with `codex --no-daemon` (or the extension's executable on Windows), choose «Review hooks» at «Hooks need review», then
-  review and trust Huddle's `SessionStart` command. Codex skips an untrusted hook, and a changed hook needs trust again. Trust was given
+  start it with `codex --no-daemon` (or the extension's executable on Windows) and choose «Review hooks» at «Hooks need review», or type
+  `/hooks`. Then **SessionStart**, Enter, the row whose Source is `Plugin - huddle@huddle`, and `t` (the last line of the screen says «t trust»). There is no
+  «Trust» button, the row does not name the plugin, and in the first list `t` trusts the hooks of every plugin. Checked for Issue #573 in the source of Codex 0.180.0, the newest on
+  2026-12-23 (`codex-rs/tui/src/bottom_pane/hooks_browser_view.rs`, `startup_hooks_review.rs`). The words and the key can change, so the guides also say that the last line
+  names the key. Codex skips an untrusted hook, and a changed hook needs trust again. Trust was given
   this way on 2026-11-20 and checked with a `codex exec` run with no bypass: the model quoted the hook's line.
+  `huddle doctor` says whether it is trusted (Issue #579, below).
 - **The model.** A ChatGPT account may refuse the model set in the Player's `config.toml` («The 'gpt-5.5' model is not supported when using
   Codex with a ChatGPT account»); `codex debug models` lists the ones offered.
 - **Waking a Codex session (Issue #201).** `codex queue --thread <id> --message <text>` queues a message into a session; with the session
@@ -1631,6 +1949,30 @@ own tables kept, the Huddle ones added once; a hand-written `huddle` marketplace
 machine: trusting the project, that one command, and trusting the hook (#207). `huddle doctor` shows a «codex» line when `findCodex` finds a
 Codex: ✔ when its `CODEX_HOME/plugins/cache/huddle` exists, ⚠ with the command otherwise, and a Claude Code session start says the ⚠ once per
 repo. Not checked: whether the VS Code extension runs the upgrade by itself when it opens the repo.
+
+**The doctor says whether the hook is trusted (Issue #579).** Without the trust Huddle looks installed in Codex and never starts, and Codex says nothing in the chat of VS Code.
+So `huddle doctor` has a «codex hook» line next to «Huddle is installed in Codex too», with the steps in plain words. There is none on a computer with no Codex, or with no
+Huddle in it. Checked in the [documentation](https://learn.chatgpt.com/docs/hooks) and in the source of Codex 0.180.0 (`codex-rs/hooks/src/engine/discovery.rs`,
+`plugin_trust.rs` and `plugin_fingerprint.rs`), and against the answers of a real Codex 0.180.0-alpha.5 in an empty `CODEX_HOME`:
+
+- The trust is in the person's `config.toml`, in `[hooks.state."huddle@huddle:hooks/hooks.json:session_start:0:0"]`. `trusted_hash` is of what `hooks.json` declares (the start
+  sources, the command, the timeout). Since Codex 0.164 `trusted_content_hash` is of all the files of the installed plugin, so **every update of Huddle asks for the trust again**.
+  A trust from before 0.164 has only the first; a newer Codex then notes the files it finds the first time in `.hook-trust/`.
+- `hookTrust` in `lib/setup/codex-config.mjs` computes both for the version that Codex runs. ✔ only when all that Codex keeps matches. No trust, one that belongs to another version, and
+  a hook that was turned off are ⚠, each with its text. So is a Codex with its hooks or its plugins turned off (`hooks`, or its older name `codex_hooks`, and `plugins` under `[features]`) or with the
+  Huddle plugin turned off (`enabled` under `[plugins."huddle@huddle"]`): the trust is of no use then, and the line says what to change and where (Issue #586). The `.codex/config.toml` of the project
+  wins over the person's file, but only when Codex trusts the project (`[projects."<path>"]`), as in Codex itself. Settings that an organization or the system gives are not read. What cannot be read, or is written in a way that Huddle does not know, is «could not check», with the reason, never ✔.
+- It does not start Codex to ask it: that could write the note of `.hook-trust/`, which is part of the trust. Huddle never writes the trust and never suggests a way around it: it
+  is a security control of Codex, and only the person gives it.
+
+**A session that starts with `/clear` (Issue #579).** Both tools start a new session with the source `clear`, so the matcher of `hooks/hooks.json` is `startup|resume|clear`, in one
+entry: each start has one source, so the hook runs once. The session has a new id. Its role is chosen again when it is needed, as in any new session; the number of `huddle limit`
+is not asked again, and a watch that already runs is not started twice. `compact` and `fork` stay out: the conversation goes on there.
+
+**One message for a new Player (Issue #579).** Decided by the Coach on 2026-12-22: installing takes one pasted prompt and no manual work. `/huddle-team` and `/huddle-setup` give the
+Coach one message with the install prompt of the README (Issue #567), which works in both tools; the steps by hand are only a link. The message is in one place,
+`skills/huddle-team/SKILL.md`, and a test compares its prompt with the README. After a first setup it is sent once the setup's PR/MR is merged, because the prompt looks for
+`huddle.json` on the default branch. The report of `/huddle-setup` has that same message as its note for new Players: `playersNote` in `lib/setup/index.mjs` reads it from the skill (Issue #586).
 
 **The Coach in Codex, end to end (Issue #214).** On 2026-11-20, on the Coach's machine, a Claude Code session played #214 as the Player and
 opened PR #220 while the Coach's watch ran in Codex. From Claude Code, `huddle status` said «watch: on, in Codex» and `queue --wait` refused:
