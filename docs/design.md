@@ -1524,9 +1524,14 @@ in Huddle is the number the person gets, so `huddle limit <n>` also raises the c
 - **Codex:** `max_concurrent_threads_per_session` under `[agents]` in the `config.toml` of `CODEX_HOME` (default `~/.codex`). Codex does not count the main thread, and
   chooses the number itself when the key is not set ([configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)). When only its older name
   `max_threads` is there, that one is raised and the new one is not added next to it.
-- **Claude Code:** `env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` in the user's `settings.json` (`CLAUDE_CONFIG_DIR`, default `~/.claude`), only when the limit is above the
-  default of 64 or a lower value is set ([environment variables](https://code.claude.com/docs/en/env-vars)). A value that Claude Code ignores (not a whole number in plain
-  digits) counts as not set.
+- **Claude Code:** `env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` in the user's `settings.json` (`CLAUDE_CONFIG_DIR`, default `~/.claude`), only when the limit is above its
+  default or a lower value is set. A value that Claude Code ignores (not a whole number in plain digits) counts as not set.
+- **The default of Claude Code** (decided by the Coach on 2026-12-23). The [environment variables](https://code.claude.com/docs/en/env-vars) page says «64, or 32 with 4 GB
+  of memory or less. Before v2.1.349, it could be as low as 20», and [sub-agents](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit) says the same of
+  the memory. So Huddle compares the number with 20 when `claude --version` says a version older than 2.1.349, else with 32 on a computer with 4 GB of memory or less,
+  else with 64, also when the memory cannot be read. The version is asked with no shell, a limit of 3 seconds and no network; no such command, no answer in time or a strange
+  answer count as a new version, because the VS Code extension updates itself. It is asked only when it can change the answer: no cap in the file and a number above
+  20, and not for one above the default of a new version, which is written anyway. With an old version the text also says that updating Claude Code fixes it, when that is enough.
 - `huddle limit none` writes 1000 in both. `reset`, `--anyway` and a look at the number write nothing: nobody chose a number.
 - **It never lowers a value and changes nothing else.** The value is replaced, or one line is added, in the text itself: comments, order, spacing and the other keys stay,
   and the result is read again before it is written. The file is replaced in one step with the same permissions, through a link when it is one, and what the tool saved
@@ -1536,7 +1541,8 @@ in Huddle is the number the person gets, so `huddle limit <n>` also raises the c
 - **What it says:** what changed and where, that it applies to all the projects of the person, and that a new Codex chat or a restarted Claude Code is needed.
   `huddle limit` and `huddle doctor` show the cap of each tool and say when it is below the number, or when the project's own `.codex/config.toml`, which Codex puts before
   the person's, is; that file belongs to the repo, so Huddle only reads it. `--json` has `caps: { codex, claude, project }`, each `{ file, cap, below }`, with `raised`,
-  `from` and `backup`, or `why` and `add`, after a change.
+  `from` and `backup`, or `why` and `add`, after a change; `claude` has `standard: true` for a default, with `version` for an old one and
+  `updating: true` when a new version is enough.
 - A tool counts as installed when the session runs in it or its command is found, and Claude Code also when it has a settings file.
 
 **A computer in trouble (Issue #570).** Decided by the Coach on 2026-12-22, after the Coach's computer reached 1.2 GB free with a load of 75 on 10 cores while

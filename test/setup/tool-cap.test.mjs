@@ -8,13 +8,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '../../lib/cli/run.mjs';
-import { replaceFile } from '../../lib/cli/main.mjs';
+import { claudeVersion, replaceFile } from '../../lib/cli/main.mjs';
 import { codexCap, withCodexCap } from '../../lib/setup/codex-config.mjs';
 import { claudeCap, raiseCap, readCap, withClaudeCap } from '../../lib/setup/tool-cap.mjs';
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'huddle');
 const KEY = 'max_concurrent_threads_per_session';
 const ENV = 'CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS';
+const GIB = 1024 ** 3;
 const POSIX = process.platform !== 'win32';
 
 function inTemp(fn) {
@@ -29,7 +30,8 @@ const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true
 const mode = (file) => fs.statSync(file).mode & 0o777;
 
 /** A person with both tools; `cli` runs a command with the size of the machine and the shared folder faked, and the tools' files in `dir`. */
-function person(dir, { tools = ['codex', 'claude'], memory = 16 * 1024 ** 3, replace = replaceFile } = {}) {
+function person(dir, { tools = ['codex', 'claude'], memory = 16 * GIB, replace = replaceFile, version = () => '2.1.349' } = {}) {
+  let asked = 0;
   const codex = path.join(dir, 'codex', 'config.toml');
   const claude = path.join(dir, 'claude', 'settings.json');
   const root = path.join(dir, 'repo');
@@ -43,13 +45,14 @@ function person(dir, { tools = ['codex', 'claude'], memory = 16 * 1024 ** 3, rep
       readFile: (p) => { try { return read(p); } catch { return null; } },
       writeFile: put, replaceFile: replace,
       capFiles: () => ({ codex: tools.includes('codex') ? codex : null, claude: tools.includes('claude') ? claude : null }),
+      claudeVersion: () => { asked += 1; return version(); },
       createPlatform: () => { throw new Error('no platform here'); },
       out: (s) => out.push(s), err: (s) => err.push(s),
     };
     const code = await run(args, ctx);
     return { code, out: out.join('\n'), err: err.join('\n') };
   };
-  return { codex, claude, root, cli, json: async (...args) => JSON.parse((await cli(...args, '--json')).out) };
+  return { codex, claude, root, asked: () => asked, cli, json: async (...args) => JSON.parse((await cli(...args, '--json')).out) };
 }
 
 // --- the text of config.toml ------------------------------------------------------------------------------------------------------------
@@ -329,15 +332,119 @@ test('--json says what was raised, what could not be, and the line to add', () =
   assert.equal(readCap('codex', path.join(dir, 'nowhere.toml')).cap, null);
 }));
 
+// --- the default of Claude Code (decision of the Coach on Issue #571) ----------------------------------------------------------------------
+
+/** What `huddle limit <n>` leaves in a settings.json that sets no cap: the number, or null when nothing was written. */
+const chosen = (dir, n, options) => {
+  const p = person(fs.mkdtempSync(path.join(dir, 'p-')), { tools: ['claude'], ...options });
+  return p.cli('limit', String(n)).then(({ code, out }) => { assert.equal(code, 0); return { cap: fs.existsSync(p.claude) ? claudeCap(read(p.claude)) : null, out, p }; });
+};
+
+test('with no cap in the file the number is written only above the default: 64, 32 with 4 GB of memory or less, 20 for an old version', () => inTemp(async (dir) => {
+  const none = () => null;
+  for (const [options, written] of [
+    [{}, [65]],
+    [{ version: () => '2.1.350' }, [65]],
+    [{ version: none }, [65]],
+    [{ version: () => { throw new Error('ETIMEDOUT'); } }, [65]],
+    [{ version: () => 'who knows' }, [65]],
+    [{ memory: 0 }, [65]],
+    [{ memory: undefined }, [65]],
+    [{ memory: 4 * GIB }, [33, 64, 65]],
+    [{ memory: 3.8 * GIB, version: none }, [33, 64, 65]],
+    [{ memory: 4 * GIB + 1 }, [65]],
+    [{ version: () => '2.1.348' }, [21, 32, 33, 64, 65]],
+    [{ version: () => '1.9.999', memory: 2 * GIB }, [21, 32, 33, 64, 65]],
+  ]) {
+    for (const n of [20, 21, 32, 33, 64, 65]) {
+      const { cap } = await chosen(dir, n, 'memory' in options ? { ...options, memory: options.memory ?? NaN } : options);
+      assert.equal(cap, written.includes(n) ? n : null, `${n} with ${options.version?.toString()} and ${options.memory}`);
+    }
+  }
+}));
+
+test('a value in the file follows its own rule, and the version is not asked', () => inTemp(async (dir) => {
+  const p = person(dir, { version: () => '2.1.348', memory: 4 * GIB });
+  for (const [set, n, after] of [[50, 40, 50], [30, 40, 40], [10, 12, 12]]) {
+    put(p.claude, `{"env":{"${ENV}":"${set}"}}`);
+    await p.cli('limit', String(n));
+    await p.cli('limit');
+    await p.cli('doctor');
+    assert.equal(claudeCap(read(p.claude)), after);
+  }
+  assert.equal(p.asked(), 0);
+}));
+
+test('the version is asked only when it can change the answer: no cap in the file and a number above 20', () => inTemp(async (dir) => {
+  const p = person(dir);
+  await p.cli('limit', '20');
+  for (const args of [['limit'], ['doctor'], ['limit', 'reset'], ['limit'], ['limit', '--anyway']]) await p.cli(...args);
+  assert.equal(p.asked(), 0);
+  await p.cli('limit', '21');
+  assert.equal(p.asked(), 1);
+  await p.cli('limit');
+  assert.equal(p.asked(), 2);
+  await p.cli('limit', '65');
+  assert.equal(p.asked(), 2, 'above every default: it is written whatever the version');
+  const other = person(path.join(dir, 'other'), { tools: ['codex'] });
+  await other.cli('limit', '40');
+  assert.equal(other.asked(), 0, 'no Claude Code here');
+}));
+
+test('the text says the default that applies, and that updating an old Claude Code also fixes it when it does', () => inTemp(async (dir) => {
+  const say = async (n, options) => { // the number is there already and nobody raised the cap: the file was written by hand, or on another version
+    const p = person(fs.mkdtempSync(path.join(dir, 'p-')), { tools: ['claude'], ...options });
+    put(path.join(path.dirname(path.dirname(p.claude)), 'shared', 'limit.json'), JSON.stringify({ limit: n }));
+    return { ...p, out: (await p.cli('limit')).out };
+  };
+  assert.match((await say(40)).out, /Claude Code: its own cap is 64, the default\./);
+  assert.match((await say(30, { memory: 4 * GIB })).out, /Claude Code: its own cap is 32, the default on this computer\./);
+  assert.match((await say(40, { memory: 4 * GIB })).out, /its own cap is 32, the default on this computer, below the 40 of huddle limit, so no more than 32 run at once.*huddle limit 40/);
+  const old = await say(40, { version: () => '2.1.348' });
+  assert.match(old.out, /Claude Code: its own cap is not set, and version 2\.1\.348 may allow only 20 at once, below the 40 of huddle limit\. To raise it: huddle limit 40\. Updating Claude Code also fixes it\./);
+  assert.match((await old.cli('doctor')).out, /^⚠ Claude Code cap: .*may allow only 20/m);
+  const { file, ...rest } = (await old.json('limit')).caps.claude;
+  assert.deepEqual(rest, { cap: 20, standard: true, version: '2.1.348', updating: true, below: true });
+  for (const options of [{}, { memory: 4 * GIB }]) assert.doesNotMatch((await say(options.memory ? 40 : 100, { ...options, version: () => '2.1.348' })).out, /Updating/, 'a new version would not be enough');
+  const raised = await chosen(dir, 40, { version: () => '2.1.348' });
+  assert.match(raised.out, /Huddle set its own cap to 40 \(it had none, and version 2\.1\.348 may allow only 20; updating Claude Code also fixes that\) in /);
+}));
+
+test('claude --version: no shell, a time limit, no output of its own; anything but a version is null', () => {
+  const asked = [];
+  const says = (r) => claudeVersion({ run: (...args) => { asked.push(args); if (r instanceof Error) throw r; return r; } });
+  const ok = (stdout) => ({ status: 0, stdout });
+  for (const [r, version] of [
+    [ok('2.1.348 (Claude Code)\n'), '2.1.348'], [ok('2.1.349\n'), '2.1.349'], [ok('10.0.1 (Claude Code)'), '10.0.1'],
+    [ok(''), null], [ok(undefined), null], [ok('Welcome! Please log in'), null], [ok('node v22.1.0'), null], [ok('2.1'), null], [ok('2.1.3.4'), null], [ok('99999999999999999999.1.1'), null],
+    [{ status: 1, stdout: '2.1.348' }, null], [{ status: null, signal: 'SIGKILL', error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }), stdout: '2.1.348' }, null],
+    [{ status: null, error: Object.assign(new Error('x'), { code: 'ENOENT' }) }, null], [new Error('boom'), null], [undefined, null],
+  ]) assert.equal(says(r), version, JSON.stringify(r));
+  const [command, args, options] = asked[0];
+  assert.deepEqual([command, args, Boolean(options.shell)], ['claude', ['--version'], false]);
+  assert.ok(options.timeout > 0 && options.timeout <= 5000);
+  assert.equal(options.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, '1');
+});
+
+test('a claude command that hangs is stopped at the time limit', { skip: !POSIX }, () => inTemp((dir) => {
+  const command = put(path.join(dir, 'claude'), '#!/bin/sh\ntrap "" TERM\necho 2.1.348\n/bin/sleep 5\n');
+  fs.chmodSync(command, 0o755);
+  const started = Date.now();
+  assert.equal(claudeVersion({ command, timeoutMs: 200 }), null);
+  assert.ok(Date.now() - started < 4000, 'also when a process it started keeps its output open');
+}));
+
 test('the real command finds the files by CODEX_HOME and CLAUDE_CONFIG_DIR, and by the home folder without them', () => inTemp((dir) => {
   const huddle = (home, env, ...args) => {
-    const clean = { ...process.env, HOME: home, USERPROFILE: home, CLAUDECODE: '1', CODEX_THREAD_ID: 'T1', ...env };
-    for (const key of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR']) if (!env[key]) delete clean[key];
+    const clean = { ...process.env };
+    for (const key of Object.keys(clean)) if (/^(path|codex_home|claude_config_dir)$/i.test(key)) delete clean[key];
+    Object.assign(clean, { PATH: bin, HOME: home, USERPROFILE: home, CLAUDECODE: '1', CODEX_THREAD_ID: 'T1', ...env });
     const r = spawnSync(process.execPath, [BIN, 'limit', ...args], { cwd: home, env: clean, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
   };
   const one = path.join(dir, 'one');
+  const bin = path.join(dir, 'bin'); // the only commands it can find: the real claude and codex never run
   const two = path.join(dir, 'two');
   for (const d of [one, two]) fs.mkdirSync(d);
   huddle(one, {}, '100');
@@ -346,4 +453,10 @@ test('the real command finds the files by CODEX_HOME and CLAUDE_CONFIG_DIR, and 
   huddle(two, { CODEX_HOME: path.join(dir, 'cx'), CLAUDE_CONFIG_DIR: path.join(dir, 'cc') }, '200');
   assert.deepEqual([codexCap(read(path.join(dir, 'cx', 'config.toml'))), claudeCap(read(path.join(dir, 'cc', 'settings.json')))], [200, 200]);
   assert.deepEqual(fs.readdirSync(two), ['.huddle'], 'nothing in the home folder but the number');
+  if (!POSIX) return;
+  fs.chmodSync(put(path.join(bin, 'claude'), '#!/bin/sh\necho "2.1.348 (Claude Code)"\n'), 0o755);
+  const three = path.join(dir, 'three');
+  fs.mkdirSync(three);
+  assert.match(huddle(three, {}, '40'), /version 2\.1\.348 may allow only 20/);
+  assert.equal(claudeCap(read(path.join(three, '.claude', 'settings.json'))), 40);
 }));
