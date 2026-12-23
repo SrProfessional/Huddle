@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.17] - 2026-12-23
+
+Every change merged after the `v1.0.16` tag (PRs #561, #563, #565, #575, #578, #580, #581, #582, #583, #584, #585, #587, #588, #589, #590, #591, #593 and #595).
+
 ### Added
 
 - `huddle worktree <branch>`: Issues in a row reuse a few folders instead of filling the disk with one each. The Player's session asks for the folder of its Issue with this one command, and Huddle gives it the folder of a finished Issue, or a new one when there is none; one line says which. Only a folder whose PR/MR is merged at exactly its HEAD, with nothing uncommitted, untracked, hidden from `git status` or found nowhere else, and with no live session, is reused. It gets the name of the new branch, which starts from the up-to-date base; the installed packages stay and everything else of the previous Issue goes (builds, logs, local data, `.env` files). Two sessions that ask at once never get the same folder, and when a reuse fails, at the move or later, that folder goes back to what it was and the Issue gets a new one. A run that was killed half way is finished by the next one, which discards only what git itself wrote. The line of the packages names the project's own scripts that did not run in a reused folder (Issue #574).
@@ -53,6 +57,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - Two changes of a tool's own subagent cap at the same moment no longer leave a lower number than the higher one: one session at a time reads and writes it (Issues #579 and #586). A Codex `config.toml` with an inline table over several lines, or with a comma at its end, is edited. A cap that cannot be read says why (a number in quotes, no permission, a folder) and not always «cannot be read as TOML» (Issue #579).
 - The message of the Codex watch that only tells that the disk stopped the reviews says «the board changed», like the others. Without those words the session did not mark it as read, and the watch held back its later messages (Issue #572).
 - The first section of the website follows the scroll one to one, and the page no longer repaints on every frame. The colours of the background stay still instead of drifting; the dots, the cards and the circles look as before, and they stop when the section is off the screen (Issue #594).
+- Huddle no longer stops when `gh` or `glab` ends before it has read its input. The call ends as the program's exit code says, with its own message or its output; before, it could end a watch or any other Huddle command (Issue #592).
 
 ## [1.0.16] - 2026-12-17
 

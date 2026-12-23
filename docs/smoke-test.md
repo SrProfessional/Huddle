@@ -461,6 +461,21 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.17
+
+Preparation for the changes since v1.0.16 (see the `## [1.0.17]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.17`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| The subagent limit, its question and the tools' own cap (#568, #569, #571, #572) | | | |
+| The disk and slow-computer warning (#570) | | | |
+| Packages and folders reused, finished folders given back (#566, #574, #576, #577, #586) | | | |
+| The trusted test record (#560, #562, #564) | | | |
+| The install prompt, the published `install.md` and the Codex hook line (#567, #573, #579) | | | |
+| A `gh` or `glab` that ends early (#592) | | | |
+| The website's first section (#594) | | | |
+
 ### Results 1.0.16
 
 Preparation for the changes since v1.0.15 (see the `## [1.0.16]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
