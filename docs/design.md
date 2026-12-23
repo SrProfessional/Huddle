@@ -608,7 +608,7 @@ written before it that names the old commands has to be edited. There is no new 
 2. **The branch exists:** the Issue was started. It enters the Issue's worktree (`.claude/worktrees/<branch>`; if the folder is gone but the
    branch exists, it creates it again without `-b`) and switches the session into it. It runs `huddle pending <n>`. Nothing pending: it says so,
    changes nothing, and offers to wait (`huddle wait <n>`). Pending: it runs `huddle take <n>` (it marks the request 👀 and prints the Coach's prompt) and follows that prompt with the same rules. Only comments by the `coach` login count. The Player is told which
-   request it is and is **not** asked to paste anything. It pushes, comments «Ready for review again» with the real counts (none for a design
+   request it is and is **not** asked to paste anything. It pushes, comments «Ready for review again» with the real counts and the record of the run (Issue #560; none for a design
    Issue), never touches the status labels, and starts `huddle wait <n>` again.
 3. It closes with the usual message («✅ Issue #N finished» or «⛔ Issue #N stopped»), the link, the counts, what was not done and the next
    step (a step the session takes, or 🙋 steps), as in §13. «Who does each step» stays as it is.
@@ -803,7 +803,7 @@ if the login is not `coach`.
    requested» comment. Either way the item leaves the queue by itself. If the review **stops** (a failing test, a missing requirement, a
    merge the platform refuses, a missing permission) the watch says it once, with the reason, and does not try that PR with that `head`
    again; a new commit changes `head` and makes it a new item. The message names the PR and the reason once.
-   **A red base does not stall reviews (Issue #290, asked on 2026-11-22 after four PRs sat «in review» for 27 failures that master already had).** When the full suite of a PR fails, the review runs the same suite (or the failing tests only) on the base branch in a fresh worktree and compares the failing test names with the base. A PR whose failures all also fail on the base adds no new failure: no new failure counts as passing, it is merged as usual, and the failures the base already has are written once as one follow-up Issue (an open one is reused). A baseline that cannot be compared (the base run cannot start, the failures differ between runs, or a test is flaky) is never a silent stop: the review comments «❓ Decision for the Coach:» on the Issue and runs `huddle labels --issue <n> --needs-decision`, and the watch reports it once.
+   **A red base does not stall reviews (Issue #290, asked on 2026-11-22 after four PRs sat «in review» for 27 failures that master already had).** When a run of the review fails (Issue #560, below, says when it runs one), the review runs the same suite (or the failing tests only) on the base branch in a fresh worktree and compares the failing test names with the base. A PR whose failures all also fail on the base adds no new failure: no new failure counts as passing, it is merged as usual, and the failures the base already has are written once as one follow-up Issue (an open one is reused). A baseline that cannot be compared (the base run cannot start, the failures differ between runs, or a test is flaky) is never a silent stop: the review comments «❓ Decision for the Coach:» on the Issue and runs `huddle labels --issue <n> --needs-decision`, and the watch reports it once.
 4. **`decision` is asked at once; `triage` is only reported (Issue #321, asked by the Coach on 2026-11-24).** A technical `decision` is answered as `/huddle-decide` does. A product `decision` is asked right away with the question below (one question per waiting Issue, batched up to 4 per call; the options come from the Player's comment), then answered as `/huddle-decide` does. `triage` is never answered by the watch: one line per new item, once per Issue, offered as «triage now with /huddle-bug» or «later».
 5. **Off:** `huddle queue --wait-off` leaves a stop mark for this repo (next to the update cache, never in the repo); the waiting loop finds
    it at its next round, clears it, prints `{ "stopped": true }` and ends, so off works even when the session lost the background command's
@@ -837,12 +837,27 @@ say both.
 
 **Faster review rounds (Issue #244, decided 2026-11-21).** Each round used to run the whole suite twice (the Player before pushing, the Coach
 again in a clean copy), about 8 minutes of tests for even a one-line change. Now, and never CI (its minutes end up paid, so no workflow is added
-or widened, for this repo or a project's): the Coach reads the change first and runs the full suite **only when it is about to approve**; when it
-already has something to ask for, it asks without running the tests, since another round follows anyway. Before any approval and merge the
-full suite runs in a fresh worktree on the exact head it merges (the watch's recheck too): never a merge without that run. A docs-only round
-(the delta since `Reviewed head:` touches no code and no test) is approved without a new run, saying so in the review: the head's last full run
-by the Coach, in an earlier round of the same PR, stands. The Player runs the tests of the area it touches while it fixes and the full suite once,
+or widened, for this repo or a project's): the Coach reads the change first and decides about tests **only when it is about to approve**; when it
+already has something to ask for, it asks without running the tests, since another round follows anyway. What it runs before the merge is the rule of
+Issue #560, below. The Player runs the tests of the area it touches while it fixes and the full suite once,
 right before pushing, after merging the base; the counts it reports are that last full run's.
+
+**The review trusts the Player's test run (Issue #560, Coach decision, 2026-12-22).** This replaces the merge run of Issue #244 (the Coach ran the
+full suite before every merge). In the 12 reviews that merged the 1.0.16 work the Coach's run gave the same result as the Player's every time, the
+problems came out of reading the code and probing cases, and on a loaded machine the repeated run gave false failures.
+**The record.** In the PR/MR text and in each «Ready for review again» comment, next to the counts and the command, the Player writes
+`Tested head: <full sha>` (the pushed commit the full suite ran on) and `Tested base: <full sha>` (the base commit merged into it). A later commit with code or tests needs a new run.
+**What the Coach runs.** The review reads the code and probes the doubtful cases with focused checks. (1) It trusts the record and repeats no suite when
+the record's head is the PR/MR's head (or only docs changed since: no code and no test), the counts have no failure, and the base gained no change
+since `Tested base` in the parts the PR/MR touches or depends on. (2) When the base did change those parts, it runs only the affected tests, on the
+head merged with the current base, in a fresh worktree. (3) It runs the full suite, on the exact head it merges updated with the base, in a fresh worktree, when the record is
+missing, does not match the head or reports a failure, or when it cannot tell which tests are affected. Issue #290 stays for every run the Coach does.
+The Coach's own earlier run of the same PR/MR counts as a record too, with the head and the base it ran on (there, a failure the base already has is no new failure). Only the record of the PR/MR's author counts as the Player's.
+The watch's recheck before each merge follows the same rule, so merging one PR/MR does not make the next one repeat its whole suite.
+A rule about tests in the project's own `CLAUDE.md`, outside the Huddle block, wins over this one (for example «run every suite when the PR changes the database»).
+**What the approval says.** Which case applied: the Player's run was trusted (with its sha), or what the Coach ran and its counts. It never presents the Player's counts as the Coach's own.
+The clean check of `/huddle-release` is unchanged: the whole suite runs once on staging before production.
+**Known limit.** A wrong report by a Player can be found as late as the clean check before the release, and a repo with no staging branch has no such check from Huddle.
 
 **A new session after a closed chat or a restart (Issue #304).** The watch lives in a session, so closing the chat or turning the computer off leaves its files behind: an owner record, a heartbeat, wait markers. None of them blocks a new session. The owner record carries the `pid` of the loop and the time of the claim; a new `queue --wait` takes the watch over, with no question and no `--take-over`, when the owner is dead: its process is gone while it was running, or the machine started after its claim (`ctx.bootTime`, the time of the last boot: a restart also ends the session that held the watch to review, which the loop's pid cannot show). A live owner on this machine keeps the one watch; an owner that took a PR to review and whose machine did not restart still asks for `--take-over` (its session may be reviewing, and no process says otherwise). The session start (`hook`) removes the wait markers whose process is gone, whose last round is older than the last boot, or that are stale with no pid, so `huddle status` stops warning «run /huddle-play n» for an Issue with nothing to resume; a Coach request that waits is still offered by the same start, because it is read from the Issue, not from the marker. The first round of a new watch has lost its `--seen` keys: for reviews it rebuilds them from the platform: a PR/MR whose newest `Reviewed head: <sha>` line, in a comment by the Coach's login, is its current head (a short sha counts) is not told again, and one with a new push is. A decision or a triage that still waits is asked again: it still waits. A plain `queue` read is unchanged. Known limit: the boot time is `now - os.uptime()`; a machine whose uptime does not count sleep may read its boot as later than it was and treat sessions from before a long sleep as gone.
 
@@ -1339,8 +1354,8 @@ a clean context, while the sum of their efforts stays within `review_capacity` i
 it is reviewed alone). Each review item of `huddle queue --json` and `queue --wait` carries its Issue's `effort` (2 when it has none). A
 subagent follows «Reviewing for the watch» of `/huddle-review`: the whole review, the «🔁 Changes requested» comment when something must
 change, and a verdict («ready to merge», «needs changes», «stopped»), but it never approves or merges. The merges stay in the watch's main
-session, **one at a time**: before each one, the PR/MR is checked again against the updated base (it still merges cleanly and its tests
-pass on the branch updated with the base, in a fresh worktree), because the merge before it may have changed the base; if not, the
+session, **one at a time**: before each one, the PR/MR is checked again against the updated base (it still merges cleanly, and its tests
+follow the rule of Issue #560, §19, for the base of that moment), because the merge before it may have changed the base; if not, the
 Player gets a «🔁 Changes requested» comment to update the branch and nothing is merged. Then the next review that fits starts.
 
 **Standing orders of the Coach (Issue #175).** Claude Code asks before an outward action (a merge, a push) unless the authorization is
@@ -1350,8 +1365,8 @@ update the labels», and waited. The `CLAUDE.md` block now has «Standing orders
 merging into staging (or the default branch when there is none) an Issue PR/MR that passed `/huddle-review`, `huddle land` and `huddle
 labels` right after, the PRs/MRs of `/huddle-update` and `/huddle-team`, and starting the watch with `/huddle-watch always` set need no
 confirmation. Only `/huddle-release` (staging to production) still waits for the Coach's word. And a Coach who works on an Issue (a team
-of one) does not stop after opening the PR/MR: `/huddle-play` runs `/huddle-review` on it right away, in a fresh worktree with the tests
-run again, and merges on all good. A Player who is not the Coach never merges.
+of one) does not stop after opening the PR/MR: `/huddle-play` runs `/huddle-review` on it right away, which trusts the run just recorded
+by the same rule (Issue #560), and merges on all good. A Player who is not the Coach never merges.
 
 **Heartbeats (Issue #181).** Only the session that started the watch or a wait knew it was running; if it hung, closed or lost its context,
 nobody could tell. Each round, `huddle queue --wait` writes `{ at, every }` to `huddle-watch-<repo id>.beat` next to the update cache (never in
@@ -1404,9 +1419,9 @@ PRs fell behind the base branch and were reviewed again after each update. Four 
   keeps a restarted watch from asking again. The Player's wait picks it up as any request. A `clean` or
   `unknown` item wakes the session as before (GitHub computes `mergeable` lazily, so `unknown` is never treated as a conflict).
 - **The Player brings the base in first.** `/huddle-play` merges `origin/<base>` before opening the PR/MR and before «Ready for review
-  again», and reports the test counts after that merge.
+  again», and reports the test counts after that merge, with the record of the run (`Tested head:` and `Tested base:`, Issue #560).
 - **A later round reads only what changed.** `/huddle-review` ends each review comment with `Reviewed head: <sha>`; on the next round it
-  reads the Player's answer to each item and `git diff <old>..<new>`, not the whole PR again. The tests still run in a fresh worktree.
+  reads the Player's answer to each item and `git diff <old>..<new>`, not the whole PR again. Which tests it runs is the rule of Issue #560 (§19).
 - **Test output is summarized.** The review keeps only the summary lines of the test output (the counts and the failures).
 
 ### The Player's watch (Issue #248)
