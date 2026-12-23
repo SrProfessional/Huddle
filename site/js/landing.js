@@ -2,66 +2,15 @@
 //
 // This script only adds motion. Every word on the page is already in the HTML, so with no JavaScript, with a
 // script that fails, or with prefers-reduced-motion: reduce, the page is a normal readable document: nothing is
-// pinned, nothing moves, nothing is typed. It writes no copy; it moves, fades and reveals what is already there.
+// pinned and nothing moves. It writes no copy; it moves, fades and reveals what is already there.
 //
 // Needs the globals gsap, ScrollTrigger and Lenis from site/vendor/ (loaded with defer before this module).
-// Only transform and opacity are animated (the typing is a transform too: a mask that slides off the text).
+// Only transform and opacity are animated.
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 const root = document.documentElement;
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => Array.from(scope.querySelectorAll(selector));
-
-// ---------- Copy button: works for everyone, with or without motion ----------
-
-function legacyCopy(text) {
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.top = '0';
-  area.style.left = '-9999px';
-  document.body.append(area);
-  area.select();
-  let done = false;
-  try { done = document.execCommand('copy'); } catch { done = false; }
-  area.remove();
-  return done;
-}
-
-function setupCopy() {
-  const button = $('[data-copy]');
-  const status = $('[data-status]');
-  if (!button || !status) return;
-  // The real text of the two commands, without the decorative "$ " prompt.
-  const text = $$('.tl')
-    .map((line) => Array.from(line.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(''))
-    .join('\n');
-  button.hidden = false;
-  let timer;
-  button.addEventListener('click', async () => {
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {
-      ok = legacyCopy(text);
-    }
-    status.textContent = '';
-    // Set the live region on the next frame so a second click is announced again.
-    requestAnimationFrame(() => {
-      if (ok) {
-        button.textContent = 'Copied';
-        status.textContent = 'Copied';
-      } else {
-        button.textContent = 'Could not copy';
-        status.textContent = 'Could not copy';
-      }
-    });
-    clearTimeout(timer);
-    timer = setTimeout(() => { button.textContent = 'Copy'; }, 2200);
-  });
-}
 
 // ---------- Motion ----------
 
@@ -345,20 +294,11 @@ function platformsScene(gsap, { phone }) {
   tl.from(same, { scale: 0.7, opacity: 0, duration: 0.6 }, 0.5);
 }
 
-// 7. Install: the terminal types its two commands when it comes into view. The text is already in the HTML; a mask
-// that sits on each line slides away from left to right, one character at a time.
+// 7. Install: the box with the prompt comes in. Its copy button is in js/copy.js.
 function installScene(gsap) {
-  const terminal = $('.terminal');
-  if (!terminal) return;
-  const lines = $$('.tl', terminal);
-  const masks = lines.map((line) => $('.tl-mask', line));
-  gsap.set(masks, { scaleX: 1 });
-  const tl = gsap.timeline({ paused: true });
-  lines.forEach((line, i) => {
-    const chars = Array.from(line.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join('').length;
-    tl.to(masks[i], { scaleX: 0, duration: chars * 0.032, ease: `steps(${chars})` }, i === 0 ? 0 : '>+=0.35');
-  });
-  window.ScrollTrigger.create({ trigger: terminal, start: 'top 80%', once: true, onEnter: () => tl.play() });
+  const box = $('#install .terminal');
+  if (!box) return;
+  gsap.from(box, { opacity: 0, y: 22, duration: 0.5, ease: 'power2.out', scrollTrigger: { trigger: box, start: 'top 88%', once: true } });
 }
 
 // 8. FAQ and the final call: simple reveals.
@@ -374,7 +314,6 @@ function faqScene(gsap, ScrollTrigger) {
   ScrollTrigger.refresh();
 }
 
-setupCopy();
 if (window.matchMedia(REDUCE).matches) {
   root.classList.add('is-static'); // nothing moves: the page is the plain document
 } else {

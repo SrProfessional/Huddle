@@ -39,70 +39,87 @@ Sessions carry out authorized steps and bring choices that need the creator back
 
 ## Install
 
-**Every Player installs Huddle once, on their own machine.** Committing a settings snippet to the repo does not do it
-for them (see [the settings snippet](#the-settings-snippet-is-a-helper)). You need:
+Copy this prompt. Paste it into Claude Code or Codex, opened in your project.
 
-- [Claude Code](https://claude.com/claude-code).
-- Node 22 or newer and `git`.
-- **GitHub:** the [`gh`](https://cli.github.com) CLI, logged in with `gh auth login`.
-  **GitLab:** the [`glab`](https://gitlab.com/gitlab-org/cli) CLI, logged in with `glab auth login`
+```text
+Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me. Do every step yourself and talk to me in my language. Ask me only what you cannot find out, one question at a time.
+
+1. Check git, Node 22 or newer, and gh (GitHub) or glab (GitLab). Tell me what is missing, then install it.
+2. If gh or glab is not signed in, start its browser sign-in and tell me what to click. Never ask me for a token or a password.
+3. Install the plugin for the tool you are:
+   Claude Code: claude plugin marketplace add SrProfessional/Huddle, then claude plugin install huddle@huddle
+   Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
+4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
+5. Run the plugin's huddle doctor and fix what you can.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
+
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md
+```
+
+Everyone does this once, on their own computer: the same prompt sets up a new project or joins a team that already uses
+Huddle. The AI leaves you only two things: signing in to GitHub or GitLab in your browser, and trusting Huddle's startup hook in Codex. It
+says what it will install before it installs it, and never asks for a token or a password.
+[site/install.md](site/install.md) has the details written for the AI: each system, each tool, GitLab and what to do when a step fails.
+
+<details>
+<summary><strong>Install by hand</strong></summary>
+
+You need Node 22 or newer, `git`, and one of these, signed in:
+
+- **GitHub:** the [`gh`](https://cli.github.com) CLI, with `gh auth login`.
+- **GitLab:** the [`glab`](https://gitlab.com/gitlab-org/cli) CLI, with `glab auth login`
   (add `--hostname gitlab.example.com` for a self-managed server).
 
-Install the plugin from its marketplace, once, then type `/reload-plugins` (if the Huddle skills do not show up, restart Claude Code). If you have the `claude` command (the CLI), run this in a terminal:
+**In Claude Code**, in a terminal, then type `/reload-plugins` in the open session (or restart Claude Code):
 
 ```text
 claude plugin marketplace add SrProfessional/Huddle
 claude plugin install huddle@huddle
 ```
 
-In the Claude Code CLI you can run the same as `/plugin` commands, then type `/reload-plugins` (or restart Claude Code):
+Inside the Claude Code CLI, `/plugin marketplace add SrProfessional/Huddle` and `/plugin install huddle@huddle` do the same. The
+VS Code extension puts no `claude` command in the terminal: type `/plugins`, add the marketplace
+`SrProfessional/Huddle` in the **Marketplaces** tab, and install `huddle` from the **Plugins** tab with **Install for this project**
+(not «Install for you»), once per clone.
 
-```text
-/plugin marketplace add SrProfessional/Huddle
-/plugin install huddle@huddle
-```
-
-If you use only the VS Code extension, it puts no `claude` command in the terminal: type `/plugins` instead, add the
-marketplace `SrProfessional/Huddle` in the **Marketplaces** tab, and install `huddle` from the **Plugins** tab with
-**Install for this project** (not «Install for you»). Each person does this once per clone. The same dialog updates it.
-
-### In OpenAI Codex (Players and the Coach)
-
-Anyone may work in [OpenAI Codex](https://developers.openai.com/codex) instead of Claude Code. The Coach can work in Codex too: the watch, the
-reviews and the releases; only design work needs Claude Code. In Codex, `$huddle-play` fills the Player's capacity in parallel (one subagent per Issue) and the Coach's watch reviews independent PRs in parallel. In Codex: same Issues, same rules (Huddle writes them
-into `AGENTS.md` too), same `huddle` command. A set-up repo has `.codex/config.toml`, which declares Huddle for Codex in that repo: on a new
-machine, trust the project when Codex asks and run `codex plugin marketplace upgrade huddle` once in the repo. Without that file, install once, from a terminal (the VS Code extension of Codex
-brings its own `codex`; if `codex` is not found, see [the team guide](docs/team-guide.md#a-mixed-team-claude-code-and-codex)):
+**In Codex**, in a terminal in the repo ([on a Mac, get the tools first](docs/team-guide.md#set-up-huddle-on-a-mac-with-codex)):
 
 ```text
 codex plugin marketplace add SrProfessional/Huddle
 codex plugin add huddle@huddle
 ```
 
-[Follow the Mac setup steps](docs/team-guide.md#set-up-huddle-on-a-mac-with-codex) to install the tools and trust the Huddle hook on macOS.
+Then trust the Huddle hook once. The Codex chat in VS Code has no `/hooks`: do it in terminal Codex, which uses the
+same configuration, and open a new chat. The [team guide has the steps](docs/team-guide.md#a-mixed-team-claude-code-and-codex), also for
+a `codex` command that is not found. Codex's sandbox has no network, so approve it when Codex asks to run `git push`, `gh`,
+`glab` or `huddle`.
 
-The Codex chat in VS Code has no `/hooks`. Open a terminal in the repo and trust the Huddle hook once in terminal Codex instead: it
-uses the same configuration. The [team guide has the steps](docs/team-guide.md#a-mixed-team-claude-code-and-codex). Then work on an
-Issue with `$huddle-play <n>`. Codex has no `/reload-plugins`: after installing or updating, open a new chat. Codex's sandbox has no
-network, so approve network access when Codex asks to run `git push`, `gh`, `glab` or `huddle`. `huddle doctor` shows a «codex» line.
+**Set up the repo**, once, with `/huddle-setup` (`$huddle-setup` in Codex): see the quickstarts for [GitHub](#quickstart-for-github) and
+[GitLab](#quickstart-for-gitlab). `huddle doctor` checks the result. To update later, see [Updating Huddle](docs/team-guide.md#updating-huddle).
 
-Adapted but not yet tried live in Codex: `/huddle-bug`, `/huddle-areas`, `/huddle-team`, playing several Issues in parallel, GitLab, and
-Codex on macOS. Design Issues and the review of a design PR stay in Claude Code (they need Claude Design).
+</details>
 
-In Codex the Coach's skills start with `$` too: `$huddle-setup`, `$huddle-issue`, `$huddle-review`, `$huddle-update`, `$huddle-watch`.
-**One watch per repo per machine.** Huddle keeps its watch marks in `~/.huddle` on that machine. If you use two
+### In OpenAI Codex (Players and the Coach)
+
+Anyone may work in [OpenAI Codex](https://developers.openai.com/codex) instead of Claude Code, with the same Issues, the same rules (Huddle
+writes them into `AGENTS.md` too) and the same `huddle` command. The Coach can work in Codex too: the watch, the reviews and the releases.
+The skills start with `$` there: `$huddle-play <n>`, `$huddle-watch`. In Codex, `$huddle-play` fills the Player's capacity in parallel
+(one subagent per Issue) and the Coach's watch reviews independent PRs in parallel.
+
+Design Issues and the review of a design PR stay in Claude Code (they need Claude Design). Not yet tried live in Codex: `/huddle-bug`,
+`/huddle-areas`, `/huddle-team`, playing several Issues in parallel, and GitLab.
+
+**One watch per repo per machine**, whatever the tool. Huddle keeps its watch marks in `~/.huddle` on that machine: a second session
+reports where the watch is running, and asks «Take over?» if its owner goes quiet while it reviews. If you use two
 computers as Coach, keep the watch on one at a time. Run `$huddle-watch off` in Codex (or `/huddle-watch off` in Claude
 Code) on the first computer before starting the watch on the other. Players may work on both computers.
-On the same machine, the first session that turns the watch on reviews and merges. A second session reports where the watch is
-running. If the owner goes quiet while it reviews, running
-`$huddle-watch` in Codex (or `/huddle-watch` in Claude Code) in another session asks «Take over?».
 
 ### The settings snippet is a helper
 
 `/huddle-setup` also writes this into the project's `.claude/settings.json`. It enables the plugin for the project and,
-in the CLI, registers the marketplace silently, only after the trust dialog of that folder itself. It does not install
-anything for a Player who has not done the step above: when a parent folder is already trusted there is no dialog and
-the marketplace key is not used, and it is not documented for the VS Code extension. Keep it as a helper, not as the way in.
+in the CLI, registers the marketplace silently, only after the trust dialog of that folder itself. It installs nothing: when a
+parent folder is already trusted there is no dialog and the marketplace key is not used, and it is not documented for the VS Code
+extension. Every person still installs Huddle once.
 
 ```json
 {
@@ -118,10 +135,8 @@ the marketplace key is not used, and it is not documented for the VS Code extens
 ```
 
 In this guide `huddle <command>` is the CLI. Inside a session, the skills run it for you. Outside a session, run it from
-the plugin's folder, for example `node <plugin folder>/bin/huddle <command>`.
-
-Huddle has no runtime dependencies, so there is nothing to `npm install`. Every Player of the team installs the plugin
-(and logs in to `gh` or `glab`) once. `huddle doctor` has a «plugin» check that tells you if it runs from an installed plugin. To update it later, see [Updating Huddle](docs/team-guide.md#updating-huddle).
+the plugin's folder, for example `node <plugin folder>/bin/huddle <command>`. Huddle has no runtime dependencies, so there is nothing to
+`npm install`.
 
 To work on Huddle itself, clone it and load your clone instead of the marketplace copy:
 
@@ -132,7 +147,7 @@ claude --plugin-dir ./Huddle
 
 ## Quickstart for GitHub
 
-About five minutes, in the repo you want to run with Huddle. You are the Coach.
+The [install prompt](#install) does steps 1 to 5 for you. By hand they take about five minutes, in the repo you want to run with Huddle. You are the Coach.
 
 1. Open Claude Code in the repo with the plugin loaded (see [Install](#install)) and create a branch:
    `git switch -c huddle-setup`.
@@ -150,7 +165,7 @@ Next: [the first day](docs/first-day.md).
 
 ## Quickstart for GitLab
 
-The same five minutes. With no cloud labels job (the default) there is nothing extra to do on GitLab.
+The [install prompt](#install) does this for you too. By hand it is the same five minutes: with no cloud labels job (the default) there is nothing extra to do on GitLab.
 
 1. Open Claude Code in the project with the plugin loaded and create a branch: `git switch -c huddle-setup`.
 2. Run `/huddle-setup`. Answer `gitlab`, the host (empty for gitlab.com, or for example `gitlab.example.com`), the project

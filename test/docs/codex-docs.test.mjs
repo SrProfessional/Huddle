@@ -47,7 +47,7 @@ test('the README and the team guide list what is adapted but not yet tried live 
   for (const f of ['README.md', 'docs/team-guide.md']) {
     const t = flat(f);
     assert.match(t, /not yet tried live in Codex/i, f);
-    for (const w of ['/huddle-bug', '/huddle-areas', '/huddle-team', 'GitLab', 'macOS']) assert.ok(t.includes(w), `${f}: ${w}`);
+    for (const w of ['/huddle-bug', '/huddle-areas', '/huddle-team', 'GitLab']) assert.ok(t.includes(w), `${f}: ${w}`);
   }
 });
 
@@ -84,13 +84,12 @@ test('the home page shows $huddle-setup for Codex next to /huddle-setup', () => 
   assert.match(t, /\$huddle-setup/);
 });
 
-test('the get-started page shows $huddle-setup and $huddle-issue for Codex, and signposts language, one watch and the tested scope', () => {
+test('the get-started page shows $huddle-setup and $huddle-issue for Codex, and signposts language and one watch', () => {
   const r = raw('site/get-started/index.html');
   const t = flat('site/get-started/index.html');
   for (const c of ['/huddle-setup', '$huddle-setup', '/huddle-issue', '$huddle-issue']) assert.ok(t.includes(c), c);
   assert.match(t, /in (their|your) language/i);
   assert.match(t, /one watch per repo/i);
-  assert.match(t, /not yet tried live in Codex/i);
   assert.match(r, /<h3 id="codex">In OpenAI Codex<\/h3>/);
   assert.match(r, /href="https:\/\/github\.com\/SrProfessional\/Huddle\/blob\/main\/docs\/team-guide\.md#a-mixed-team-claude-code-and-codex"/);
 });

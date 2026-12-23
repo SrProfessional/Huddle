@@ -58,11 +58,14 @@ export function enhance(doc, win) {
   }
 
   // Open the panes around the element with this id (a pane, or a heading inside one). Returns the innermost pane
-  // opened, or null when the id is not inside any pane.
+  // opened, or null when the id is not inside any pane. A closed <details> around it opens too (Issue #567).
   function open(id) {
     let node = id ? doc.getElementById(id) : null;
     const chain = [];
-    for (; node; node = node.parentNode) if (paneInfo(node)) chain.unshift(node);
+    for (; node; node = node.parentNode) {
+      if (node.tagName === 'DETAILS') node.open = true;
+      if (paneInfo(node)) chain.unshift(node);
+    }
     for (const p of chain) {
       const info = paneInfo(p);
       show(info, info.panes.indexOf(p), false);
