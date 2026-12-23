@@ -979,3 +979,37 @@ test('real git: a finished worktree inside a finished one goes, and the outer on
     assert.equal(git(app, 'worktree', 'list').split('\n').length, 1);
   }
 }));
+
+test('real git: a finished worktree with submodules is kept whole, with the reason: git would refuse it after its packages were deleted (Issue #586)', () => localRepo(async ({ tmp, app, git, put, make, clean, line }) => {
+  const lib = path.join(tmp, 'lib');
+  fs.mkdirSync(lib);
+  git(lib, 'init', '-b', 'main'); put(lib, 'lib.txt', 'lib'); git(lib, 'add', '-A'); git(lib, 'commit', '-m', 'lib');
+  const add = (dir) => git(dir, '-c', 'protocol.file.allow=always', 'submodule', 'add', lib, 'vendor/lib');
+  const filled = path.join(app, '.claude', 'worktrees', 'filled');
+  git(app, 'worktree', 'add', filled, '-b', 'filled', 'main');
+  add(filled);
+  git(filled, 'commit', '-m', 'submodule');
+  git(app, 'merge', '--no-ff', '-m', 'merge filled', 'filled'); git(app, 'push', 'origin', 'main');
+  const empty = make('empty'); // it has the submodule of the base, never filled here: git does remove it
+  const gone = make('gone');
+  git(gone, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init');
+  git(gone, 'rm', '-q', 'vendor/lib'); git(gone, 'commit', '-m', 'no submodule'); // git keeps its copy in the folder's own git folder, and still refuses
+  git(app, 'merge', '--no-ff', '-m', 'merge gone', 'gone'); git(app, 'push', 'origin', 'main');
+  const plain = make('plain');
+  for (const dir of [filled, empty, gone, plain]) put(dir, 'node_modules/dep/index.js', 'x');
+  for (const args of [['clean', '--dry-run'], ['clean']]) {
+    const text = await clean(72, { args });
+    assert.match(line(gone), /it has submodules, and git does not remove a worktree with those/, text);
+    // Not one that `make` made, so its last touch is of now.
+    assert.match(line(filled), /touched less than 24 hours ago/);
+  }
+  const t = new Date(Date.now() - 72 * 60 * MINUTE);
+  fs.utimesSync(path.join(git(filled, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD'), t, t);
+  await clean(72);
+  assert.match(line(filled), /it has submodules/);
+  for (const dir of [filled, gone]) {
+    assert.ok(fs.existsSync(path.join(dir, 'node_modules/dep/index.js')), `${dir} is whole`);
+    assert.equal(spawnSync('git', ['worktree', 'remove', dir], { cwd: app }).status, 128, 'git does refuse it');
+  }
+  for (const dir of [empty, plain]) assert.ok(!fs.existsSync(dir), `${dir} goes`);
+}));
