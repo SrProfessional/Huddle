@@ -105,7 +105,7 @@ test('with no watch of the required harness nobody is woken, and next and status
 
 test('an Issue that does not fit the running harnesses takes no room from one that does', async () => {
   const m = machine((w) => { add(w, 10, { harnesses: ['Codex'], effort: 3 }); add(w, 11, { effort: 3 }); });
-  m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), capacity: 3 }));
+  limit(m, 1);
   const claude = await m.session('claude');
   claude.watch();
   assert.deepEqual(starts(await claude.next()), [11]);
@@ -134,6 +134,7 @@ test('both watches never report the same start or resume in the same round', asy
   });
   const claude = await m.session('claude');
   const codex = await m.session('codex');
+  limit(m, 5);
   claude.ranSince(T0 - 10 * MIN);
   codex.watch(T0 - MIN);
   const a = await claude.round();
@@ -187,15 +188,15 @@ test('labels --started remembers the harness that builds the Issue, also after a
   assert.equal(JSON.parse(codex.ctx.readFile(labelsFiles(codex.ctx).builders))['40'].tool, 'codex');
 });
 
-test('the capacity is one total for the Player, shared by both', async () => {
+test('the limit is one total for the Player, shared by both', async () => {
   const m = machine((w) => { add(w, 50, { effort: 3, labels: ['in progress'] }); add(w, 51, { effort: 3, harnesses: ['Codex'] }); });
-  m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), capacity: 5 }));
+  limit(m, 1);
   const codex = await m.session('codex');
   codex.watch();
   const r = await codex.next();
-  assert.equal(r.used, 3);
+  assert.equal(r.used, 1);
   assert.deepEqual(r.start, []);
-  assert.match(r.wait.find((w) => w.issue === 51).why, /no room/);
+  assert.match(r.wait.find((w) => w.issue === 51).why, /waits only for room/);
 });
 
 test('status shows one «player watch» line per harness, and --wait-off stops only the watch of the harness that runs it', async () => {
@@ -294,12 +295,12 @@ test('the same holds for a resume, and neither a run with no session id nor one 
 });
 
 // Issue #505: the timing cases between the two watches.
-const capacity = (m, points) => m.base.ctx.writeFile('/repo/huddle.json', JSON.stringify({ ...JSON.parse(m.base.huddleJson()), capacity: points }));
+const limit = (m, n) => m.base.ctx.writeFile('/home/.huddle/limit.json', JSON.stringify({ limit: n })); // Issue #569: the person's number, no longer in huddle.json
 
-test('with a Claude Code watch on and a Codex chat with no watch yet, the two next runs never offer more than the capacity (#505)', async () => {
+test('with a Claude Code watch on and a Codex chat with no watch yet, the two next runs never offer more than the limit (#505)', async () => {
   for (const order of [['claude', 'codex'], ['codex', 'claude']]) {
     const m = machine((w) => { add(w, 10, { harnesses: ['Codex'], effort: 3 }); add(w, 20, { effort: 3 }); });
-    capacity(m, 3);
+    limit(m, 1);
     const s = { claude: await m.session('claude'), codex: await m.session('codex') };
     s.claude.watch(T0 - 10 * MIN);
     const offered = [];

@@ -34,16 +34,16 @@ test('schedule: a parked Issue uses no points; it holds its files only when it s
   const live = { number: 6, body: eff(2, ['b.mjs']) };
   const cand = (n, f) => ({ number: n, body: eff(3, [f]) });
   const free = schedule({ active: [parked(false), live], candidates: [cand(10, 'a.mjs')], capacity: 5 });
-  assert.equal(free.used, 5, '#6 (2) and #10 (3): the parked one adds nothing');
+  assert.equal(free.used, 2, '#6 and #10: the parked one adds nothing');
   assert.deepEqual(free.start.map((i) => i.number), [10], 'no branch: its file does not hold and its points are free');
   const held = schedule({ active: [parked(true), live], candidates: [cand(10, 'a.mjs')], capacity: 5 });
-  assert.equal(held.used, 2, 'still no points');
+  assert.equal(held.used, 1, 'still no room');
   assert.deepEqual(held.start, []);
   assert.equal(held.wait[0].why, 'shares a.mjs with #5, which is paused: it waits until that one is done');
 });
 
-test('schedule: the «points in use» messages read the total the caller gives, so they read the same as the total', () => {
-  const r = schedule({ active: [{ number: 1, body: eff(2, ['a']) }], candidates: [{ number: 2, body: eff(2, ['b']) }, { number: 3, body: eff(2, ['c']) }], capacity: 5, total: 8 });
+test('schedule: a wait for room says the limit and how to change it', () => {
+  const r = schedule({ active: [{ number: 1, body: eff(2, ['a']) }], candidates: [{ number: 2, body: eff(2, ['b']) }, { number: 3, body: eff(2, ['c']) }], limit: 2 });
   assert.deepEqual(r.start.map((i) => i.number), [2]);
-  assert.equal(r.wait[0].why, 'no room: 8 of 5 points in use, it needs 2');
+  assert.equal(r.wait[0].why, 'waits only for room: up to 2 at once here (to change it: huddle limit <n>)');
 });

@@ -61,31 +61,31 @@ for (const gitlab of [false, true]) {
     const r = await next(h);
     assert.equal(r.used, 1, 'only #6 (this machine) counts; #5 runs on the mac-mini');
     assert.deepEqual(r.elsewhere.map((e) => [e.issue, e.machine]), [[5, 'mac-mini']]);
-    assert.deepEqual(r.start.map((s) => s.issue), [10], '#10 (3 points) fits next to #6 (1): 4 of 5');
+    assert.deepEqual(r.start.map((s) => s.issue), [10], '#10 fits next to #6: 2 of 2');
     const why = Object.fromEntries(r.wait.map((x) => [x.issue, x.why]));
     assert.equal(why[12], 'shares api/a.mjs with #5, last recorded on mac-mini (activity unverified)');
     assert.match(why[13], /shares api\/b\.mjs with #6/);
     assert.ok(!r.start.some((s) => s.issue === 5 || s.issue === 12));
     h.out.length = 0;
     await run(['next'], h.ctx);
-    assert.match(h.text(), /Capacity: 5 points, 1 in use/);
+    assert.match(h.text(), /Limit: 2 at once on this computer \(the recommended number\), 1 in use/);
     assert.match(h.text(), /machine records: #5 \(last recorded machine: mac-mini; activity unverified\)/);
   });
 }
 
 test('with no claim, or a claim by this machine, the result is the same as today', async () => {
   const none = await next(mk());
-  assert.equal(none.used, 3, '#5 and #6 both count when no claim says otherwise');
+  assert.equal(none.used, 2, '#5 and #6 both count when no claim says otherwise');
   assert.deepEqual(none.elsewhere, []);
-  assert.deepEqual(none.start, [], '#10 needs 3 and only 2 are free');
+  assert.deepEqual(none.start, [], '2 of 2: no room for #10');
   const mine = await next(mk({ claims: claim(5, 'me-id', 'ana-pc', '2026-11-22T10:00:00Z', 501) }));
-  assert.equal(mine.used, 3);
+  assert.equal(mine.used, 2);
   assert.deepEqual(mine.elsewhere, []);
 });
 
 test('the newest claim wins', async () => {
   const r = await next(mk({ claims: (w) => { claim(5, 'other-id', 'mac-mini', '2026-11-22T10:00:00Z', 501)(w); claim(5, 'me-id', 'ana-pc', '2026-11-22T11:00:00Z', 502)(w); } }));
-  assert.equal(r.used, 3, 'the later claim moved #5 back here');
+  assert.equal(r.used, 2, 'the later claim moved #5 back here');
   assert.deepEqual(r.elsewhere, []);
 });
 

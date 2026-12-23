@@ -91,7 +91,7 @@ test('a number that cannot be saved is said, never shown as set', async () => {
   const ctx = { root: '/repo', sharedDir: '/home/.huddle', hardware: () => ({ cores: 4, memory: 0 }), readFile: () => null, replaceFile: () => { throw new Error('disk full'); }, out: (s) => out.push(s), err: (s) => err.push(s) };
   assert.equal(await run(['limit', '3'], ctx), 1);
   assert.deepEqual(out, []);
-  assert.match(err.join('\n'), /huddle limit: disk full/);
+  assert.match(err.join('\n'), /^huddle limit: your choice could not be saved .*Nothing changed\.$/);
 });
 
 // --- real files, in a temporary home ----------------------------------------------------------------------------------------------------
