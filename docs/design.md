@@ -457,7 +457,8 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
 **The command.** `huddle clean [--dry-run] [--no-fetch] [--quiet]`. It lists the worktrees with
 `git worktree list --porcelain` and removes the ones that pass **every** check below. For each candidate it prints
 `removed <path>` or `kept <path>: <reason>`. `--dry-run` reports candidates as `would remove` and changes nothing;
-`--quiet` prints nothing (the hook). Worktree and temporary-folder cleanup only need Git and Node's file system APIs.
+`--quiet` prints nothing (the hook). Worktree and temporary-folder cleanup only need Git and Node's file system APIs; the
+platform is asked, best effort, only for «The worktree goes with the merge» below.
 
 **What it removes.** A worktree is removed only when all of these hold; one failed check keeps it:
 
@@ -465,7 +466,10 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
    `~/.codex/worktrees/`, including Codex's nested repository checkout). The main worktree is the first entry of
    `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
    its path within or outside that directory is kept.
-2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare.
+2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare. No other registered
+   worktree of the repo is inside it (by real path) while that one's folder still exists: deleting the outer folder would delete
+   the inner one with its uncommitted work, and neither `git status` nor `git worktree remove` sees it, because `.claude/worktrees/`
+   is ignored. A session that makes a worktree by its relative path while still inside another one gets exactly that.
 3. It has no uncommitted work: `git status --porcelain` is empty. For Codex, ignored local files also keep a worktree,
    except an ignored root `node_modules` directory. The Claude Code policy for ignored files is unchanged.
 4. Everything in it is merged: its HEAD commit is an ancestor of the default branch (`git merge-base --is-ancestor`). That
@@ -474,6 +478,27 @@ Asked by the Coach on 2026-11-11 (Issue #76). Every Issue's session works in its
    worktree stays: the rule errs toward keeping.
 5. It has not been touched for 24 hours (modification time of its HEAD reflog, `<git-dir>/logs/HEAD`). A branch just created
    from `main` is also an ancestor of `main` and clean; it must not go while a session starts on it.
+
+**The worktree goes with the merge (Issue #566).** Checks 4 and 5 are replaced, so there is no 24-hour wait, when all of this holds:
+
+- the worktree is on a branch (not detached, and not the default or staging branch), and the newest PR/MR from that branch merged
+  into the base has **exactly the worktree's HEAD** as its head. So a new branch with no commit and a head that moved after the merge
+  do not count, and a squash merge does. `clean` reads the 100 newest merged PRs/MRs in one call, only when a clean worktree
+  could go this way, and then the head of each one that matches;
+- checks 1 to 3 hold: nothing uncommitted or untracked. Ignored files do not count, except in a Codex worktree, where check 3 still
+  keeps them;
+- **no live session works in it**: it is not locked, no running `huddle wait` waits for the Issue its PR/MR closes, and neither the worktree
+  (its HEAD reflog) nor the Issue's worker mark (§24) shows a sign of work in the last 15 minutes (signs older than the computer's last start do not count). The session
+  that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does.
+
+In any other case, also when the platform cannot be read or with `--no-fetch`, the five checks above decide, the 24 hours included. The checks
+run again right before each deletion, on a fresh list of all the worktrees. `git status` runs without git's optional index lock, so looking at a worktree never makes a
+commit there fail. After the merge, the session that worked the Issue leaves the worktree and runs `clean` from the main checkout, and so does the
+Coach's after `huddle land`.
+
+**How much space it gave back.** Each `removed` line and the last line say it («1 removed, 2 kept. Gave back about 420 MB.»), and the
+session repeats it in one line at the end of the Issue. The size is read with Node before deleting; a file with another hard link outside the folder
+(a shared package store) counts as nothing. `--quiet` does not measure.
 
 **Fetch.** Before judging it runs `git fetch origin --quiet` once, best effort and limited to 20 s, because a merge on the
 platform is only visible after a fetch. A failure (offline) is not an error: it judges with what it has. `--no-fetch` skips it.
@@ -484,11 +509,20 @@ second guard); then `git worktree prune`. Tracked `node_modules` files are left 
 `kept <path>: could not remove: <first line>` and the run goes on. The local branch is **not** deleted.
 
 **Temporary folders.** Use `huddle clean --temp-dir` for disposable Huddle scratch work. It creates a private folder in the
-OS temp directory with a `huddle-tmp-<repo id>-` prefix and a matching `.huddle-temp` ownership marker. The ID comes
+OS temp directory with a short name, `hd-<first 6 characters of the repo id>-<6 random>`, and a `.huddle-temp` ownership marker with the
+whole ID (`huddle-tmp-<repo id>-`, which was also the name before Issue #566: those folders are still cleaned). The ID comes
 from the canonical main checkout, so another worktree in the same repo can recognize it. Pass the exact returned path to
 `huddle clean --remove-temp-dir <path>` when finished. Automatic cleanup checks both the prefix and marker and keeps recent
 folders, including ones with nested entries changed in the last 24 hours. It keeps the current directory, linked folders,
-unreadable entries, embedded Git checkouts, and folders without valid ownership. Other programs' temporary folders are untouched.
+unreadable entries, embedded Git checkouts, and folders without valid ownership. Other programs' temporary folders are untouched:
+`huddle clean` never deletes a folder in the system's temporary folder that Huddle did not create.
+
+**Test leftovers go with the run (Issue #566).** The Player and the Coach run a project's tests with `TMPDIR` (`TMP` and `TEMP` on
+Windows) pointing at a folder from `huddle clean --temp-dir --tests`, and remove it when the run ends, also when it failed or was stopped; the
+command is in `huddle-verify`. `--tests` ends the marker with `tests`: the Git repos in such a folder were made by the tests, so they do not keep
+it, but a registered worktree of this repo inside always does. A folder left by a killed run goes with the automatic cleanup after 24 hours.
+The name is short because macOS allows 104 bytes for the path of a socket, and its temporary folder already takes about 57. When a project's tests cannot
+work there, they run as before and the session says so once.
 
 **Automatic.** The SessionStart hook starts `huddle clean --quiet` as a detached process (`detached`, `stdio: 'ignore'`,
 `windowsHide: true`, `unref()`), so a slow delete never delays or breaks the start of a session, and the hook's output does not
