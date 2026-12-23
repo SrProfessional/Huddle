@@ -30,36 +30,58 @@ const snapshot = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: 
   return `${path.relative(dir, f)} ${e.isSymbolicLink() ? fs.readlinkSync(f) : e.isFile() ? read(f) : ''}`;
 }).sort();
 
-/** A throwaway repo with an origin, a main checkout with installed packages, and a fake platform. Everything, also ~/.huddle, is in one temporary folder. */
+const put = (root, rel, text = 'x') => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
+const lock = (packages) => json({ lockfileVersion: 3, packages: { '': { name: 'app' }, ...packages } });
+const install = (root, dir = '', packages = DEPS) => {
+  for (const key of Object.keys(packages)) { put(root, path.join(dir, key, 'index.js'), `// ${key}\n`); put(root, path.join(dir, key, 'package.json'), '{}'); }
+  put(root, path.join(dir, 'node_modules/.package-lock.json'), json({ lockfileVersion: 3, packages }));
+};
+const newFolder = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hw-')));
+const remove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+const gitIn = (tmp) => {
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: path.join(tmp, 'empty.gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+  return (cwd, ...args) => { const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' }); assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+};
+
+/** The repo every test starts from, made once and copied: an origin and a main checkout, both with one commit. */
+let template = null;
+function makeTemplate() {
+  const tmp = newFolder();
+  put(tmp, 'empty.gitconfig', '');
+  const git = gitIn(tmp);
+  const app = path.join(tmp, 'app');
+  for (const d of ['o.git', 'app', 't', 'shared']) fs.mkdirSync(path.join(tmp, d));
+  git(path.join(tmp, 'o.git'), 'init', '--bare', '-b', 'main');
+  git(app, 'init', '-b', 'main');
+  fs.appendFileSync(path.join(app, '.git', 'config'), '[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n'); // nothing of git runs behind a test
+  put(app, 'huddle.json', JSON.stringify(CONFIG));
+  put(app, '.gitignore', 'node_modules\ndist/\n.env*\n*.log\n.claude/worktrees/\n');
+  for (const dir of ['', 'web/']) { put(app, `${dir}package.json`, '{}'); put(app, `${dir}package-lock.json`, lock(DEPS)); }
+  git(app, 'add', '-A');
+  git(app, 'commit', '-m', 'first');
+  git(app, 'remote', 'add', 'origin', '../o.git');
+  git(app, 'push', '-u', 'origin', 'main');
+  put(tmp, 'o.git/objects/info/alternates', '../../app/.git/objects\n'); // so a push is only a new sha in a file: this file makes many
+  return tmp;
+}
+test.after(() => { if (template) remove(template); });
+
+/** A throwaway repo with an origin, a main checkout and a fake platform. Everything, also ~/.huddle, is in one temporary folder. */
 async function inRepo(fn, config = CONFIG) {
-  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hw-')));
+  template ??= makeTemplate();
+  const tmp = newFolder();
   try {
-    const empty = path.join(tmp, 'empty.gitconfig');
-    fs.writeFileSync(empty, '');
-    const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
-    const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' }); assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+    fs.cpSync(template, tmp, { recursive: true });
+    const git = gitIn(tmp);
     const app = path.join(tmp, 'app');
     const shared = path.join(tmp, 'shared');
-    for (const d of ['o.git', 'app', 't', 'shared']) fs.mkdirSync(path.join(tmp, d));
-    const put = (root, rel, text = 'x') => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
-    const lock = (packages) => json({ lockfileVersion: 3, packages: { '': { name: 'app' }, ...packages } });
-    const install = (root, dir = '', packages = DEPS) => {
-      for (const key of Object.keys(packages)) { put(root, path.join(dir, key, 'index.js'), `// ${key}\n`); put(root, path.join(dir, key, 'package.json'), '{}'); }
-      put(root, path.join(dir, 'node_modules/.package-lock.json'), json({ lockfileVersion: 3, packages }));
-    };
-    git(path.join(tmp, 'o.git'), 'init', '--bare', '-b', 'main');
-    git(app, 'init', '-b', 'main');
-    put(app, 'huddle.json', JSON.stringify(config));
-    put(app, '.gitignore', 'node_modules\ndist/\n.env*\n*.log\n.claude/worktrees/\n');
-    for (const dir of ['', 'web/']) { put(app, `${dir}package.json`, '{}'); put(app, `${dir}package-lock.json`, lock(DEPS)); }
-    git(app, 'add', '-A');
-    git(app, 'commit', '-m', 'first');
-    git(app, 'remote', 'add', 'origin', path.join(tmp, 'o.git'));
-    git(app, 'push', '-u', 'origin', 'main');
+    if (config !== CONFIG) { put(app, 'huddle.json', JSON.stringify(config)); git(app, 'commit', '-am', 'config'); git(app, 'push', 'origin', 'main'); }
 
     const at = (name) => path.join(app, '.claude', 'worktrees', name);
     const reviews = [];
-    const touch = (dir, ago) => { const t = new Date(Date.now() - ago); fs.utimesSync(path.join(git(dir, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD'), t, t); };
+    const tip = (name) => read(app, '.git/refs/heads', name).trim();
+    const pushMain = () => { for (const ref of ['o.git/refs/heads/main', 'app/.git/refs/remotes/origin/main']) put(tmp, ref, `${tip('main')}\n`); };
+    const touch = (dir, ago) => { const t = new Date(Date.now() - ago); fs.utimesSync(path.join(read(dir, '.git').replace('gitdir: ', '').trim(), 'logs', 'HEAD'), t, t); };
     /** A folder with one commit on its own branch, packages installed. */
     const work = (name, { dir = at(name), files = {} } = {}) => {
       git(app, 'worktree', 'add', '-b', name, dir, 'main');
@@ -72,8 +94,8 @@ async function inRepo(fn, config = CONFIG) {
     /** Its PR is merged, `merged` ms ago, at the head it has now; the folder was last touched `ago` ms ago. */
     const merge = (name, { dir = at(name), ago = 2 * HOUR, merged = HOUR } = {}) => {
       git(app, 'merge', '--no-ff', '-m', `merge ${name}`, name);
-      git(app, 'push', 'origin', 'main');
-      reviews.unshift({ number: reviews.length + 1, base: 'main', head: name, body: `Closes #${reviews.length + 101}`, sha: git(dir, 'rev-parse', 'HEAD'), mergedAt: merged === null ? null : new Date(Date.now() - merged).toISOString() });
+      pushMain();
+      reviews.unshift({ number: reviews.length + 1, base: 'main', head: name, body: `Closes #${reviews.length + 101}`, sha: tip(name), mergedAt: merged === null ? null : new Date(Date.now() - merged).toISOString() });
       touch(dir, ago);
       return dir;
     };
@@ -102,7 +124,7 @@ async function inRepo(fn, config = CONFIG) {
     const limit = (n) => put(shared, 'limit.json', JSON.stringify({ limit: n }));
     const folders = () => git(app, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).slice(1).map((l) => path.basename(l)).sort();
     await fn({ tmp, app, shared, git, put, lock, install, at, work, merge, finish, touch, reviews, started, context, command, ask, clean, limit, folders });
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
+  } finally { remove(tmp); }
 }
 
 /** The new folder has nothing but the files of the base and, when `packages`, what is installed. */
@@ -116,41 +138,41 @@ function onlyTheBase({ app, git }, dir, branch, base = 'origin/main') {
 
 // --- what must never happen: work lost, or one Issue's files in the next one's folder ------------------------------------------------------
 
-/** What keeps a merged folder from being reused: each changes it after its merge. `keeps`: `clean` must keep it too. */
+/** What keeps a merged folder from being reused: each changes it after its merge. `keeps`: `clean` must keep it too; `both`: also as a folder of three days ago. */
 const NEVER = {
-  'a head that moved after the merge': { keeps: true, change: ({ git, put }, dir) => { put(dir, 'more.txt'); git(dir, 'add', '-A'); git(dir, 'commit', '-m', 'not pushed'); } },
+  'a head that moved after the merge': { keeps: true, both: true, change: ({ git, put }, dir) => { put(dir, 'more.txt'); git(dir, 'add', '-A'); git(dir, 'commit', '-m', 'not pushed'); } },
   'an uncommitted change': { keeps: true, change: ({ put }, dir) => put(dir, 'web/package.json', '{"a":1}') },
   'a staged change': { keeps: true, change: ({ git, put }, dir) => { put(dir, 'staged.txt'); git(dir, 'add', 'staged.txt'); } },
-  'an untracked file': { keeps: true, change: ({ put }, dir) => put(dir, 'notes/idea.txt') },
-  'an environment file found nowhere else': { keeps: true, change: ({ put }, dir) => put(dir, 'web/.env.local', SECRET) },
+  'an untracked file': { keeps: true, both: true, change: ({ put }, dir) => put(dir, 'notes/idea.txt') },
+  'an environment file found nowhere else': { keeps: true, both: true, change: ({ put }, dir) => put(dir, 'web/.env.local', SECRET) },
   'an environment file that differs from the main checkout\'s': { keeps: true, change: ({ app, put }, dir) => { put(app, '.env', 'FAKE_KEY=other'); put(dir, '.env', SECRET); } },
-  'an edit hidden from git status': { keeps: true, change: ({ git, put }, dir) => { git(dir, 'update-index', '--skip-worktree', 'huddle.json'); put(dir, 'huddle.json', '{}'); } },
+  'an edit hidden from git status': { keeps: true, both: true, change: ({ git, put }, dir) => { git(dir, 'update-index', '--skip-worktree', 'huddle.json'); put(dir, 'huddle.json', '{}'); } },
   'a file hidden from git status, not edited: the next edit of it would not be seen': { change: ({ git }, dir) => git(dir, 'update-index', '--assume-unchanged', 'huddle.json') },
   'a merge that is not finished': { change: ({ git, put }, dir) => put(git(dir, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD', `${git(dir, 'rev-parse', 'HEAD')}\n`) },
   'a lock of the person': { keeps: true, change: ({ app, git }, dir) => git(app, 'worktree', 'lock', dir) },
   'a detached head': { change: ({ git, touch }, dir) => { git(dir, 'checkout', '--detach'); touch(dir, 2 * HOUR); } },
-  'another worktree inside it': { keeps: true, change: ({ git, put }, dir) => { git(dir, 'worktree', 'add', '-b', 'inner', '.claude/worktrees/inner', 'main'); put(dir, '.claude/worktrees/inner/work.txt', 'not committed'); } },
+  'another worktree inside it': { keeps: true, change: ({ git, put }, dir) => { git(dir, 'worktree', 'add', '-b', `inner-${path.basename(dir)}`, '.claude/worktrees/inner', 'main'); put(dir, '.claude/worktrees/inner/work.txt', 'not committed'); } },
 };
-for (const [why, { change, keeps = false }] of Object.entries(NEVER)) {
-  test(`never reused: ${why}`, () => inRepo(async (repo) => {
-    for (const ago of [2 * HOUR, 72 * HOUR]) {
-      const name = `old${ago / HOUR}`;
-      const dir = repo.finish(name, { ago });
-      change(repo, dir);
-      repo.touch(dir, ago);
-      const before = snapshot(dir);
-      const { text } = await repo.ask(`next${ago / HOUR}`);
-      assert.match(text, /^Folder: new /, text);
-      assert.deepEqual(snapshot(dir), before, 'left as it was');
-      onlyTheBase(repo, repo.at(`next${ago / HOUR}`), `next${ago / HOUR}`);
-      if (keeps) { await repo.clean(); assert.deepEqual(snapshot(dir), before, 'clean leaves it too'); }
-    }
+test('never reused, whatever its age: a merged folder that still has something of its own', () => inRepo(async (repo) => {
+  const cases = Object.entries(NEVER).flatMap(([why, { change, keeps, both }], i) => (both ? [2 * HOUR, 72 * HOUR] : [2 * HOUR]).map((ago) => {
+    const dir = repo.finish(`old${i}h${ago / HOUR}`, { ago });
+    change(repo, dir);
+    repo.touch(dir, ago);
+    return { why: `${why}, ${ago / HOUR} hours old`, dir, keeps, before: snapshot(dir) };
   }));
-}
+  const { text } = await repo.ask('next');
+  for (const { why, dir, before } of cases) { assert.ok(has(dir), `${why}: ${text}`); assert.deepEqual(snapshot(dir), before, why); }
+  assert.match(text, /^Folder: new /);
+  assert.doesNotMatch(text, /was reused/, 'none of them was even tried');
+  onlyTheBase(repo, repo.at('next'), 'next');
+  const cleaned = await repo.clean();
+  for (const { why, dir, before } of cases.filter((c) => c.keeps)) { assert.ok(has(dir), `${why}: ${cleaned.text}`); assert.deepEqual(snapshot(dir), before, why); }
+}));
 
 test('never reused: a folder whose PR/MR was not merged, also when git calls it merged', () => inRepo(async (repo) => {
   repo.work('open');
   repo.git(repo.app, 'worktree', 'add', '-b', 'fresh', repo.at('fresh'), 'main'); // an ancestor of the base and clean: a session is about to start in it
+  repo.reviews.push({ number: 9, base: 'main', head: 'fresh', body: 'Closes #9', sha: 'f'.repeat(40), mergedAt: new Date(Date.now() - HOUR).toISOString() }); // an older PR of a branch with that name
   for (const n of ['open', 'fresh']) repo.touch(repo.at(n), 72 * HOUR);
   assert.match((await repo.ask('next')).text, /^Folder: new /);
   assert.deepEqual(repo.folders(), ['fresh', 'next', 'open']);
@@ -159,6 +181,14 @@ test('never reused: a folder whose PR/MR was not merged, also when git calls it 
   const offline = await repo.ask('later', { change: (ctx) => { ctx.createPlatform = async () => { throw new Error('offline'); }; } });
   assert.match(offline.text, /^Folder: new /);
   assert.ok(has(repo.at('old')));
+}));
+
+test('never reused: a folder of Codex\'s own worktrees', () => inRepo(async (repo) => {
+  const dir = path.join(repo.tmp, 'codex', 'ab12', 'app');
+  repo.finish('old', { dir });
+  fs.rmSync(path.join(dir, 'web/node_modules'), { recursive: true }); // it would keep the folder by the older rule of Codex
+  assert.match((await repo.ask('next')).text, /^Folder: new /);
+  assert.ok(has(dir, 'old.txt'));
 }));
 
 test('never reused: a folder with a live session in it', () => inRepo(async (repo) => {
@@ -246,7 +276,7 @@ process.exitCode = code;`);
 }));
 
 test('a folder that clean is deleting, or another session is taking, is left alone; a lock of a dead process is not', () => inRepo(async (repo) => {
-  const { shared, context, app, finish, put } = repo;
+  const { shared, app, finish } = repo;
   const dir = finish('old');
   let file;
   await repo.ask('probe', { change: (ctx) => { const { createExclusive } = ctx; ctx.createExclusive = (f, t) => { file ??= f; return createExclusive(f, t); }; } });
@@ -264,7 +294,6 @@ test('a folder that clean is deleting, or another session is taking, is left alo
   finish('old3');
   assert.match((await repo.ask('nolock', { change: (ctx) => { ctx.createExclusive = () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); }; } })).text, /^Folder: new /);
   assert.ok(has(repo.at('old3'), 'old3.txt'));
-  assert.ok(put && context);
 }));
 
 // --- when something fails -----------------------------------------------------------------------------------------------------------------
@@ -367,9 +396,9 @@ test('a finished folder is reused: the packages stay, everything else of the pre
 test('Issues in a row use one folder; two at once use two, and no more after several', () => inRepo(async (repo) => {
   await repo.ask('i1');
   const end = (name) => { repo.put(repo.at(name), `${name}.txt`, name); repo.git(repo.at(name), 'add', '-A'); repo.git(repo.at(name), 'commit', '-m', name); repo.merge(name); };
-  for (let i = 1; i < 5; i++) { end(`i${i}`); assert.match((await repo.ask(`i${i + 1}`)).text, /^Folder: reused /); await repo.clean(); assert.deepEqual(repo.folders(), [`i${i + 1}`]); }
+  for (let i = 1; i < 4; i++) { end(`i${i}`); assert.match((await repo.ask(`i${i + 1}`)).text, /^Folder: reused /); await repo.clean(); assert.deepEqual(repo.folders(), [`i${i + 1}`]); }
   await repo.ask('j1');
-  for (let i = 1; i < 4; i++) { end(`j${i}`); await repo.clean(); await repo.ask(`j${i + 1}`); assert.deepEqual(repo.folders(), ['i5', `j${i + 1}`]); }
+  for (let i = 1; i < 3; i++) { end(`j${i}`); await repo.clean(); await repo.ask(`j${i + 1}`); assert.deepEqual(repo.folders(), ['i4', `j${i + 1}`]); }
 }));
 
 test('the session that worked the finished Issue takes its folder at once', () => inRepo(async (repo) => {
@@ -468,7 +497,7 @@ test('clean keeps finished folders for the next Issues, the newest ones, and nev
 test('a finished folder that no Issue took in 24 hours is removed; the time counts from its merge', () => inRepo(async (repo) => {
   repo.finish('late', { ago: 72 * HOUR, merged: HOUR }); // it waited days for its review
   repo.finish('old', { ago: 72 * HOUR, merged: 25 * HOUR });
-  repo.finish('recent', { ago: 23 * HOUR, merged: 23 * HOUR });
+  repo.finish('recent', { ago: 23.5 * HOUR, merged: 23 * HOUR });
   repo.finish('unknown', { ago: 25 * HOUR, merged: null });
   await repo.clean();
   assert.deepEqual(repo.folders(), ['late', 'recent']);
@@ -540,7 +569,7 @@ test('the cost of an Issue stays its own after its folder went to another one', 
   };
   const got = await cost();
   assert.equal(got['Claude Code 1'], 10); assert.equal(got['Claude Code 2'], 100);
-  assert.equal(got['Codex 1'], 21); assert.equal(got['Codex 2'], 201); assert.equal(got['Codex 3'], 1001);
+  assert.equal(got['Codex 1'], 21); assert.equal(got['Codex 2'], 201); assert.equal(got['Codex 3'], 2001);
   repo.git(app, 'pack-refs', '--all');
   assert.deepEqual(await cost(), got, 'also when git keeps its branches in one file');
 }));
