@@ -88,6 +88,12 @@ huddle/
 Node ≥ 22 and no runtime dependencies. The only tools it calls are `git` plus `gh` or `glab`, with one
 narrow exception: on macOS, `huddle packages` starts `/usr/bin/osascript` to make copies that share the disk (§16, «The macOS exception»).
 
+**Installing starts from one prompt (Issue #567).** A person copies one English prompt into Claude Code or Codex, opened in the project, and the AI does the rest: the tools, the
+sign-in, the plugin, the setup or joining the team, and the doctor. It is the first thing in the README, the home page, Get started, the first-day guide, the «Installing Huddle» of the
+team guide and both PDFs (Issue #573), and in the message for a new Player (§25). It is one text: the README has it, and tests compare every copy with it, word for word. The details for the AI are in
+`site/install.md`, which the prompt names. The steps by hand stay closed or behind a link. Two things stay with the person, and every page says so: the sign-in in the browser, and
+the trust of the startup hook in Codex, again after each update.
+
 ## 5. What moves out of SocialCortex, and what stays
 
 | Moves to Huddle (generic) | Stays in SocialCortex |
@@ -1851,8 +1857,11 @@ same time, on two plans.
   input is `{ session_id, transcript_path: null, cwd, hook_event_name: "SessionStart", model, permission_mode, source }`. The
   `hookSpecificOutput.additionalContext` it prints reaches the model (asked, the model quoted it back).
 - **The hook must be trusted once in terminal Codex.** The VS Code chat has no `/hooks`, but terminal Codex shares its configuration:
-  start it with `codex --no-daemon` (or the extension's executable on Windows), choose «Review hooks» at «Hooks need review», then
-  review and trust Huddle's `SessionStart` command. Codex skips an untrusted hook, and a changed hook needs trust again. Trust was given
+  start it with `codex --no-daemon` (or the extension's executable on Windows) and choose «Review hooks» at «Hooks need review», or type
+  `/hooks`. Then **SessionStart**, Enter, the row whose Source is `Plugin - huddle@huddle`, and `t` (the last line of the screen says «t trust»). There is no
+  «Trust» button, the row does not name the plugin, and in the first list `t` trusts the hooks of every plugin. Checked for Issue #573 in the source of Codex 0.180.0, the newest on
+  2026-12-23 (`codex-rs/tui/src/bottom_pane/hooks_browser_view.rs`, `startup_hooks_review.rs`). The words and the key can change, so the guides also say that the last line
+  names the key. Codex skips an untrusted hook, and a changed hook needs trust again. Trust was given
   this way on 2026-11-20 and checked with a `codex exec` run with no bypass: the model quoted the hook's line.
   `huddle doctor` says whether it is trusted (Issue #579, below).
 - **The model.** A ChatGPT account may refuse the model set in the Player's `config.toml` («The 'gpt-5.5' model is not supported when using
