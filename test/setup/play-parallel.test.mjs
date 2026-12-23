@@ -49,3 +49,12 @@ test('parallel.md and SKILL.md: one Player watch per harness, and the session sa
   assert.match(flat, /say which Issues went to the other harness/);
   assert.match(read('skills/huddle-play/SKILL.md'), /one Player watch per harness/);
 });
+
+test('SKILL.md and parallel.md: a new worktree gets its installed packages with one command, and an install is only skipped where the line says so (Issue #576)', () => {
+  for (const [name, text] of [['SKILL.md', play], ['parallel.md', par]]) {
+    assert.match(text, /bin\/huddle" packages/, name);
+    assert.match(text, /still to install/, name);
+  }
+  assert.match(play, /git worktree add[^\n]*`node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/huddle" packages`/, 'also a folder made again');
+  assert.doesNotMatch(par, /worktree needs no\s+dependency install/i, 'true of the repo of Huddle only');
+});
