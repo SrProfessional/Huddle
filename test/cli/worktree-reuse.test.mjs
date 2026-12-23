@@ -10,6 +10,7 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { run, labelsFiles } from '../../lib/cli/run.mjs';
 import { realContext } from '../../lib/cli/main.mjs';
+import { lockFolders, sharePackages } from '../../lib/core/packages.mjs';
 import { collectUsage, projectFolder } from '../../lib/usage/index.mjs';
 import { CONFIG } from './harness.mjs';
 
@@ -875,6 +876,27 @@ test('the old packages of the workspaces go with the ones of their project, also
   assert.ok(!has(at('next'), 'packages/ui/node_modules'));
   assert.deepEqual(fs.readdirSync(path.join(at('next'), 'packages/api/node_modules')), ['y']);
   assert.ok(has(at('next'), 'web/node_modules/a/index.js'), 'the ones of another project stay');
+}));
+
+test('the right packages are whole but cannot take the place of the old ones: those come back, with the ones of the workspaces', () => inRepo(async (repo) => {
+  const { app, at, git, put, install, lock } = repo;
+  git(app, 'worktree', 'add', '-b', 'one', at('one'), 'main');
+  const dir = at('one');
+  install(dir, '', { ...DEPS, 'packages/ui/node_modules/x': dep() });
+  for (const root of [app, dir]) put(root, 'package-lock.json', lock(NEWER));
+  install(app, '', NEWER);
+  const before = snapshot(dir);
+  let placing = 0;
+  const share = (renameSync) => sharePackages({ target: dir, sources: [{ path: app, name: 'the main checkout' }], folders: lockFolders(['package-lock.json']), path, now: Date.now, pid: process.pid, isAlive: () => true,
+    moved: true, old: ['node_modules/', 'packages/ui/node_modules/'], clone: (pairs) => { for (const [from, to] of pairs) fs.copyFileSync(from, to); }, fs: { ...fs, renameSync } });
+  const [r] = share((from, to) => {
+    if (to === path.join(dir, 'node_modules') && !/\.old-/.test(from)) { placing += 1; throw Object.assign(new Error('x'), { code: 'EBUSY' }); }
+    fs.renameSync(from, to);
+  });
+  assert.deepEqual([r.state, r.reason, placing], ['install', 'the install that is there is of another lock file', 1]);
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(share(fs.renameSync)[0].state, 'reused');
+  assert.ok(!has(dir, 'packages/ui/node_modules'));
 }));
 
 test('when the right packages cannot be shared after all, the old ones are there, whole', () => inRepo(async (repo) => {
