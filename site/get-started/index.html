@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Get started with Huddle in Claude Code or Codex</title>
-<meta name="description" content="Install Huddle in Claude Code or OpenAI Codex, run /huddle-setup, write the first Issue and take the first task. About five minutes on GitHub or GitLab.">
+<meta name="description" content="Paste one prompt into Claude Code or Codex and the AI installs Huddle. Then say what you want done and write your first Issue, on GitHub or GitLab.">
 <link rel="canonical" href="https://srprofessional.github.io/Huddle/get-started/">
 <meta name="theme-color" content="#0F1117">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Huddle">
 <meta property="og:title" content="Get started with Huddle in Claude Code or Codex">
-<meta property="og:description" content="Install Huddle in Claude Code or OpenAI Codex, run /huddle-setup, write the first Issue and take the first task. About five minutes on GitHub or GitLab.">
+<meta property="og:description" content="Paste one prompt into Claude Code or Codex and the AI installs Huddle. Then say what you want done and write your first Issue, on GitHub or GitLab.">
 <meta property="og:url" content="https://srprofessional.github.io/Huddle/get-started/">
 <meta property="og:image" content="https://srprofessional.github.io/Huddle/og.png">
 <meta property="og:image:width" content="1200">
@@ -19,11 +19,12 @@
 <meta property="og:image:alt" content="Huddle: Decision-led development for teams coding with AI, with the label flow ready, assigned, in progress, in review">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Get started with Huddle in Claude Code or Codex">
-<meta name="twitter:description" content="Install Huddle in Claude Code or OpenAI Codex, run /huddle-setup, write the first Issue and take the first task. About five minutes on GitHub or GitLab.">
+<meta name="twitter:description" content="Paste one prompt into Claude Code or Codex and the AI installs Huddle. Then say what you want done and write your first Issue, on GitHub or GitLab.">
 <meta name="twitter:image" content="https://srprofessional.github.io/Huddle/og.png">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css">
 <script type="module" defer src="../js/tabs.js"></script>
+<script type="module" defer src="../js/copy.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -45,184 +46,150 @@
   <div class="wrap">
     <div class="page-head">
       <h1>Get started with Huddle</h1>
-      <p class="lead">Install the plugin, set up one repo, write the first Issue. Then a Player takes it. About five minutes for the setup, thirty for a Player's first day.</p>
+      <p class="lead">Paste one prompt and the AI installs Huddle for you. Then say what you want done, and your first Issue is on its way.</p>
       <ul class="toc">
         <li><a href="#install">Install</a></li>
-        <li><a href="#setup">Set up a repo</a></li>
-        <li><a href="#first-issue">First Issue</a></li>
-        <li><a href="#first-day">A Player's first day</a></li>
+        <li><a href="#say-it">Say what you want</a></li>
+        <li><a href="#first-issue">Your first Issue</a></li>
+        <li><a href="#first-day">Joining as a Player</a></li>
       </ul>
     </div>
 
     <article>
       <section id="install">
-        <h2>1. Install the plugin</h2>
-        <p class="prose">Every Player installs Huddle once, on their own machine. A settings file committed to the repo does not do it for them. You need:</p>
+        <h2>1. Install Huddle</h2>
+        <p class="prose">Copy this prompt. Paste it into Claude Code or Codex, opened in your project.</p>
+        <div class="terminal">
+          <div class="term-bar">
+            <span class="dots deco" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="term-title">Prompt</span>
+            <button class="copy" type="button" data-copy hidden>Copy prompt</button>
+          </div>
+          <pre class="prompt-text"><code>Install Huddle (https://github.com/SrProfessional/Huddle) in this project for me. Do every step yourself and talk to me in my language. Ask me only what you cannot find out, one question at a time.
+
+1. Check git, Node 22 or newer, and gh (GitHub) or glab (GitLab). Tell me what is missing, then install it.
+2. If gh or glab is not signed in, start its browser sign-in and tell me what to click. Never ask me for a token or a password.
+3. Install the plugin for the tool you are:
+   Claude Code: claude plugin marketplace add SrProfessional/Huddle, then claude plugin install huddle@huddle
+   Codex: codex plugin marketplace add SrProfessional/Huddle, then codex plugin add huddle@huddle
+4. If the default branch already has huddle.json, I am joining a team: skip this step. If not, read the huddle-setup skill in the installed plugin and follow it on a new branch, then open the pull request.
+5. Run the plugin's huddle doctor and fix what you can.
+6. Finish by telling me only what is left for me to do, and what to type to start. In Codex, include how to trust Huddle's startup hook.
+
+Before step 6, or if a step fails or a command is missing, read https://srprofessional.github.io/Huddle/install.md</code></pre>
+          <p class="sr-only" role="status" data-status></p>
+        </div>
+        <p class="prose">Everyone does this once, on their own computer. The AI leaves you only two things, and tells you what to click:</p>
         <ul class="prose">
-          <li><a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> or <a href="https://developers.openai.com/codex" target="_blank" rel="noopener">OpenAI Codex<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> (its command line or its VS Code extension). Each person picks their own, and the Coach and the Players may mix them.</li>
-          <li>Node 22 or newer, and <code>git</code>.</li>
-          <li>On GitHub, the <a href="https://cli.github.com" target="_blank" rel="noopener">gh<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> command line, logged in with <code>gh auth login</code>. On GitLab, the <a href="https://gitlab.com/gitlab-org/cli" target="_blank" rel="noopener">glab<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> command line, logged in with <code>glab auth login</code> (add <code>--hostname gitlab.example.com</code> for a self-managed server).</li>
+          <li>signing in to GitHub or GitLab in your browser;</li>
+          <li>trusting Huddle's startup hook in Codex (the small command that starts Huddle with each chat).</li>
+        </ul>
+        <p class="prose">It says what it will install before it installs it, and it never asks for a token or a password. Before it ends, or if a step fails, it reads <a href="../install.md">the details written for it</a>.</p>
+
+        <details class="by-hand" id="install-by-hand">
+        <summary>Install by hand</summary>
+        <p class="prose">You need Node 22 or newer, <code>git</code>, and one of these, signed in:</p>
+        <ul class="prose">
+          <li>For GitHub, <a href="https://cli.github.com" target="_blank" rel="noopener">gh<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>: <code>gh auth login</code>.</li>
+          <li>For GitLab, <a href="https://gitlab.com/gitlab-org/cli" target="_blank" rel="noopener">glab<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>: <code>glab auth login</code>. For your company's own server add <code>--hostname gitlab.example.com</code>.</li>
         </ul>
         <div class="tabs" data-tabs="install" data-tabs-label="Choose your tool">
         <div class="tab-pane" id="claude-code" data-tab-label="Claude Code">
         <h3 class="tab-title">In Claude Code</h3>
-        <p class="prose">Run this once in any terminal, then open a new Claude Code session:</p>
+        <p class="prose">In a terminal:</p>
         <pre tabindex="0"><code>claude plugin marketplace add SrProfessional/Huddle
 claude plugin install huddle@huddle</code></pre>
-        <p class="prose">In the Claude Code command line you can type the same as <code>/plugin marketplace add SrProfessional/Huddle</code> and <code>/plugin install huddle@huddle</code>. The VS Code extension uses <code>/plugins</code> instead of <code>/plugin</code>: type <code>/plugins</code>, add the marketplace <code>SrProfessional/Huddle</code> in the <strong>Marketplaces</strong> tab, install <code>huddle</code> from the <strong>Plugins</strong> tab with <strong>Install for this project</strong> (not «Install for you»), and type <code>/reload-plugins</code> (or restart Claude Code). Each person does this once per clone. Huddle has no runtime dependencies, so there is nothing to <code>npm install</code>.</p>
-        <p class="prose"><strong>To update later.</strong> Install and update are per project, so repeat this in each project that uses Huddle. From the project, type one command:</p>
-        <pre tabindex="0"><code>/huddle-update</code></pre>
-        <p class="prose">It updates the plugin (<code>claude plugin marketplace update huddle</code> and <code>claude plugin update huddle@huddle --scope project</code>), refreshes the templates and the <code>CLAUDE.md</code> block in a branch of its own, asks only the questions a new release added, and opens the PR. It ends by telling you to type <code>/reload-plugins</code>; if the new skills do not show up, restart Claude Code. A project can be on an older version than another. <code>/huddle-play</code> and <code>/huddle-update</code> tell you in the chat when a newer release exists, at most once a day.</p>
+        <p class="prose">Then type <code>/reload-plugins</code> in the open session, or restart Claude Code.</p>
+        <p class="prose"><strong>Only the VS Code extension?</strong> It puts no <code>claude</code> command in the terminal. Type <code>/plugins</code>, add the marketplace <code>SrProfessional/Huddle</code> in the <strong>Marketplaces</strong> tab, and install <code>huddle</code> from the <strong>Plugins</strong> tab with <strong>Install for this project</strong>.</p>
+        <p class="prose"><strong>To update later</strong>, type <code>/huddle-update</code> in each project that uses Huddle. It updates the plugin where you installed it (with <code>--scope project</code> when that was for one project), then the project's Huddle files in a pull request. Huddle tells you when a newer release exists.</p>
         </div>
         <div class="tab-pane" id="codex-tab" data-tab-hash="codex" data-tab-label="OpenAI Codex">
         <h3 id="codex">In OpenAI Codex</h3>
         <div class="tabs tabs-sub" data-tabs="codex" data-tabs-label="Codex steps">
         <div class="tab-pane" id="codex-install" data-tab-label="Install">
-        <p class="prose">On macOS, follow the <a href="#mac-codex">Mac setup steps</a>.</p>
-        <p class="prose">The same marketplace, the same skills and the same <code>huddle</code> command. Run this once in a terminal (the VS Code extension of Codex brings its own <code>codex</code>; the team guide says how to find it if <code>codex</code> is not recognized):</p>
+        <p class="prose">On a Mac, get the tools first with the <a href="#mac-codex">Mac steps</a>. Then, in a terminal in your project:</p>
         <pre tabindex="0"><code>codex plugin marketplace add SrProfessional/Huddle
 codex plugin add huddle@huddle</code></pre>
-        <p class="prose">In a repo already set up with Huddle, the file <code>.codex/config.toml</code> declares Huddle for Codex: trust the project when Codex asks, and run <code>codex plugin marketplace upgrade huddle</code> once in a terminal in the repo instead. Then, once per machine:</p>
         <ol class="prose">
-          <li><strong>Trust the hook in terminal Codex.</strong> The Codex chat in VS Code has no <code>/hooks</code>, so open a terminal in the repo, start <code>codex --no-daemon</code>, choose <strong>Review hooks</strong> (or type <code>/hooks</code>), and trust Huddle's row under <strong>SessionStart</strong>. Then type <code>/exit</code>.</li>
-          <li><strong>Allow network access.</strong> Codex's sandbox has no network: approve it when Codex asks to run <code>git push</code>, <code>gh</code>, <code>glab</code> or <code>huddle</code>.</li>
-          <li><strong>Open a new chat.</strong> Codex has no <code>/reload-plugins</code>. In Codex the skills start with <code>$</code>: <code>$huddle-play &lt;n&gt;</code>, <code>$huddle-watch</code> and so on. <code>huddle doctor</code> shows a «codex» line.</li>
+          <li><strong>Trust the hook.</strong> The Codex chat in VS Code has no <code>/hooks</code>, so start <code>codex --no-daemon</code> in the same terminal and type <code>/hooks</code>. Under <strong>SessionStart</strong>, open Huddle's row, check that it runs <code>node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" hook</code> for the plugin <code>huddle</code>, and trust it. Press Esc, then type <code>/exit</code>.</li>
+          <li><strong>Open a new chat.</strong> In Codex the skills start with <code>$</code>, such as <code>$huddle-play</code>.</li>
+          <li><strong>Allow network access</strong> when Codex asks to run <code>git push</code>, <code>gh</code>, <code>glab</code> or <code>huddle</code>. Its sandbox has none.</li>
         </ol>
-        <p class="prose">To update in Codex: <code>codex plugin marketplace upgrade huddle</code>, then <code>codex plugin add huddle@huddle</code>, then a new chat (and trust the hook again if it changed). Only design work still needs Claude Code. The <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#a-mixed-team-claude-code-and-codex" target="_blank" rel="noopener">team guide<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> has every step, with the hook trust walkthrough. Adapted but not yet tried live in Codex: <code>$huddle-bug</code>, <code>$huddle-areas</code>, <code>$huddle-team</code>, playing several Issues in parallel, and GitLab.</p>
+        <p class="prose"><strong>To update later</strong>, run <code>codex plugin marketplace upgrade huddle</code>, repeat the second command above, and open a new chat. Trust the hook again if it changed. The <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/team-guide.md#a-mixed-team-claude-code-and-codex" target="_blank" rel="noopener">team guide<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> has every step, also for a <code>codex</code> command that is not found.</p>
         </div>
         <div class="tab-pane" id="mac-codex" data-tab-label="macOS">
         <h4 class="tab-title">Set up Huddle on a Mac with Codex</h4>
-        <p class="prose">Codex on macOS is adapted for Huddle but not yet tried live.</p>
         <ol class="prose">
-          <li>🙋 <strong>Install Homebrew.</strong> If you need it, follow the installation and <strong>Next steps</strong> at <a href="https://brew.sh/" target="_blank" rel="noopener">Homebrew<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>. Homebrew installs tools on your Mac.
-            <p>You should see: The installer finishes and tells you how to make <code>brew</code> available in Terminal (the app where you paste commands).<br>
-              If you see something else: Follow the installer's instructions before continuing.</p>
-          </li>
-          <li>🙋 <strong>Install the tools.</strong> Open <strong>Terminal</strong> from <strong>Applications → Utilities</strong>, then paste this command.
+          <li><strong>Get the tools.</strong> Install <a href="https://brew.sh/" target="_blank" rel="noopener">Homebrew<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> if you do not have it, with its <strong>Next steps</strong>. Then paste this in Terminal (for GitLab, <code>glab</code> in place of <code>gh</code>):
             <pre tabindex="0"><code>brew install node gh git</code></pre>
-            <p>You should see: Homebrew installs Node (which runs Huddle), GitHub CLI (which signs you in to GitHub from Terminal) and Git
-              (which copies and tracks your project files), or reports that they are already installed.<br>
-              If you see something else: If <code>brew</code> is missing, complete Homebrew's <strong>Next steps</strong> and open Terminal again.</p>
           </li>
-          <li>🙋 <strong>Sign in to GitHub.</strong> In Terminal, paste the following. Choose <strong>GitHub.com</strong>, <strong>HTTPS</strong>, and <strong>Login with a web browser</strong> when prompted.
-            <pre tabindex="0"><code>gh auth login</code></pre>
-            <p>You should see: GitHub CLI confirms that you are logged in.<br>
-              If you see something else: Complete the browser prompt and return to Terminal.</p>
-          </li>
-          <li>🙋 <strong>Install the Codex command.</strong> In Terminal, paste this command. The global install adds <code>codex</code> to your PATH (where new terminals look for commands).
-            <pre tabindex="0"><code>npm install -g @openai/codex</code></pre>
-            <p>You should see: npm reports that it added or updated Codex.<br>
-              If you see something else: If a new Terminal window cannot find <code>codex</code>, check that Homebrew's <strong>Next steps</strong> were applied.</p>
-          </li>
-          <li>🙋 <strong>Sign in to the Codex extension.</strong> In VS Code, open <strong>Extensions</strong>, search for <strong>Codex</strong>, install the extension published by OpenAI and sign in.
-            <p>You should see: The Codex sidebar opens with your account signed in.<br>
-              If you see something else: Choose <strong>Sign in</strong> in the sidebar and finish in your browser.</p>
-          </li>
-          <li>🙋 <strong>Clone your repo.</strong> In Terminal, copy the repo (your team's project) to this Mac. The example copies Huddle to the <strong>Huddle</strong> folder in your home folder. For your own repo, replace <code>SrProfessional/Huddle</code> with the name from GitHub and <code>Huddle</code> in the destination with your project folder name.
-            <pre tabindex="0"><code>gh repo clone SrProfessional/Huddle "$HOME/Huddle"</code></pre>
-            <p>You should see: Git reports that it is cloning into your project folder.<br>
-              If you see something else: For an access error, check the repo name and the account you signed in with.</p>
-          </li>
-          <li>🙋 <strong>Open a terminal in the repo.</strong> In VS Code, choose <strong>File → Open Folder</strong>, select the folder you just cloned, then choose <strong>Terminal → New Terminal</strong>.
-            <p>You should see: The new terminal opens in the repo folder.<br>
-              If you see something else: Check that you opened the folder created by the clone command.</p>
-          </li>
-          <li>🙋 <strong>Trust the project folder.</strong> Start terminal Codex and approve the project trust prompt for your repo if it appears. Sign in if prompted. Close the chat with <code>/exit</code> before running the next terminal command.
-            <pre tabindex="0"><code>codex --no-daemon</code></pre>
-            <p>You should see: Codex opens the repo without a warning that its project settings are ignored.<br>
-              If you see something else: Reopen terminal Codex from the repo folder and review the trust prompt.</p>
-          </li>
-          <li>🙋 <strong>Add the Huddle marketplace if needed.</strong> If the repo has no <code>.codex/config.toml</code> and you haven't already added the marketplace, paste this in the repo terminal. The marketplace tells Codex where to find Huddle.
-            <pre tabindex="0"><code>codex plugin marketplace add SrProfessional/Huddle</code></pre>
-            <p>You should see: Codex reports that it added the marketplace.<br>
-              If you see something else: If it is already configured, continue to the next step.</p>
-          </li>
-          <li>🙋 <strong>Refresh the marketplace.</strong> In the repo terminal, paste this command.
-            <pre tabindex="0"><code>codex plugin marketplace upgrade huddle</code></pre>
-            <p>You should see: Codex refreshes the Huddle marketplace.<br>
-              If you see something else: If Codex cannot find it, check folder trust and whether the repo has <code>.codex/config.toml</code>, or complete the previous step.</p>
-          </li>
-          <li>🙋 <strong>Install Huddle.</strong> In the repo terminal, paste this command.
-            <pre tabindex="0"><code>codex plugin add huddle@huddle</code></pre>
-            <p>You should see: Codex reports that it added Huddle.<br>
-              If you see something else: If it cannot find Huddle, repeat the marketplace refresh.</p>
-          </li>
-          <li>🙋 <strong>Open terminal Codex.</strong> In the repo terminal, paste this command before reviewing the hook (a command that runs when a chat starts).
-            <pre tabindex="0"><code>codex --no-daemon</code></pre>
-            <p>You should see: Codex opens in the repo and may say <strong>Hooks need review</strong>.<br>
-              If you see something else: If it cannot find the command, reopen the terminal after installing the Codex command.</p>
-          </li>
-          <li>🙋 <strong>Trust Huddle's startup hook.</strong> In terminal Codex, type this command. Select <strong>SessionStart</strong>, open Huddle's row, confirm that it runs <code>node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" hook</code> for the <code>huddle</code> plugin, and choose <strong>Trust</strong>.
-            <pre tabindex="0"><code>/hooks</code></pre>
-            <p>You should see: <strong>SessionStart</strong> shows the Huddle hook as active.<br>
-              If you see something else: If the Huddle row is missing, check that you started Codex in the repo after installing Huddle.</p>
-          </li>
-          <li>🙋 <strong>Leave terminal Codex.</strong> Press Esc to return to the chat, then type this command.
-            <pre tabindex="0"><code>/exit</code></pre>
-            <p>You should see: You are back at the terminal prompt.<br>
-              If you see something else: If the hook list is still open, press Esc again first.</p>
-          </li>
-          <li>🙋 <strong>Set your personal language if the team has none.</strong> Run the following in the terminal for Spanish. Change <code>es</code> to your own language code if needed.
-            <pre tabindex="0"><code>node ~/.codex/plugins/cache/huddle/huddle/*/bin/huddle language es</code></pre>
-            <p>You should see: Huddle confirms your language.<br>
-              If you see something else: If several versions are installed, replace <code>*</code> with the installed version you want to use.</p>
-          </li>
-          <li>🙋 <strong>Start a new Codex chat.</strong> In the repo, open a new Codex chat in VS Code or terminal Codex.
-            <p>You should see: Huddle introduces itself when the chat starts.<br>
-              If you see something else: If it does not, review the Huddle hook again in terminal Codex.</p>
-          </li>
+          <li><strong>Sign in.</strong> Run <code>gh auth login</code> and choose <strong>GitHub.com</strong>, <strong>HTTPS</strong> and <strong>Login with a web browser</strong>.</li>
+          <li><strong>Get the <code>codex</code> command</strong>, if Terminal does not find it: <code>npm install -g @openai/codex</code>.</li>
+          <li><strong>Go on</strong> with the <a href="#codex-install">Codex install</a>, in a terminal in your project.</li>
         </ol>
         </div>
         </div>
         </div>
         </div>
-        <p class="prose">There is <strong>one watch per repo per machine</strong>. Huddle keeps its watch marks in <code>~/.huddle</code> on that machine. If you use two computers as Coach, keep the watch on one at a time. Run <code>$huddle-watch off</code> in Codex (or <code>/huddle-watch off</code> in Claude Code) on the first computer before starting the watch on the other. Players may work on both computers.</p>
+
+        <h3 id="setup">Set up the repo</h3>
+        <p class="prose">The Coach does this once per repo. In a repo that already has <code>huddle.json</code>, skip it.</p>
+        <ol class="prose">
+          <li>Open Claude Code or Codex in the repo and create a branch: <code>git switch -c huddle-setup</code>.</li>
+          <li>Run <code>/huddle-setup</code> (<code>$huddle-setup</code> in Codex). It asks for the platform, the server, the project, the logins of the Coach and the Players, the staging branch if there is one, and the team's language.</li>
+          <li>It writes <code>huddle.json</code>, the Issue and pull request templates, the Huddle block of <code>CLAUDE.md</code> and <code>AGENTS.md</code>, and the lines that turn Huddle on in <code>.claude/settings.json</code> and <code>.codex/config.toml</code>, and it adds Huddle's lines to <code>.gitignore</code>. It keeps the rest of your files as they are. There is no cloud job, on GitHub or GitLab.</li>
+          <li>It runs <code>huddle doctor</code> and creates the labels that are missing. Then commit, push, and open a pull request. The Coach merges it.</li>
+        </ol>
+        </details>
       </section>
 
-      <section id="setup">
-        <h2>2. Set up your repo</h2>
-        <p class="prose">This is the Coach's step, once per repo. Open Claude Code or Codex in the repo and create a branch for the setup:</p>
-        <pre tabindex="0"><code>git switch -c huddle-setup</code></pre>
-        <ol class="prose">
-          <li>Run <code>/huddle-setup</code> (<code>$huddle-setup</code> in Codex). It asks for the platform (GitHub or GitLab), the host (empty for github.com or gitlab.com), the project, the login of the Coach and the logins of the Players.</li>
-          <li>It also asks whether the project has a staging branch where changes are tested first (<code>staging_branch</code>); answer none if not.</li>
-          <li>It writes <code>huddle.json</code>, the Issue and pull request templates, the Huddle block of <code>CLAUDE.md</code> and <code>AGENTS.md</code> (which Codex reads), and <code>.codex/config.toml</code>. There is no cloud job: the sessions keep the labels right. Nothing outside the Huddle blocks and tables is touched.</li>
-          <li>Run <code>huddle doctor</code>. You want a check mark on the file, the login, the Coach and the labels. If a label is missing, run <code>huddle labels</code> once.</li>
-          <li>Commit, push and open a pull request with the setup files. Merge it. The Coach is the only one who merges.</li>
-        </ol>
-        <div class="note">
-          <p><strong>On GitLab</strong> the steps are the same, with nothing extra to set up. <strong>With a staging branch</strong>, Issue branches start from it and their pull requests target it; the Coach closes the Issue with <code>huddle land</code>, marks it tested there with <code>huddle tested</code>, and runs <code>/huddle-release</code> to take staging to the default branch once everything in it was tested. The <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/gitlab.md" target="_blank" rel="noopener">GitLab notes<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> cover self-managed servers.</p>
+      <section id="say-it">
+        <h2>2. Say what you want done</h2>
+        <p class="prose">Open a new chat in your project and write in your own words, in your language. You do not need to learn commands.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">You say</th><th scope="col">Huddle does</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">«I want people to pay with a card»</th><td>Asks what it needs to know and writes the Issue (<code>/huddle-issue</code>).</td></tr>
+              <tr><th scope="row">«The total is wrong on this screen»</th><td>Looks for the cause and writes a bug Issue (<code>/huddle-bug</code>).</td></tr>
+              <tr><th scope="row">«Work on Issue 12»</th><td>Does the Issue on its own branch and opens the pull request (<code>/huddle-play 12</code>).</td></tr>
+              <tr><th scope="row">«What is pending?»</th><td>Shows what waits for your decision (<code>/huddle-pending</code>).</td></tr>
+            </tbody>
+          </table>
         </div>
+        <p class="prose">The first time, it asks if you work as the Coach, who decides and merges, as a Player, who does Issues, or as both.</p>
       </section>
 
       <section id="first-issue">
-        <h2>3. Write the first Issue</h2>
-        <p class="prose">Run <code>/huddle-issue</code> (<code>$huddle-issue</code> in Codex). It writes the Issue from the template, so every task arrives complete:</p>
+        <h2>3. Your first Issue</h2>
+        <p class="prose">The Coach's session writes the Issue with <code>/huddle-issue</code> (<code>$huddle-issue</code> in Codex), so every task arrives complete:</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th scope="col">Part</th><th scope="col">What it says</th></tr></thead>
             <tbody>
               <tr><th scope="row">Goal</th><td>What we want to achieve and why, in a few lines.</td></tr>
-              <tr><th scope="row">Prompt for Claude Code</th><td>The text the Player pastes, with the steps, the branch and how to open the pull request.</td></tr>
-              <tr><th scope="row">Allowed files</th><td>The only files the session may touch.</td></tr>
-              <tr><th scope="row">Forbidden files</th><td>What is not touched. If it must be, the session asks first.</td></tr>
+              <tr><th scope="row">Depends on</th><td>The Issues that must be merged first.</td></tr>
+              <tr><th scope="row">Prompt for Claude Code</th><td>The steps for the session, in Claude Code or Codex.</td></tr>
+              <tr><th scope="row">Allowed files</th><td>The only files the session may touch. If it needs another, it asks first.</td></tr>
               <tr><th scope="row">Contract or spec</th><td>The document that rules over the code.</td></tr>
-              <tr><th scope="row">Tests</th><td>What must pass before the pull request opens.</td></tr>
+              <tr><th scope="row">Tests that must pass</th><td>What must pass before the pull request opens.</td></tr>
             </tbody>
           </table>
         </div>
-      </section>
+        <p class="prose">When the pull request is open, the Coach's session reviews it, and only the Coach merges. With <code>/huddle-watch</code> (<code>$huddle-watch</code> in Codex) that session checks by itself what waits.</p>
+        <div class="note">
+          <p>There is <strong>one watch per repo per machine</strong>, whatever the tool: a second session says where it runs. Huddle keeps its marks in <code>~/.huddle</code>. If you are the Coach on two computers, run <code>$huddle-watch off</code> in Codex (or <code>/huddle-watch off</code> in Claude Code) on the first before you start it on the other. Players may work on both.</p>
+        </div>
+        <p class="prose"><strong>With a staging branch</strong> (<code>staging_branch</code> in <code>huddle.json</code>), Issue branches start from it and their pull requests go to it. The Coach's session closes the Issue there (<code>huddle land</code>), marks it when you tested it (<code>huddle tested</code>), and takes staging to production with <code>/huddle-release</code>. The <a href="https://github.com/SrProfessional/Huddle/blob/main/docs/gitlab.md" target="_blank" rel="noopener">GitLab notes<span class="ext" aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a> say what differs on GitLab.</p>
 
-      <section id="first-day">
-        <h2>4. A Player's first day</h2>
+        <h3 id="first-day">Joining as a Player</h3>
         <ol class="prose">
-          <li><strong>Set up your machine.</strong> Install Claude Code or Codex, Node, <code>git</code> and <code>gh</code> or <code>glab</code>, log in yourself, and install Huddle with the commands above for your tool. Never paste a token into a chat, a file or an Issue.</li>
-          <li><strong>Check it works.</strong> Clone the team's repo, open Claude Code or Codex in it and run <code>huddle doctor</code>. If <code>labels</code> fails, tell the Coach: only they run <code>huddle labels</code>.</li>
-          <li><strong>Take an Issue.</strong> The Coach's session assigns one when it is ready. Run <code>/huddle-play &lt;n&gt;</code> (<code>$huddle-play &lt;n&gt;</code> in Codex) with its number, or paste the Issue's prompt. The session checks what the Issue depends on, creates its own branch and adds the <code>in progress</code> label. If a dependency is not merged yet, it stops, and that is right.</li>
-          <li><strong>Answer its questions.</strong> The session chats with you in your language from the first message (set your own once with <code>huddle language es</code>); the repo stays in English. This is the job. If you do not know, say so and let the session ask the Coach.</li>
+          <li><strong>Install Huddle</strong> with the prompt above, in your copy of the team's repo. The Coach adds your login to the team.</li>
+          <li><strong>Take an Issue.</strong> The Coach's session assigns one when it is ready. Run <code>/huddle-play &lt;n&gt;</code> (<code>$huddle-play &lt;n&gt;</code> in Codex) with its number. If something it depends on is not merged yet, the session stops, and that is right. With <code>/huddle-play</code> alone, it works on several of your Issues at once, as many as your capacity allows.</li>
+          <li><strong>Answer its questions.</strong> The session chats with you in your language (set your own with <code>huddle language es</code>); the repo stays in English. This is the job. If you do not know, say so and let the session ask the Coach.</li>
           <li><strong>Review what it did</strong> before you accept the pull request. You are responsible for it.</li>
         </ol>
-        <p class="prose">A session ends with a message that starts with «Issue #N finished» or «Issue #N stopped», with the pull request link, the test counts, what was not done and your next step. After the pull request opens, the session waits in the background and picks up the Coach's requested changes on its own. The waiting is a small Node process on the Player's computer that asks GitHub or GitLab every two minutes: it uses no Claude tokens and no GitHub Actions or CI minutes. In Codex the same wait (<code>huddle wait &lt;n&gt; --codex</code>) wakes the open chat when the Coach answers. On the other side, the Coach can run <code>/huddle-watch</code> (<code>$huddle-watch</code> in Codex) to let their session review what waits. There is one watch per repo on a machine, whatever the tool: a second session says where the watch already runs and does not start another. With <code>/huddle-play</code> alone, the session works on several of the Player's assigned Issues at once, as many as their capacity allows.</p>
+        <p class="prose">A session ends with «Issue #N finished» or «Issue #N stopped», the link, the test counts, what was not done and the next step. Then it waits in the background and picks up the Coach's requested changes on its own. The waiting is a small Node process on your computer that asks GitHub or GitLab every two minutes: it uses no Claude tokens and no GitHub Actions or CI minutes.</p>
         <p class="prose">Next: <a href="../how-it-works/">how it works</a>, with the roles, the labels and the reviews.</p>
       </section>
     </article>
