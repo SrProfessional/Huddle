@@ -50,9 +50,9 @@ Issue's allowed files. If something does not fit, it stops and asks.
 
 ## How many at once
 
-One number of yours says how many Issues may run at the same time on your computer, and, apart, how many reviews. Huddle recommends one for your
-computer. To change it, ask your session «use 8 at once» (`huddle limit 8`), or «no limit». A high number can make the computer slow, and each Issue
-uses disk. Claude Code and Codex have a cap of their own. When it is lower, Huddle raises it. The [team guide](team-guide.md#how-many-issues-at-once) has the details.
+One number of yours says how many Issues may run at the same time on your computer, in each repo, and, apart, how many reviews. Huddle recommends
+one for your computer. To change it, ask your session «use 8 at once» (`huddle limit 8`), or «no limit». A high number can make the computer slow, and each Issue
+uses disk. Claude Code and Codex have a cap of their own. When you choose a number above it, Huddle raises it. The [team guide](team-guide.md#how-many-issues-at-once) has the details.
 
 `max_open_per_person` in `huddle.json` is another thing: how many open Issues `huddle labels` gives to one person.
 

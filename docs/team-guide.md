@@ -54,15 +54,18 @@ One number of yours says how many Issues may run at the same time on your comput
 runs. Huddle recommends one for your computer (half its cores or a third of its memory in GB, the lower of the two, from 2 to 16).
 
 - **To change it, ask your session:** «use 8 at once», or «no limit». By hand it is `huddle limit 8`, `huddle limit none`, or `huddle limit reset`
-  for the recommended one. `huddle limit` alone shows it. It is yours: it goes for all your repos on that computer, and not in `huddle.json`.
+  for the recommended one. `huddle limit` alone shows it. It is yours, not in `huddle.json`: the
+  same number goes for each of your repos on that computer.
 - **What it counts.** Each active Issue counts one, large or small, and each running review counts one. Work in review, paused, waiting for a file,
   for a decision or for your steps uses no room.
 - **What a high number costs.** A high number can make the computer slow, and each Issue uses disk. When the computer is slow Huddle says so
   and stops nothing.
 - **An almost full disk stops new work.** With less than 5 GB free no new Issue or review starts, and what runs goes on. It starts again at 6 GB.
   `huddle limit --anyway` goes on for 24 hours all the same.
-- **Claude Code and Codex have a cap of their own.** When it is lower than your number, Huddle raises it and keeps a copy of the settings file. It
-  never lowers it. Restart the tool, or open a new Codex chat, when it says so.
+- **Claude Code and Codex have a cap of their own.** When you choose a number above it, or «no limit», Huddle raises it and keeps a copy of the
+  settings file. It never lowers it. Restart the tool, or open a new Codex chat, when it says so. With the recommended number, when you chose nothing or
+  went back to it with `huddle limit reset`, Huddle changes no cap: `huddle limit` says when one is lower, and choosing that same number (for example
+  `huddle limit 5`) raises it.
 
 `/huddle-play` with no number works on as many of your assigned Issues as that number allows, each in a background subagent with a clean context,
 and starts the next one when room frees. Keep that session open: closing it stops the subagents. Design Issues stay in a session of their own.
@@ -342,6 +345,7 @@ Player's wait as any request). To check from any terminal that the watch and the
 
 Each Issue runs in a folder of its own, a Git worktree. When the Issue is finished, Huddle removes that folder and gives the disk back, on Windows,
 macOS and Linux: the ones under the main checkout's `.claude/worktrees/`, and the ones that Codex made for this repo.
+A few stay for the next Issues, and one with unsaved work or its own `.env` file always stays.
 
 **When.** Each time a session starts, in the background, and when a session learns that its Issue was merged. You can also run it yourself:
 
@@ -695,7 +699,7 @@ close an Issue when its PR merges into the default branch, so Huddle closes it i
 session runs `huddle land <pr>` (`huddle land <pr> --check` first looks without changing anything). It is safe to run twice. If an Issue
 is still open although its PR was merged into staging, `huddle labels` says so with one line; it never closes the Issue by itself,
 so an Issue you reopened on purpose after a failed test in staging stays open. Old worktrees are cleaned once their work is merged
-into staging. Setup, update and team PRs keep going to the default branch. With no staging branch, none of this changes.
+into staging, and a few stay for the next Issues. Setup, update and team PRs keep going to the default branch. With no staging branch, none of this changes.
 
 ### Tested in staging, then the release
 

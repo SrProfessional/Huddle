@@ -61,9 +61,9 @@ most questions you will have.
 
 ### How many at once
 
-One number of yours says how many Issues may run at the same time on your computer, and, apart, how many reviews. Huddle recommends one for your
-computer. To change it, just ask: «use 8 at once», or «no limit». A high number can make the computer slow, and each Issue uses disk. Claude Code and
-Codex have a cap of their own. When it is lower, Huddle raises it. More in the [team guide](team-guide.md#how-many-issues-at-once).
+One number of yours says how many Issues may run at the same time on your computer, in each repo, and, apart, how many reviews. Huddle recommends
+one for your computer. To change it, just ask: «use 8 at once», or «no limit». A high number can make the computer slow, and each Issue uses disk. Claude Code and
+Codex have a cap of their own. When you choose a number above it, Huddle raises it. More in the [team guide](team-guide.md#how-many-issues-at-once).
 
 ## 4. The end of a session
 

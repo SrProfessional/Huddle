@@ -151,12 +151,12 @@ claude --plugin-dir ./Huddle
 
 ## How many at once
 
-One number of yours, `huddle limit`, says how many Issues may run at the same time on your computer, and, apart, how many reviews. It counts
-work, not its size: a large Issue counts one, like a small one. Huddle recommends a number for your computer.
+One number of yours, `huddle limit`, says how many Issues may run at the same time on your computer, in each repo, and, apart, how many
+reviews. It counts work, not its size: a large Issue counts one, like a small one. Huddle recommends a number for your computer.
 
 - **To change it, ask:** «use 8 at once», or «no limit». By hand: `huddle limit 8`, `huddle limit none`, or `huddle limit reset` for the recommended one.
 - **A high number** can make the computer slow, and each Issue uses disk. With less than 5 GB free, Huddle starts nothing new until there is room.
-- **Claude Code and Codex have a cap of their own.** When it is lower than your number, Huddle raises it to match.
+- **Claude Code and Codex have a cap of their own.** When you choose a number above it, Huddle raises it to match.
 
 The [team guide](docs/team-guide.md#how-many-issues-at-once) has the details.
 
@@ -327,7 +327,7 @@ session cannot touch what customers use.
 | `huddle next [--json]` | Player | Which of your assigned Issues start now and which wait, by your `huddle limit` (work in review uses no room; two Issues that share a file never run at once). When something waits only for room, or for `max_open_per_person`, it says so. Read-only. |
 | `huddle status [--json]` | Coach, Player | Whether the watch and the review waits are alive on this machine: each one's last check, from the heartbeat it leaves every round (stale when it is older than twice its interval plus a minute: its session is closed or stopped). No network, no login. `huddle doctor` shows the same lines. |
 | huddle `resume [--json] [--at <time>] [--scheduled <job>] [--clear]` and `resume --statusline` | Coach, Player | Keeps the next reset time of your Claude Code usage limit on this machine and says what the session schedules: one one-shot resume at reset + 1 minute, so a Coach's watch or a Player's `/huddle-play` picks up again by itself after the limit runs out, with no message from you. The skills run it and create the job (Claude Code only; Codex does not resume by itself). With no reset time known it says so and schedules nothing; it never guesses one. `huddle status` and `huddle doctor` show «resume scheduled at <time> (limit resets at <time>)». No network, no login. With `huddle resume --statusline` it is a status line command (Issue #455): it reads Claude Code's status line JSON on stdin, records `rate_limits.five_hour.resets_at` and prints «Huddle · limit resets <time> · resume <time>», reading no credential and never failing. It is opt-in (Issues #455, #457): `/huddle-update` and `/huddle-setup` ask once, as a multiple choice, whether to turn it on for this machine; only after you choose does `huddle update --accept status-line` write the `statusLine` setting to `.claude/settings.local.json`, of the main checkout, which is per machine and git-ignored (through `.git/info/exclude` when needed, so no tracked file changes), never to the committed `.claude/settings.json` (the command holds this machine's own path). An existing status line is chained, never replaced, and a no is remembered on this machine. To remove it, delete the `statusLine` key from `.claude/settings.local.json`. |
-| `huddle limit [<n>\|none\|reset]` | Coach, Player | How many Issues, or reviews, may run at once on this computer: see [How many at once](#how-many-at-once). Alone it shows the number in use and the recommended one, with the reason. `huddle capacity` is its older name. |
+| `huddle limit [<n>\|none\|reset]` | Coach, Player | How many Issues may run at once on this computer, in each repo, and, apart, how many reviews: see [How many at once](#how-many-at-once). Alone it shows the number in use and the recommended one, with the reason. `huddle capacity` is its older name. |
 | `huddle limit --anyway [off]` | Coach, Player | Lets new work start for 24 hours with the disk almost full; `off` cancels it. |
 | `huddle pause <n> [--reason "<why>"]`, `huddle pause <n> --off` | Coach | Pauses an Issue, which gives its room and its files back, or takes it up again. |
 | `huddle conflicts [--apply]` | Coach | Lists the open Issues that share a file, and settles their order once (see [Planned file conflicts](docs/team-guide.md#planned-file-conflicts)). |
