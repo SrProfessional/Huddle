@@ -16,9 +16,14 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - `huddle limit --anyway off` cancels «go on anyway» at once, and `huddle limit` says whether it is on and until when (Issue #571).
 - Nobody is held back by a limit they did not know about. Every session of a Coach, a Player or Both, in Claude Code and in Codex, says one line in the person's language: how many subagents may work at once, that asking is enough to change it (for example «use 8 at once»), and that a high number can slow the computer and fill its disk. An almost full disk, a slow computer or a lower cap of the tool itself goes in the same line. The session changes the number itself, and warns once above twice the recommended one (Issue #572).
 - `/huddle-setup`, `/huddle-update` and, on a computer where nothing was chosen, the first session ask how many subagents may work at once: the recommended number with its reason, twice as many, no limit, or another number. It is asked once per computer and the work never waits for the answer. `huddle limit --ask` gives the question (Issue #572).
+- `huddle doctor` says whether Codex trusts Huddle's startup hook, next to the line that says Huddle is installed there, and how to trust it, in plain words. Without that trust Codex skips the hook without a word, so Huddle looked installed and never started. It says that the trust is given only when it is the one of the Huddle installed now; when it cannot be checked, it says so and why. Huddle only reads it. A computer with no Codex sees no new line (Issue #579).
+- A session that starts with `/clear` gets Huddle's session start too, once, in Claude Code and in Codex (Issue #579).
 
 ### Changed
 
+- **In Codex, trust Huddle's startup hook again after this update.** The hook changed (it now runs after `/clear` too), and since version 0.164 Codex asks again after every update of a plugin. Until you do, Codex skips the hook: `huddle doctor` says it, with the steps (Issue #579).
+- `/huddle-setup` and `/huddle-team` give the Coach one message to send to each new Player: the install prompt of the README, to paste into Claude Code or Codex, with no list of commands. The steps by hand are a link (Issue #579).
+- The line about the subagent limit at the start of a session no longer reads like one total for the computer: it says that the number is for Issues and, apart, for reviews, in each repo (Issue #579).
 - The skills follow `huddle limit` and no longer speak of effort points, `capacity` or `review_capacity` as limits. When work waits only for room, the Player and the Coach say so at that moment, with the number and the offer to change it, and the watch names the reviews that run with `huddle queue --reviewing <pr>,<pr>` (Issue #572).
 - Work held for the disk starts again with 6 GB free, not at the first look above 5, so a disk that moves around 5 GB does not wake a session again and again for the same item. A temporary folder on a disk smaller than 5 GB in total never holds work; it only warns when it is almost full (Issue #571).
 - `huddle clean` keeps finished folders that the next Issue can reuse, the newest ones, and says so. Together with the active ones they never go above the number of `huddle limit`; with no limit, up to 5 stay. One that no Issue took in 24 hours goes, and all of them go with less than 5 GB of disk free. A worktree touched after its merge, because its Issue was taken up again, stays 24 hours from that touch (Issue #574).
@@ -37,6 +42,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ### Fixed
 
+- Two changes of a tool's own subagent cap at the same moment no longer leave a lower number than the one already there. A Codex `config.toml` with an inline table over several lines, or with a comma at its end, is edited. A cap that cannot be read says why (a number in quotes, no permission, a folder) and not always «cannot be read as TOML» (Issue #579).
 - The message of the Codex watch that only tells that the disk stopped the reviews says «the board changed», like the others. Without those words the session did not mark it as read, and the watch held back its later messages (Issue #572).
 
 ## [1.0.16] - 2026-12-17

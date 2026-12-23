@@ -49,7 +49,7 @@ for (const tool of ['claude', 'codex']) {
   for (const [role, me] of [['coach', COACH], ['player', 'ana'], ['both', COACH]]) {
     test(`[${tool}] a ${role} session is told the number, that asking changes it and what a high number does, in one line`, async () => {
       const context = await session({ tool, role, me, limit: 3 }).start();
-      assert.equal(lineOf(context), 'Huddle: up to 3 subagents work at once on this computer. You can change it any time just by asking (for example «use 8 at once»); a high number runs many subagents, which can slow the computer and fill its disk.');
+      assert.equal(lineOf(context), 'Huddle: up to 3 subagents work at once on Issues and, apart, up to 3 on reviews, in each repo. You can change it any time just by asking (for example «use 8 at once»); a high number runs many subagents, which can slow the computer and fill its disk.');
       assert.match(context, /say this one line to the person in Spanish/);
       assert.match(context, /unless you already said it in this session/);
     });
@@ -80,9 +80,9 @@ test('someone who is neither the Coach nor a Player is told nothing', async () =
 
 test('the line for one at a time, for no limit, for the recommended number and for 8, whose example is another number', async () => {
   const line = async (limit) => lineOf(await session({ limit }).start());
-  assert.match(await line(1), /^Huddle: one subagent works at a time on this computer\. You can change it/);
+  assert.match(await line(1), /^Huddle: one subagent at a time works on Issues and, apart, one on reviews, in each repo\. You can change it/);
   assert.match(await line(null), /^Huddle: there is no limit of subagents at once on this computer\. You can set one any time just by asking \(for example «use 8 at once»\)/);
-  assert.match(await line(undefined), /up to 5 subagents work at once on this computer \(the recommended number\)/);
+  assert.match(await line(undefined), /up to 5 subagents work at once on Issues and, apart, up to 5 on reviews, in each repo \(the recommended number\)\./);
   assert.match(await line(8), /up to 8 subagents .*«use 10 at once»/);
 });
 
@@ -109,6 +109,46 @@ test('when the tool of the session allows fewer than the number, the same line s
     assert.equal(readFileSync(files.codex, 'utf8'), '[agents]\nmax_threads = 4\n', 'only read');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('the number never reads like one total for the computer (Issue #579)', async () => {
+  for (const limit of [undefined, 1, 3, 8]) assert.doesNotMatch(lineOf(await session({ limit }).start()), /at once on this computer|at a time on this computer/);
+});
+
+// --- a session that starts with /clear (Issue #579) ---------------------------------------------------------------------------------------
+
+test('the hook runs once for each way a session starts, /clear too, in both tools', () => {
+  const { SessionStart } = JSON.parse(readFileSync(fileURLToPath(new URL('../../hooks/hooks.json', import.meta.url)), 'utf8')).hooks;
+  for (const source of ['startup', 'resume', 'clear']) {
+    const runs = SessionStart.filter((group) => group.matcher.split('|').includes(source)).flatMap((group) => group.hooks);
+    assert.equal(runs.length, 1, source);
+  }
+});
+
+for (const tool of ['claude', 'codex']) {
+  test(`[${tool}] after /clear, which gives the session a new id, the start comes once and brings back nothing that was done`, async () => {
+    const h = session({ tool, role: 'coach', me: COACH });
+    await h.start();
+    await h.cli('queue', '--always');
+    await h.cli('limit', '--ask');
+    const watchStarts = /start the watch (?:exactly )?as \/huddle-watch does/g;
+    assert.equal((await h.start()).match(watchStarts).length, 1);
+    await h.cli('queue', '--wait', '300').catch(() => {});
+    h.ctx.session = { tool, id: 'S2' };
+    const { out } = await h.cli('hook');
+    assert.equal(out.trim().split('\n').length, 1, 'one JSON answer');
+    const context = JSON.parse(out).hookSpecificOutput.additionalContext;
+    assert.equal(context.match(/say this one line/g).length, 1);
+    assert.equal(context.match(/this session has no role\. Eligible choices/g).length, 1, 'to Huddle it is a new session: its role is chosen again, when it is needed');
+    assert.doesNotMatch(context, /limit --ask/, 'the number is not asked again');
+    assert.equal(context.match(watchStarts), null, 'no watch before the role');
+    await h.cli('role', '--asked');
+    assert.doesNotMatch((JSON.parse((await h.cli('hook')).out)).hookSpecificOutput.additionalContext, /ask once in their language/, 'nor is the role');
+    await h.cli('role', 'coach');
+    const again = JSON.parse((await h.cli('hook')).out);
+    assert.equal((again.hookSpecificOutput?.additionalContext ?? '').match(watchStarts), null, 'the watch that runs is not started twice');
+    assert.match(again.systemMessage, /The watch already runs in (?:Claude Code|Codex)/);
+  });
+}
 
 // --- plain words -----------------------------------------------------------------------------------------------------------------------
 

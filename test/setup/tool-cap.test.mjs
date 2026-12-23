@@ -100,6 +100,23 @@ test('Codex: TOML that is valid but unusual is read whole, and only its number c
   assert.equal(withCodexCap(before, 20), before.replace('1_0\n', '20\n'));
 });
 
+test('Codex: an inline table over several lines, with comments or a comma at the end, which Codex accepts, is read and edited (Issue #579)', () => {
+  for (const [before, after] of [
+    ['agents = {\n  enabled = true,\n}\n', `agents = {\n  ${KEY} = 8,\n  enabled = true,\n}\n`],
+    ['agents = {\r\n\tenabled = true # yes\r\n}\r\n', `agents = {\r\n\t${KEY} = 8,\r\n\tenabled = true # yes\r\n}\r\n`],
+    ['agents = { enabled = true, }\n', `agents = { ${KEY} = 8, enabled = true, }\n`],
+    ['agents = {enabled = true}\n', `agents = { ${KEY} = 8, enabled = true}\n`],
+    ['agents = {\n  # none yet\n}\n', `agents = { ${KEY} = 8\n  # none yet\n}\n`],
+    ['agents = { # mine\n  enabled = true }\n', `agents = { ${KEY} = 8, # mine\n  enabled = true }\n`],
+    [`agents = {\n  enabled = true,\n  ${KEY} = 2, # few\n}\nmodel = "x"\n`, `agents = {\n  enabled = true,\n  ${KEY} = 8, # few\n}\nmodel = "x"\n`],
+    ['x = { a = [\n 1,\n], b = {\n c = 1,\n}, }\n[agents]\n', `x = { a = [\n 1,\n], b = {\n c = 1,\n}, }\n[agents]\n${KEY} = 8\n`],
+  ]) {
+    assert.equal(withCodexCap(before, 8), after, JSON.stringify(before));
+    assert.equal(codexCap(after), 8, after);
+  }
+  for (const text of ['agents = { , }\n', 'agents = { a = 1,, b = 2 }\n', 'agents = {\n  a = 1\n  b = 2\n}\n', 'agents = { a = 1,\n', 'agents = { a\n= 1 }\n']) assert.equal(withCodexCap(text, 8), null, JSON.stringify(text));
+});
+
 test('Codex: what is not valid TOML, or not a number there, is never edited', () => {
   for (const text of [
     '[agents\nmax_threads = 2\n', 'model = "x\n[agents]\n', 'model = x\n', 'model\n', '= 3\n', 'a = 1 b = 2\n', 'a = [1, 2\n', 'a = """x\n', "a = '''x\n", 'a = { b = 1\n', 'a = "\\q"\n',
@@ -278,6 +295,24 @@ test('a change that the tool saves at the same moment is not lost', () => inTemp
   assert.equal(read(`${file}.huddle-backup`), `[agents]\n${KEY} = 4\n\n[projects."/x"]\ntrust_level = "trusted"\n`);
 }));
 
+test('of two changes at the same moment the higher number stays, also when the other one comes just before the file takes its place (Issue #579)', () => inTemp((dir) => {
+  for (const [tool, name, text] of [['codex', 'config.toml', (n) => `[agents]\n${KEY} = ${n}\n`], ['claude', 'settings.json', (n) => `{"env":{"${ENV}":"${n}"}}`]]) {
+    for (const moment of [/backup$/, /config\.toml$|settings\.json$/]) {
+      const file = put(path.join(dir, name), text(4));
+      let once = true;
+      const other = (to) => { if (once && moment.test(to)) { once = false; put(file, text(20)); } };
+      const replace = (to, body, options = {}) => replaceFile(to, body, { ...options, rename: (from, at) => { other(to); (options.rename ?? fs.renameSync)(from, at); } });
+      const r = raiseCap(tool, file, 8, { replace });
+      assert.equal(read(file), text(20), `${tool} ${moment}`);
+      assert.deepEqual([r.cap, r.raised], [20, undefined]);
+      assert.deepEqual(fs.readdirSync(dir).filter((f) => /tmp/.test(f)), []);
+      put(file, text(4));
+      once = true;
+      assert.deepEqual([raiseCap(tool, file, 30, { replace }).from, read(file)], [20, text(30)], 'a higher number goes on, from the one that is there now');
+    }
+  }
+}));
+
 // --- what limit and doctor say ----------------------------------------------------------------------------------------------------------
 
 test('huddle limit and huddle doctor show each cap, and say when one is below the number', () => inTemp(async (dir) => {
@@ -305,6 +340,41 @@ test('huddle limit and huddle doctor show each cap, and say when one is below th
   await p.cli('limit', 'none');
   put(p.codex, `[agents]\n${KEY} = 500\n`);
   assert.match((await p.cli('limit')).out, /Codex: its own cap is 500, below the 1000 .*huddle limit none/);
+}));
+
+test('a cap that cannot be read says the real reason, and what to do about it (Issue #579)', () => inTemp(async (dir) => {
+  const p = person(dir);
+  const both = async () => [(await p.cli('limit')).out, (await p.cli('limit', '8')).out, (await p.cli('doctor')).out];
+  const codexSays = async (text, why, line) => {
+    put(p.codex, text);
+    const [show, raise, doctor] = await both();
+    for (const out of [show, raise, doctor]) { assert.match(out, why, text); assert.doesNotMatch(out, /as TOML/, text); }
+    assert.match(show, /Codex: its own cap is not known/);
+    assert.match(raise, /Codex: its own cap could not be raised to 8 .*nothing in it changed/);
+    assert.match(raise, line);
+    assert.equal(read(p.codex), text);
+  };
+  await codexSays(`[agents]\n${KEY} = "4"\n`, /its max_concurrent_threads_per_session is in quotes, so Codex does not read it as a number/, /The line there must be: max_concurrent_threads_per_session = 8/);
+  await codexSays("[agents]\nmax_threads = '4'\n", /its max_threads is in quotes/, /The line there must be: max_threads = 8/);
+  await codexSays(`[agents]\n${KEY} = 4.5\n`, /is not a whole number/, /The line there must be/);
+  await codexSays('agents = 3\n', /its agents is not a table/, /could not be raised/);
+  put(p.codex, '[broken\n');
+  assert.match((await both())[0], /Codex: its own cap is not known: .*cannot be read as TOML/);
+  put(p.claude, '{"env":[]}');
+  for (const out of await both()) { assert.match(out, /its "env" is not a group of settings/); assert.doesNotMatch(out, /cannot be read as JSON/); }
+  for (const file of [p.codex, p.claude]) { fs.rmSync(file); fs.mkdirSync(file); }
+  for (const out of await both()) { assert.equal(out.match(/it is a folder, not a file/g).length, 2); assert.doesNotMatch(out, /as TOML|as JSON|line to add/); }
+}));
+
+test('a file with no permission to read says so', { skip: !POSIX || process.getuid?.() === 0 }, () => inTemp(async (dir) => {
+  const p = person(dir, { tools: ['codex'] });
+  put(p.codex, '[agents]\nmax_threads = 4\n');
+  fs.chmodSync(p.codex, 0);
+  for (const args of [['limit'], ['limit', '8'], ['doctor']]) {
+    const { out } = await p.cli(...args);
+    assert.match(out, /Huddle has no permission to read it/, args.join(' '));
+    assert.doesNotMatch(out, /TOML/);
+  }
 }));
 
 test("a project's .codex/config.toml below the number is said, by its file, and never changed", () => inTemp(async (dir) => {
