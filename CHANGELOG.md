@@ -52,6 +52,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 - `huddle doctor` no longer shows ✔ for Huddle's startup hook when Codex has its hooks, its plugins or the Huddle plugin turned off: it says that Huddle does not start there, and what to change (Issue #586).
 - Two changes of a tool's own subagent cap at the same moment no longer leave a lower number than the higher one: one session at a time reads and writes it (Issues #579 and #586). A Codex `config.toml` with an inline table over several lines, or with a comma at its end, is edited. A cap that cannot be read says why (a number in quotes, no permission, a folder) and not always «cannot be read as TOML» (Issue #579).
 - The message of the Codex watch that only tells that the disk stopped the reviews says «the board changed», like the others. Without those words the session did not mark it as read, and the watch held back its later messages (Issue #572).
+- The first section of the website follows the scroll one to one, and the page no longer repaints on every frame. The colours of the background stay still instead of drifting; the dots, the cards and the circles look as before, and they stop when the section is off the screen (Issue #594).
 
 ## [1.0.16] - 2026-12-17
 
