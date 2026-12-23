@@ -419,6 +419,7 @@ function merged({ reviews, heads = { 7: 'sha-done' }, touched = AT - 60 * MINUTE
   const files = { builders: marks, waits };
   const read = h.ctx.readFile;
   Object.assign(h.ctx, {
+    statfs: () => ({ blocks: 1e9, bavail: 1e6, bsize: 4096 }), // little disk: no finished folder is kept for the next Issue (Issue #574, test/cli/worktree-reuse.test.mjs)
     touchedAt: () => touched, session: { tool: 'claude', id: session ?? null }, isAlive: (pid) => pid === 4242,
     measure: (p) => ({ bytes: p.endsWith('node_modules') ? 400e6 : 20e6, newest: 0 }),
     readFile: (p) => (files.builders && /builders/.test(p) ? JSON.stringify(files.builders) : files.waits && /huddle-waits-[a-f0-9]+\.beat$/.test(p) ? JSON.stringify(files.waits) : read(p)),
@@ -438,8 +439,8 @@ test('a merged Issue gives its worktree back with no 24-hour wait, and clean say
   const m = merged();
   assert.equal(await run(['clean'], m.h.ctx), 0);
   assert.deepEqual(m.removed(), [wtPath('done')]);
-  assert.match(m.h.text(), new RegExp(`removed ${wtPath('done')} \\(gave back about 420 MB\\)`));
-  assert.match(m.h.text().split('\n').at(-1), /^1 removed, 0 kept\. Gave back about 420 MB\.$/);
+  assert.match(m.h.text(), new RegExp(`removed ${wtPath('done')} \\(gave back up to about 420 MB\\)`));
+  assert.match(m.h.text().split('\n').at(-1), /^1 removed, 0 kept\. Gave back up to about 420 MB\.$/);
   for (const c of m.r.calls) assert.ok(!c.args?.includes('--force') && !c.args?.includes('-f'), 'no --force');
 });
 
@@ -485,8 +486,24 @@ test('the default and the staging branch are never an Issue\'s branch', async ()
   assert.deepEqual(m.removed(), []);
 });
 
+test('a worktree touched after its merge was taken up again: it stays 24 hours from that touch, also for its own session, and then goes (Issue #574)', async () => {
+  const again = (hours) => {
+    const touched = AT - hours * 60 * MINUTE;
+    const reviews = [{ number: 7, base: 'main', head: 'done', body: 'Closes #5', mergedAt: new Date(touched - MINUTE).toISOString(), mergeSha: 'm7' }];
+    return merged({ reviews, touched, marks: { 5: { session: 's1', tool: 'claude', at: touched } }, session: 's1', merged: [] }); // a squash merge: not in the base
+  };
+  const now = again(1);
+  await run(['clean'], now.h.ctx);
+  assert.deepEqual(now.removed(), []);
+  assert.match(now.h.text(), /merged, but it was used again after that/);
+  const later = again(25);
+  await run(['clean'], later.h.ctx);
+  assert.deepEqual(later.removed(), [wtPath('done')]);
+});
+
 test('the session that worked the Issue gives its worktree back right after the merge; the automatic clean of the hook waits', async () => {
-  const mine = { marks: { 5: { session: 's1', tool: 'claude', at: AT - MINUTE } }, session: 's1', touched: AT - MINUTE };
+  const reviews = [{ number: 7, base: 'main', head: 'done', body: 'Closes #5', mergedAt: '2026-11-11T11:59:30Z', mergeSha: 'm7' }]; // after its last commit
+  const mine = { marks: { 5: { session: 's1', tool: 'claude', at: AT - MINUTE } }, session: 's1', touched: AT - MINUTE, reviews };
   const m = merged(mine);
   await run(['clean'], m.h.ctx);
   assert.deepEqual(m.removed(), [wtPath('done')]);
@@ -507,13 +524,13 @@ test('with a staging branch, the PR/MR merged into staging is the one asked abou
   assert.deepEqual(m.asked.filter((a) => a[0] === 'reviewHead'), [['reviewHead', 1], ['reviewHead', 2]], 'only the branches with a merged PR/MR');
 });
 
-test('--no-fetch asks the platform nothing, and neither does a run where nothing could go early', async () => {
+test('--no-fetch asks the platform nothing; a run that removes an old worktree asks once when it was merged', async () => {
   const offline = merged();
   await run(['clean', '--no-fetch'], offline.h.ctx);
   assert.deepEqual([offline.asked, offline.removed()], [[], []]);
   const old = merged({ touched: 0 });
   await run(['clean'], old.h.ctx);
-  assert.deepEqual(old.asked, []);
+  assert.deepEqual(old.asked.map((a) => a[0]), ['mergedReviews', 'reviewHead'], 'one merged a moment ago may wait for the next Issue (Issue #574)');
   assert.deepEqual(old.removed(), [wtPath('done')]);
 });
 
@@ -541,7 +558,7 @@ test('looking at a recent worktree never takes git\'s index lock, so a live comm
 test('the space counts what was really deleted: the packages, when git then keeps the folder', async () => {
   const m = merged({ failRemove: ['done'] });
   await run(['clean'], m.h.ctx);
-  assert.match(m.h.text(), /0 removed, 1 kept\. Gave back about 400 MB\./);
+  assert.match(m.h.text(), /0 removed, 1 kept\. Gave back up to about 400 MB\./);
 });
 
 test('a size that cannot be read never stops the removal', async () => {
@@ -577,6 +594,7 @@ function realRepo(fn) {
   const context = () => Object.assign(realContext(app, out), {
     err: (s) => err.push(s), tempRoot: temp, sharedDir: path.join(tmp, 'shared'), updateCachePath: path.join(tmp, 'shared', 'huddle-update.json'),
     codexWorktrees: path.join(tmp, 'codex'), session: { tool: 'claude', id: null }, createPlatform: async () => { throw new Error('no platform'); },
+    statfs: () => ({ blocks: 1e9, bavail: 1e6, bsize: 4096 }), // little disk: no finished folder is kept for the next Issue (Issue #574, test/cli/worktree-reuse.test.mjs)
   });
   const done = () => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
   return Promise.resolve().then(() => fn({ tmp, app, temp, git, out, err, context })).finally(done);
@@ -615,7 +633,7 @@ test('real git: only the worktree at its merged head goes early; new, moved, dir
   assert.equal(await run(['clean'], ctx), 0);
   assert.ok(!fs.existsSync(dirs.done), out.join('\n'));
   for (const n of ['moved', 'dirty', 'untracked', 'busy', 'fresh']) assert.ok(fs.existsSync(path.join(dirs[n], 'node_modules', 'dep', 'index.js')), `${n} stays whole`);
-  assert.match(out.join('\n'), /1 removed, 5 kept\. Gave back about \d+(\.\d+)? (kB|MB)\./);
+  assert.match(out.join('\n'), /1 removed, 5 kept\. Gave back up to about \d+(\.\d+)? (kB|MB)\./);
   assert.equal(git(app, 'rev-parse', 'done'), heads[1], 'the local branch stays');
 }));
 

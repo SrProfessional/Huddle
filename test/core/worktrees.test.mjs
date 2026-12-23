@@ -1,7 +1,7 @@
 // docs/design.md §16: which worktrees are finished. Pure logic: git and the file system are replaced by plain functions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRACE_MS, normalizePath, parseIndex, parseWorktrees, planClean } from '../../lib/core/worktrees.mjs';
+import { GRACE_MS, keptForNext, normalizePath, parseIndex, parseWorktrees, planClean, splitOthers } from '../../lib/core/worktrees.mjs';
 
 const HOUR = 3600 * 1000;
 const NOW = Date.parse('2026-11-11T12:00:00Z');
@@ -327,4 +327,30 @@ test('a worktree inside a Codex one keeps the stricter rule for ignored files', 
   const a = wt('a', { path: `${codexRoot}/a/app` });
   const over = { codexRoot, hasProtectedIgnored: () => true };
   assert.match(byPath(plan([a, innerOf(a)], over))[innerOf(a).path].reason, /ignored local files/);
+});
+
+// --- Issue #574: the folder of a finished Issue goes to the next one ------------------------------------------------------------------------
+
+test('the finished folders that stay: the newest, in the room the active ones leave, for 24 hours, and none on an almost full disk', () => {
+  const now = 100 * GRACE_MS;
+  const finished = [3, 1, 2, 5, 4, 6].map((n) => ({ path: `f${n}`, at: now - n * 1000 }));
+  const kept = (over) => [...keptForNext({ finished, active: 1, limit: 4, low: false, now, ...over })].sort();
+  assert.deepEqual(kept(), ['f1', 'f2', 'f3']);
+  assert.deepEqual(kept({ limit: null, active: 40 }), ['f1', 'f2', 'f3', 'f4', 'f5'], 'no limit: five');
+  for (const over of [{ limit: 1 }, { limit: 2, active: 9 }, { low: true }, { low: true, limit: null }]) assert.deepEqual(kept(over), []);
+  assert.deepEqual(kept({ finished: [{ path: 'a', at: now - GRACE_MS + 1 }, { path: 'b', at: now - GRACE_MS }] }), ['a']);
+});
+
+test('what git does not track in a folder: the installed packages of a tracked project, and the rest', () => {
+  const tracked = new Set(['package.json', 'web/package.json', 'docs/a.md']);
+  const packages = ['node_modules/', 'web/node_modules/', 'web/node_modules/x/']; // the last one: git tracks something else in that node_modules
+  const leftovers = ['.env', 'dist/', 'docs/node_modules/', 'gone/node_modules/', 'web/dist/node_modules/', 'node_modules.log', 'web/node_modules'];
+  assert.deepEqual(splitOthers([...packages, ...leftovers], tracked), { packages, leftovers });
+  assert.deepEqual(splitOthers(['node_modules'], tracked).leftovers, ['node_modules'], 'a link, not a folder');
+});
+
+test('a worktree of a branch with a slash is in the folder when its path is its name, and only then', () => {
+  const nested = { ...wt('x'), path: wt('x').path.replace(/x$/, 'fix/login'), branch: 'fix/login' };
+  assert.equal(plan([nested])[0].remove, true);
+  assert.match(plan([{ ...nested, branch: 'other' }])[0].reason, /outside/);
 });

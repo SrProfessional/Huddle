@@ -32,7 +32,7 @@ async function inRepo(fn) {
     const lock = (root, dir = '', packages = DEPS) => put(root, path.join(dir, 'package-lock.json'), json({ lockfileVersion: 3, packages: { '': { name: 'app' }, ...packages } }));
     /** What npm leaves: the packages, and its own list of them at the end. An hour old, unless `at` says otherwise. */
     const install = (root, dir = '', packages = DEPS, { at = Date.now() - HOUR } = {}) => {
-      for (const key of Object.keys(packages)) if (key.includes('node_modules/') && !packages[key].link) put(root, path.join(dir, key, 'index.js'), `// ${key}\n`);
+      for (const key of Object.keys(packages)) if (key.includes('node_modules/') && !packages[key].link) { put(root, path.join(dir, key, 'index.js'), `// ${key}\n`); put(root, path.join(dir, key, 'package.json'), '{}'); }
       const marker = put(root, path.join(dir, 'node_modules/.package-lock.json'), json({ lockfileVersion: 3, packages }));
       fs.utimesSync(marker, new Date(at), new Date(at));
     };
@@ -220,8 +220,8 @@ test('macOS: osascript gets the paths as data, never in the script, with no shel
   assert.equal(read(one, ODD), 'odd');
   assert.deepEqual(snapshot(path.join(one, 'node_modules')), snapshot(path.join(app, 'node_modules')));
   assert.deepEqual(leftovers(one), []);
-  assert.equal(calls.length, 1, 'all the files in one start');
-  const [{ file, args, options }] = calls;
+  assert.equal(calls.length, 2, 'one file first (Issue #574), then all the files in one start');
+  const { file, args, options } = calls[1];
   assert.equal(file, '/usr/bin/osascript');
   assert.ok(!options.shell);
   assert.ok(options.timeout > 0 && options.timeout <= 90000);
@@ -233,7 +233,7 @@ test('macOS: osascript gets the paths as data, never in the script, with no shel
 for (const [why, answer, says] of [
   ['is missing', { error: Object.assign(new Error('x'), { code: 'ENOENT' }), status: null, signal: null, stdout: '' }, /osascript.*missing or blocked/],
   ['is blocked', { status: null, signal: 'SIGKILL', stdout: '', stderr: '' }, /osascript.*missing or blocked/],
-  ['answers something else', { status: 0, signal: null, stdout: 'ok 1\n', stderr: '' }, /osascript.*missing or blocked/],
+  ['answers something else', { status: 0, signal: null, stdout: 'ok 99\n', stderr: '' }, /osascript.*missing or blocked/],
   ['takes too long', { error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }), status: null, signal: 'SIGKILL', stdout: '' }, /took too long/],
 ]) {
   test(`macOS: when osascript ${why}, nothing is copied and it is not started again`, () => inRepo(async ({ app, lock, install, commit, start, packages }) => {
@@ -260,7 +260,7 @@ test('macOS: a file that fails in the middle leaves nothing, and node_modules is
     return n === 3 ? { status: 0, signal: null, stdout: 'failed 3\n', stderr: '' } : null;
   };
   assert.match(await packages(one, fakeMac({ each })), /still to install: the root folder \(.*cannot share/);
-  assert.equal(looked, 4);
+  assert.equal(looked, 5, 'the one tried first (Issue #574), and four of the copy');
   assert.ok(!has(one, 'node_modules') && !has(one, 'packages/ws/node_modules'));
   assert.deepEqual(leftovers(one), []);
   assert.match(await packages(one, fakeMac()), /reused in the root folder \(4,/);
