@@ -1420,6 +1420,22 @@ docs do not promise it in the VS Code extension), and runs `huddle next` again w
 in the main session; closing the main session stops them. Each subagent makes its own worktree from the staging branch with git (the
 Agent tool's worktree isolation starts from the default branch).
 
+**How many subagents at once: `huddle limit` (Issue #568).** Decided by the Coach on 2026-12-22: one number per person and per machine, for the Player and the
+Coach, will replace the effort points as what holds work back. Four limits can do it today (the points of `capacity`, `review_capacity`,
+`max_open_per_person` and the tool's own cap), and a person who meets one cannot tell which. This command adds the number; the scheduler, the watch
+and `huddle capacity` do not read it yet, and work as described above until the Issue that makes the work follow it.
+
+- `huddle limit` prints the number in use, whether the person chose it, and the recommended one with its reason (cores and memory). `huddle limit <n>` sets it
+  (a whole number from 1 to 999, also above the recommended one), `huddle limit none` means no limit, `huddle limit reset` goes back to the recommended one.
+  A bad value changes nothing, says what is allowed and exits 2.
+- `--json`, alone or with any of them: `{ limit, chosen, recommended, cores, memoryGb, reason }`. `limit` is `null` for no limit; `chosen` is false when the
+  recommended number applies because nothing was chosen.
+- The recommended number is `max(2, min(floor(cores / 2), floor(memory in GB / 3)))`, at most 16 (`recommendedLimit` in `lib/core/limit.mjs`, a pure function:
+  `ctx.hardware()` gives the cores and the memory). It is worked out each time and never saved.
+- The choice is in `~/.huddle/limit.json`, `{ "limit": 4 }` (`null`: no limit; empty: the recommended one), for all the repos of the machine and never in a repo.
+  The file is replaced whole (`ctx.replaceFile`: a temporary file that takes its name), so sessions that write at once leave one complete choice, the last
+  one. A file that cannot be understood counts as no choice. The command reads files only: no `huddle.json`, no login, no network.
+
 **Machines of one login (Issues #283 and #385).** Capacity is per machine. `huddle machine` prints this machine's ID and name (`huddle machine <name>` sets the name). Huddle keeps the ID in `~/.huddle/machine.json` and records which machine last took active work in an Issue comment. `huddle next` and `huddle status` report it as the last recorded machine with unverified activity. An old comment can still hold shared files and keep the Issue out of automatic resume on other machines. It uses no capacity there. Issues started before machine claims continue to work as before.
 
 **Transfer from the Player queue.** Stop work for the Issue on the source machine and push its Issue branch normally. Run `huddle next --offer-handoff <issue> <destination-machine-id>` on the source. Huddle checks that the Issue worktree is clean and the local branch tip equals the live branch on origin, then offers that exact snapshot to the named machine. Leave the source worktree alone once the offer is posted. The destination sees the offer in `huddle next` and runs `huddle next --accept-handoff <issue>`. Huddle verifies that the offer still applies to the Issue branch, origin still matches it, and any destination branch or worktree is clean and matches origin. A fresh destination can accept with no local Issue branch. After acceptance, continue from the published branch in the usual Issue worktree. A refusal leaves the current claim and Git state intact. When the remote changes, the source must verify it and offer again. Both machines need a Huddle version that understands handoff offers. Git-ignored files and work in other clones or detached checkouts are outside the worktree check. Neither command resets, pushes, stashes, switches, or creates a Git branch.
