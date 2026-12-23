@@ -522,15 +522,34 @@ exists, here or on origin, is checked out as it is and never moved.
 own path. A branch with a slash is two folders deep, and the local branch, which is always kept, tells its name. Then, in the new place, where nobody finds it by its old path:
 
 1. HEAD, `git status` and the checks above are read again;
-2. everything git does not track is deleted (builds, logs, local data, environment files, caches of tools inside `node_modules`, other repos), except the `node_modules` next to a tracked `package.json`;
-3. `git switch` makes the branch from the base that was just fetched (without the network, from the last one known, and the line says so);
-4. what the new base no longer tracks or ignores is deleted the same way, and the folder must be as a new one: the right branch and commit, `git status` empty.
+2. everything git does not track is deleted (builds, logs, local data, environment files, caches of tools inside `node_modules`, other repos), except the `node_modules` next to a tracked `package.json`.
+   An install with a link of a full path that leads out of the folder goes too, with the `node_modules` of its workspaces: the link still leads to the old path (on Windows, a junction always does);
+3. the checks of step 1 are read once more, and a note is written, `huddle-reuse.json` in the worktree's own git folder: the old branch, commit and path, the new branch and commit, and the process at work;
+4. `git switch` makes the branch from the base that was just fetched (without the network, from the last one known, and the line says so);
+5. what the new base no longer tracks or ignores is deleted the same way, and the folder must be as a new one: the right branch (by its full name, so a tag with that name changes nothing) and
+   commit, `git status` empty. Then the note goes.
 
 When the move fails (on Windows, a file in use), the folder is as it was. When a later step fails, it goes back to its path and its branch, without the ignored files already deleted. In both cases the
-Issue gets a new folder and the line says why: an Issue never fails for this. When the lock file changed, the packages stay and the line says «still to install».
+Issue gets a new folder and the line says why: an Issue never fails for this. When the lock file changed, the packages stay and the line says «still to install». The line also names the project's own
+scripts (`postinstall`, `prepare`…) that did not run there, as for a new folder: what they made outside `node_modules` was deleted.
+
+*Going back once the switch began.* From the note on, everything in the folder is git's own, so going back discards it: `git switch --discard-changes` to the old branch, with no hook of the
+project, also when HEAD never moved but some files were written. **Without the note nothing is ever discarded.** When git cannot restore the files either (a full disk), HEAD alone goes back, so the branch is
+free and the Issue gets a new folder; the note stays, and the next run repairs the old one. When not even that works, the command ends with an error that names the folder and why, and no later run
+calls that folder a good one.
+
+*A run that was stopped.* The next `huddle worktree` reads the notes first. A folder whose run was killed is taken back as above, git's `index.lock` included, and is then used like any other, when all of this holds:
+
+- the process of the note is gone, and git's lock is 30 seconds old or was waited for: the git of a killed run may go on alone;
+- HEAD is where the note says, at the old commit or at the new one. Somewhere else means that somebody committed there: the folder is theirs and only the note goes. One that is on its new
+  branch already is touched only by a run for that branch, because a session of that Issue may be in it;
+- everything that differs is git's own: gone, with the content that the old or the new commit has at that path, a part of it cut short, or installed packages. One other file (staged, edited, untracked
+  or ignored) keeps the whole folder as it is, and the error names the file.
+
+A run killed after the move and before the note left the folder clean on its old branch, and the next one for that branch goes on from there. When a folder at the new path cannot be taken, the error says which one it is and why.
 
 *One session at a time.* Between the move and the switch a folder looks finished to everybody else, so `worktree` and each deletion of `clean` hold one lock for the repo, in the shared folder
-(`~/.huddle`). A lock whose process is gone is taken over. A session that waits half a minute for it makes a new folder. A run killed after the move is finished by the next one for that branch.
+(`~/.huddle`). A lock whose process is gone is taken over. A session that waits half a minute for it makes a new folder.
 
 *How many stay.* `clean` keeps a finished folder that could be reused, and says so. The newest ones stay, never more than fit in the person's number of `huddle limit` (§24) next to the other
 folders of the repo in the two worktree directories, reviews included; with no limit, up to 5. When the active ones alone reach the limit, none stays; an active folder is never removed for it.
