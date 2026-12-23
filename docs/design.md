@@ -1526,7 +1526,7 @@ about: Huddle recommends a number from the data of the computer, asks for it onc
   almost full disk, a slow computer, and a cap of the session's own tool that is below the number (above). The hook gives it as context and not as its own visible message,
   because its text is English: the session says it in the language of the person. It writes nothing and starts no process (`limitAtStart` in `lib/cli/run.mjs`).
 - **The question.** `huddle limit --ask [--json]` gives it (`limitQuestion` in `lib/setup/questions.mjs`): the recommended number first with its reason (cores, memory and free
-  disk), twice as many, no limit, and «Other». `--json`: `{ limit, chosen, recommended, asked, question }`, with `question` `null` when a number was chosen. It records the ask in
+  disk), twice as many, no limit, and «Other». `--json`: `{ limit, chosen, recommended, asked, question }`, with `question` `null` when a number was chosen (and `notRecorded` when the ask could not be saved: §25). It records the ask in
   `~/.huddle/limit-asked.json`, and `asked` is the time of the ask before it. `/huddle-setup` and `/huddle-update` ask it whenever nothing was chosen on the machine. A Player
   usually runs neither, so the first Coach, Player or Both session asks it when nobody was asked before on that machine; it starts the work first, with the recommended number,
   and never waits for the answer. It is a choice of a person and a machine, not of the repo: it is not in `huddle.json`, not a pending question, and holds no update back.
@@ -1791,8 +1791,11 @@ standing orders; merges stay one at a time. A worktree of Huddle's own repo need
 (§16) reuses what is installed.
 
 **The number in Codex (Issue #572).** The reminder, the question and the plain-words rule of §24 are the same in Codex. The question uses `request_user_input`, else
-`request_user_input_async`, else a numbered list. `huddle limit <n>` writes in the person's home folder (`~/.huddle` and Codex's own `config.toml`), so the session runs it outside
-the sandbox, with Codex's approval.
+`request_user_input_async`, else a numbered list. Both commands write in the person's home folder, which Codex's sandbox does not allow: `huddle limit --ask` its record in `~/.huddle`, and `huddle limit <n>` the
+number there and the cap in Codex's own `config.toml`. So the session runs both outside the sandbox, with Codex's approval; the session start, `/huddle-setup` and `/huddle-update` say it.
+An ask that is not on record would come back in every new session, so when `huddle limit --ask` cannot write it, it still gives the question and says so, in words and in
+`notRecorded` of `--json`: run it once more with approval before asking the person, go by that answer, and ask only once in the session, recorded or not. When the disk is full the
+approval changes nothing, so it only says that a later session may ask again.
 
 A Coach or Both session can use `$huddle-pending` to retrieve pending decisions and steps on demand (§19). It uses the shared
 question workflow, presents one Codex question at a time and records the submitted answer before presenting the next one.

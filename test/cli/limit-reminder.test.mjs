@@ -2,13 +2,15 @@
 // question is asked once per computer, and work that waits only for room is said with the number. The computer, the shared folder and the tools' settings files are faked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '../../lib/cli/run.mjs';
 import { harness, request, CONFIG, GITLAB_CONFIG } from './harness.mjs';
 
+const BIN = fileURLToPath(new URL('../../bin/huddle', import.meta.url));
 const COACH = 'SrProfessional';
 const GIB = 1024 ** 3;
 const T0 = Date.parse('2026-12-23T12:00:00Z');
@@ -162,16 +164,81 @@ test('any choice, the recommended number too, ends the question; reset leaves no
   assert.doesNotMatch(await h.start(), /limit --ask/);
 });
 
-test('--ask in words, a record that cannot be written, and what does not go with it', async () => {
+test('--ask in words, and what does not go with it', async () => {
   const h = session();
   const { out } = await h.cli('limit', '--ask');
   assert.match(out, /How many subagents may work at once on this computer\?/);
   assert.match(out, /1\. 5 at once \(Recommended\): .*10 cores.*16 GB of memory.*200 GB of disk.*huddle limit 5/);
   assert.match(out, /4\. Other: tell me what you prefer/);
-  h.ctx.replaceFile = () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
-  assert.equal((await h.json('limit', '--ask')).question.options.length, 3);
   assert.equal((await h.cli('limit', '--ask', '3')).code, 2);
   assert.equal(h.ctx.readFile('/home/.huddle/limit.json'), null, 'asking chooses nothing');
+});
+
+test('in Codex both commands run outside the sandbox, with the reason; in Claude Code neither text speaks of it', async () => {
+  const codex = await session({ tool: 'codex' }).start();
+  const why = 'outside the sandbox (approve it when Codex asks: it writes in the home folder)';
+  assert.ok(codex.includes(`limit <n>\` (or \`limit none\`) yourself, at once and with no confirmation, ${why}`));
+  assert.ok(codex.includes(`limit --ask --json\` ${why}`));
+  assert.equal(codex.split(why).length - 1, 2);
+  assert.doesNotMatch(await session({ tool: 'claude' }).start(), /sandbox/);
+  for (const context of [codex, await session({ tool: 'claude' }).start()]) assert.match(context, /`notRecorded`, do what it says first; ask the person only once/);
+});
+
+test('an ask that cannot be recorded still gives the question, says so and what to do next; a recorded one says nothing', async () => {
+  for (const code of ['EPERM', 'EACCES', 'EROFS', undefined]) {
+    const h = session({ tool: 'codex' });
+    const write = h.ctx.replaceFile;
+    h.ctx.replaceFile = () => { throw Object.assign(new Error('no'), { code }); };
+    const r = await h.json('limit', '--ask');
+    assert.equal(r.question.options.length, 3);
+    assert.match(r.notRecorded, /^This ask was not recorded.*Before you ask the person, run this command once more with approval \(in Codex, outside the sandbox\) and go by that answer\. If it is not recorded then either, ask the person all the same, only once in this session\.$/);
+    const { code: exit, out } = await h.cli('limit', '--ask');
+    assert.equal(exit, 0);
+    assert.match(out, /^How many subagents[^]*4\. Other[^]*\nThis ask was not recorded/);
+    h.ctx.replaceFile = write;
+    const again = await h.json('limit', '--ask');
+    assert.deepEqual([again.asked, again.question.options.length, 'notRecorded' in again], [null, 3, false], 'the second run is the one that counts: the session asks by it');
+    assert.doesNotMatch(await h.start(), /limit --ask/, 'and no later session asks');
+    assert.doesNotMatch((await h.cli('limit', '--ask')).out, /not recorded/);
+    h.ctx.replaceFile = () => { throw Object.assign(new Error('no'), { code }); };
+    assert.equal('notRecorded' in await h.json('limit', '--ask'), false, 'an earlier ask is on record: that is enough');
+  }
+});
+
+test('a full disk never hides the question, and running it again is not asked for', async () => {
+  const h = session();
+  h.ctx.replaceFile = () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
+  const r = await h.json('limit', '--ask');
+  assert.equal(r.question.options.length, 3);
+  assert.match(r.notRecorded, /^This ask was not recorded, because the disk is full.*Ask the person now, only once in this session/);
+  assert.doesNotMatch(r.notRecorded, /run this command/);
+  await h.cli('limit', '--ask');
+  h.ctx.writeFile('/home/.huddle/limit.json', '{"limit":5}');
+  assert.equal('notRecorded' in await h.json('limit', '--ask'), false, 'nothing to ask, nothing to record');
+});
+
+test('the real command in a home folder that cannot be written says it, and once it can, it is recorded', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const base = mkdtempSync(path.join(tmpdir(), 'huddle-ask-'));
+  const home = path.join(base, 'home');
+  const repo = path.join(base, 'repo');
+  try {
+    for (const dir of [home, repo]) mkdirSync(dir);
+    const env = { PATH: '', HOME: home, CODEX_HOME: path.join(home, '.codex'), CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_THREAD_ID: 'T1', TMPDIR: base };
+    const ask = () => { const r = spawnSync(process.execPath, [BIN, 'limit', '--ask', '--json'], { cwd: repo, env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+    chmodSync(home, 0o500);
+    for (let i = 0; i < 2; i++) {
+      const r = ask();
+      assert.deepEqual([r.asked, r.question.options.length], [null, 3]);
+      assert.match(r.notRecorded, /once more with approval/);
+    }
+    assert.equal(existsSync(path.join(home, '.huddle')), false);
+    chmodSync(home, 0o700);
+    assert.equal('notRecorded' in ask(), false);
+    assert.notEqual(ask().asked, null);
+  } finally {
+    if (existsSync(home)) chmodSync(home, 0o700);
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 // --- the wakes of the Codex watch -----------------------------------------------------------------------------------------------------------
