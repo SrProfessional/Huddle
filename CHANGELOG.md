@@ -23,7 +23,7 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 - With `"clean_worktrees": false`, `huddle worktree` never reuses a finished folder: each Issue gets a new one, and the line says why (Issue #586).
 - When the lock file changed, a reused folder gets the right packages from another folder of the repo that has them, in place of the old ones. When none has them, the old ones stay and the session installs, as before (Issue #586).
-- The note of `huddle setup` for new Players has the message with the install prompt, not a list of commands (Issue #586).
+- The note of `/huddle-setup` for new Players has the message with the install prompt, not a list of commands (Issue #586).
 - **In Codex, trust Huddle's startup hook again after this update.** The hook changed (it now runs after `/clear` too), and since version 0.164 Codex asks again after every update of a plugin. Until you do, Codex skips the hook: `huddle doctor` says it, with the steps (Issue #579).
 - `/huddle-setup` and `/huddle-team` give the Coach one message to send to each new Player: the install prompt of the README, to paste into Claude Code or Codex, with no list of commands. The steps by hand are a link (Issue #579).
 - The line about the subagent limit at the start of a session no longer reads like one total for the computer: it says that the number is for Issues and, apart, for reviews, in each repo (Issue #579).

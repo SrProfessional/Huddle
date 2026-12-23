@@ -1958,7 +1958,7 @@ is not asked again, and a watch that already runs is not started twice. `compact
 **One message for a new Player (Issue #579).** Decided by the Coach on 2026-12-22: installing takes one pasted prompt and no manual work. `/huddle-team` and `/huddle-setup` give the
 Coach one message with the install prompt of the README (Issue #567), which works in both tools; the steps by hand are only a link. The message is in one place,
 `skills/huddle-team/SKILL.md`, and a test compares its prompt with the README. After a first setup it is sent once the setup's PR/MR is merged, because the prompt looks for
-`huddle.json` on the default branch. The report of `huddle setup` has that same message as its note for new Players: `playersNote` in `lib/setup/index.mjs` reads it from the skill (Issue #586).
+`huddle.json` on the default branch. The report of `/huddle-setup` has that same message as its note for new Players: `playersNote` in `lib/setup/index.mjs` reads it from the skill (Issue #586).
 
 **The Coach in Codex, end to end (Issue #214).** On 2026-11-20, on the Coach's machine, a Claude Code session played #214 as the Player and
 opened PR #220 while the Coach's watch ran in Codex. From Claude Code, `huddle status` said «watch: on, in Codex» and `queue --wait` refused:
