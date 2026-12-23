@@ -683,3 +683,80 @@ test('the skills run the tests in a folder of their own, and give the disk back 
     assert.match(skill(f), /clean` from the main checkout[^\n]*(?:\n[^\n]*)?in one line[^\n]*how much space it gave back/, f);
   }
 });
+
+/** The worktree list of `m` with one more worktree inside `done`, from the moment `there()` is true. */
+function withInner(m, there = () => true, extra = '') {
+  const git = m.h.ctx.git;
+  const inner = `${wtPath('done')}/.claude/worktrees/b`;
+  m.h.ctx.git = (args, opts) => {
+    const text = git(args, opts);
+    return args[0] === 'worktree' && args[1] === 'list' && there() ? `${text}\n${entry(inner, 'b', 'sha-b')}${extra}` : text;
+  };
+  return m;
+}
+
+test('a worktree with another one inside is kept by both ways of removing; a missing inner one does not keep it', async () => {
+  for (const touched of [AT - 60 * MINUTE, 0]) {
+    const m = withInner(merged({ touched }));
+    await run(['clean'], m.h.ctx);
+    assert.deepEqual([m.removed(), m.r.removedDirs], [[], []]);
+    assert.match(m.h.text(), /kept .*\/done: another worktree is inside it/);
+    const gone = withInner(merged({ touched }), () => true, 'prunable gitdir file points to non-existent location\n');
+    await run(['clean'], gone.h.ctx);
+    assert.deepEqual(gone.removed(), [wtPath('done')]);
+  }
+});
+
+test('an inner worktree added while clean runs keeps the outer one, before and after its packages are deleted', async () => {
+  for (const touched of [AT - 60 * MINUTE, 0]) {
+    let added = false;
+    const m = withInner(merged({ touched }), () => added);
+    const measure = m.h.ctx.measure;
+    m.h.ctx.measure = (p) => { added = true; return measure(p); }; // after the plan, before the first last check
+    await run(['clean'], m.h.ctx);
+    assert.deepEqual([m.removed(), m.r.removedDirs], [[], []]);
+    assert.match(m.h.text(), /kept .*\/done: another worktree is inside it/);
+
+    const late = merged({ touched });
+    withInner(late, () => late.r.removedDirs.length > 0);
+    await run(['clean'], late.h.ctx);
+    assert.deepEqual(late.removed(), []);
+    assert.match(late.h.text(), /kept .*\/done: another worktree is inside it/);
+  }
+});
+
+test('real git: uncommitted work in a worktree inside a merged one survives, also when the outer one is old', () => realRepo(async ({ app, git, out, context }) => {
+  const a = path.join(app, '.claude', 'worktrees', 'a');
+  git(app, 'worktree', 'add', a, '-b', 'a', 'main');
+  fs.writeFileSync(path.join(a, 'a.txt'), 'a');
+  git(a, 'add', '-A');
+  git(a, 'commit', '-m', 'a');
+  const head = git(a, 'rev-parse', 'HEAD');
+  git(app, 'merge', '--no-ff', '-m', 'merge a', 'a');
+  git(app, 'push', 'origin', 'main');
+  git(a, 'worktree', 'add', '.claude/worktrees/b', '-b', 'b', 'main'); // the relative path of the skills, typed from inside `a`
+  const work = path.join(a, '.claude', 'worktrees', 'b', 'work.txt');
+  fs.writeFileSync(work, 'not committed');
+  assert.equal(git(a, 'status', '--porcelain'), '', 'git does not show it from outside');
+  const log = path.join(git(a, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD');
+  const clean = async (hours) => {
+    const t = new Date(Date.now() - hours * 60 * MINUTE);
+    fs.utimesSync(log, t, t);
+    const ctx = context();
+    ctx.createPlatform = async () => ({ mergedReviews: async () => [{ number: 1, base: 'main', head: 'a', body: 'Closes #5' }], reviewHead: async () => head });
+    assert.equal(await run(['clean'], ctx), 0);
+  };
+  for (const hours of [1, 72]) {
+    await clean(hours);
+    assert.equal(fs.existsSync(work) && fs.readFileSync(work, 'utf8'), 'not committed', `${hours} h: ${out.join('\n')}`);
+    assert.match(out.join('\n'), /kept .*a: another worktree is inside it/);
+  }
+  // Without its .git file git calls the inner one prunable, but its folder and the work are still there.
+  fs.rmSync(path.join(path.dirname(work), '.git'));
+  await clean(72);
+  assert.ok(fs.existsSync(work), out.join('\n'));
+  // Its folder really gone: nothing inside to lose.
+  fs.rmSync(path.dirname(work), { recursive: true, force: true });
+  await clean(1);
+  assert.ok(!fs.existsSync(a), out.join('\n'));
+}));

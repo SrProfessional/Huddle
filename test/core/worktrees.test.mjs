@@ -239,3 +239,35 @@ test('ignored local files still keep a Codex worktree, merged or not', () => {
   const r = early({ codexRoot, hasProtectedIgnored: () => true }, { path: `${codexRoot}/h1/app` });
   assert.equal(r.remove, false);
 });
+
+// --- a worktree inside another one: deleting the outer folder would delete it too, and `git status` does not show it (its folder is ignored) ---
+
+const innerOf = (outer, extra = {}) => ({ ...wt('b', extra), path: `${outer.path}/.claude/worktrees/b` });
+
+test('a worktree with another one inside is kept, merged an hour ago or older than 24 hours, and the reason names the inner one', () => {
+  const a = wt('a');
+  for (const hours of [1, 48]) {
+    const asked = [];
+    const result = byPath(plan([a, innerOf(a)], { touchedAt: () => NOW - hours * HOUR, mergedReview: () => true, isClean: (p) => { asked.push(p); return true; } }));
+    assert.equal(result[a.path].remove, false, `${hours} h`);
+    assert.match(result[a.path].reason, /another worktree is inside it: .*\/a\/\.claude\/worktrees\/b$/);
+    assert.deepEqual(asked, [], 'a cheap check: git is not asked');
+  }
+});
+
+test('an inner worktree counts by its real path, and only when its folder still exists', () => {
+  const a = wt('a');
+  const linked = { ...wt('b'), path: '/elsewhere/b' };
+  const canonical = (p) => (p === linked.path ? innerOf(a).path : p);
+  assert.equal(byPath(plan([a, linked], { canonical }))[a.path].remove, false);
+  const gone = innerOf(a, { prunable: true });
+  assert.equal(byPath(plan([a, gone]))[a.path].remove, true, 'missing: nothing to lose');
+  assert.equal(byPath(plan([a, gone], { folderExists: () => true }))[a.path].remove, false, 'git calls it prunable, but the folder is there');
+  assert.equal(byPath(plan([a, { ...wt('a2'), path: `${a.path}2` }]))[a.path].remove, true, 'a longer name is not inside');
+});
+
+test('`only` decides one worktree, and still sees the ones inside it', () => {
+  const a = wt('a');
+  assert.deepEqual(plan([a, wt('c')], { only: a.path }).map((r) => [r.path, r.remove]), [[a.path, true]]);
+  assert.deepEqual(plan([a, innerOf(a)], { only: a.path }).map((r) => r.remove), [false]);
+});

@@ -466,7 +466,10 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
    `~/.codex/worktrees/`, including Codex's nested repository checkout). The main worktree is the first entry of
    `git worktree list`. Only the current repository's register is used. A linked Codex checkout that changes
    its path within or outside that directory is kept.
-2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare.
+2. It is not the main worktree, not the one the command runs in (`cwd` inside it), not locked and not bare. No other registered
+   worktree of the repo is inside it (by real path) while that one's folder still exists: deleting the outer folder would delete
+   the inner one with its uncommitted work, and neither `git status` nor `git worktree remove` sees it, because `.claude/worktrees/`
+   is ignored. A session that makes a worktree by its relative path while still inside another one gets exactly that.
 3. It has no uncommitted work: `git status --porcelain` is empty. For Codex, ignored local files also keep a worktree,
    except an ignored root `node_modules` directory. The Claude Code policy for ignored files is unchanged.
 4. Everything in it is merged: its HEAD commit is an ancestor of the default branch (`git merge-base --is-ancestor`). That
@@ -489,7 +492,7 @@ platform is asked, best effort, only for «The worktree goes with the merge» be
   that worked the Issue (the one in the mark) does not wait those 15 minutes when it runs `clean` itself; `--quiet`, the hook, always does.
 
 In any other case, also when the platform cannot be read or with `--no-fetch`, the five checks above decide, the 24 hours included. The checks
-run again right before each deletion. `git status` runs without git's optional index lock, so looking at a worktree never makes a
+run again right before each deletion, on a fresh list of all the worktrees. `git status` runs without git's optional index lock, so looking at a worktree never makes a
 commit there fail. After the merge, the session that worked the Issue leaves the worktree and runs `clean` from the main checkout, and so does the
 Coach's after `huddle land`.
 
