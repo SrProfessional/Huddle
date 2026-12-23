@@ -12,6 +12,8 @@ refused by the command itself («huddle unstick is for the Coach»): say so and 
 
 1. **Diagnose.** Run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" unstick [<issue>] --json` (with the Issue number when the person named one). Each finding has `id`, `issue`, `cause`, `fix` and `safe`; a finding
    with nothing to apply also has `nothing: true`. When the list is empty, say «Nothing is stuck» in the person's language and stop.
+   - **Only for room (Issue #572):** an Issue that waits only for room is not stuck and is not in the list. When the person asked about one, read `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" next --json`: if it is in `wait` with `room: true`, say the number (`limit`) and offer to
+     change it («use 8 at once» is enough: you run `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" limit <n>`). That list has the Issues of this login only; another Player changes the number on their own computer.
    - **Only reported, never asked:** a finding with `nothing: true` (today `waits-for-steps`, Issue #549) has no fix. The Issue waits on purpose for the person's step that its
      `cause` names, and goes on by itself when the list is done. Say in one line, in the person's language, which Issue waits for which step, and that the person's steps go
      through `/huddle-steps` (`$huddle-steps` in Codex), which asks them one at a time. Never ask the Coach about it, never record it with `huddle asked`, and never run `--apply` for it
@@ -24,7 +26,7 @@ refused by the command itself («huddle unstick is for the Coach»): say so and 
    the Issue number and title, its area (milestone or «no area»), what it holds (read `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" queue --json` for `heldWork`), the `cause` in plain words and why the answer is needed now.
    For each option say what each option changes and what stays blocked if it is deferred. The options by finding:
    - `dead-dependency`: (a) remove the dead entry from «Depends on» (`--apply dead-dependency`); (b) replace it with the right Issue (`--apply dead-dependency=<n>`, ask for the number); (c) leave it.
-   - `circle`: (a) pause the Issue the finding names (`--apply circle`: it stops waiting and stops using its Player's capacity; `huddle pause <n> --off` puts it back); (b) leave it and change a
+   - `circle`: (a) pause the Issue the finding names (`--apply circle`: it stops waiting and uses none of its Player's room; `huddle pause <n> --off` puts it back); (b) leave it and change a
      «Depends on» in a later turn.
    - `gone-holder`: (a) release the claim of the session that no longer answers (`--apply gone-holder`: another session may take the Issue; no branch and no commit is touched); (b) leave it.
    - `interrupted`: work nobody is doing, with no PR/MR; the `cause` names its worktree and the Issues that wait for it. (a) ask for it to be resumed (`--apply interrupted`: one comment with a request, which the Player's

@@ -39,7 +39,7 @@ test('parallel.md: the next one starts when room frees; Design Issues never go t
   assert.match(par, /A Design Issue never goes to a subagent/);
   assert.match(par, /never read the diff/);
   assert.match(par, /Leave this session open: closing it stops them/);
-  assert.match(par, /huddle capacity <points>/);
+  assert.match(par, /Up to <limit> work at once; for more or fewer, just tell me the number/);
 });
 
 test('parallel.md and SKILL.md: one Player watch per harness, and the session says which Issues went to the other one (Issue #502)', () => {
