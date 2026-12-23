@@ -183,15 +183,20 @@ test('clean_worktrees in huddle.json is a boolean, and nothing else', () => {
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'huddle');
 // An empty config file of our own (os.devNull is not a usable git config on Windows): the test never reads the machine's git settings.
-const envFor = (tmp) => {
-  const empty = path.join(tmp, 'empty.gitconfig');
-  fs.writeFileSync(empty, '');
-  return { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
-};
+// It is set for this whole process, because Huddle's own git runs in it too: with the settings of the machine, that one converted the line endings on
+// Windows (core.autocrlf=true, the default of Git for Windows) and the git of the test did not, which no real computer has (Issue #599).
+const SETTINGS = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-git-'));
+process.env.GIT_CONFIG_GLOBAL = path.join(SETTINGS, 'empty.gitconfig');
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, '');
+test.after(() => fs.rmSync(SETTINGS, { recursive: true, force: true, maxRetries: 5 }));
+const envFor = () => ({ ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' });
+/** A path as `clean` says it: as git gives it, with `/` also on Windows, where the ones of Node have `\`. Elsewhere, the same path. */
+const said = (p) => (path.sep === '\\' ? p.replaceAll('\\', '/') : p);
 
 test('real git: clean removes finished worktrees but preserves ignored local data in Codex', () => {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'huddle-clean-')));
-  const ENV = { ...envFor(tmp), TMPDIR: tmp, TMP: tmp, TEMP: tmp, CODEX_HOME: path.join(tmp, 'codex') };
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'huddle-clean-')));
+  const ENV = { ...envFor(), TMPDIR: tmp, TMP: tmp, TEMP: tmp, CODEX_HOME: path.join(tmp, 'codex') };
   const git = (cwd, ...args) => {
     const r = spawnSync('git', args, { cwd, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
@@ -244,8 +249,8 @@ test('real git: clean removes finished worktrees but preserves ignored local dat
     // --no-fetch: the merged branches are pushed already, and this process must never call a real gh.
     const dry = spawnSync(process.execPath, [BIN, 'clean', '--dry-run', '--no-fetch'], { cwd: app, env: ENV, encoding: 'utf8' });
     assert.equal(dry.status, 0, dry.stderr);
-    assert.ok(dry.stdout.includes(`would remove ${codexDone}`));
-    for (const dir of [codexLocal, codexIgnoredFile]) assert.ok(dry.stdout.includes(`kept ${dir}: ignored local files`), dry.stdout);
+    assert.ok(dry.stdout.includes(`would remove ${said(codexDone)}`), dry.stdout);
+    for (const dir of [codexLocal, codexIgnoredFile]) assert.ok(dry.stdout.includes(`kept ${said(dir)}: ignored local files`), dry.stdout);
 
     const r = spawnSync(process.execPath, [BIN, 'clean', '--no-fetch'], { cwd: app, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
@@ -297,7 +302,8 @@ test('clean registers a private temporary directory, lists ownership and age, an
   });
   assert.equal(await run(['clean', '--temp-dir'], h.ctx), 0);
   const owned = h.text();
-  assert.match(owned, /\/hd-[a-f0-9]{6}-Aa012z$/);
+  assert.equal(path.dirname(owned), path.normalize(tempRoot));
+  assert.match(path.basename(owned), /^hd-[a-f0-9]{6}-Aa012z$/);
   const prefix = path.basename(owned).slice(0, -6);
   const marker = h.ctx.readFile(path.join(owned, '.huddle-temp'));
   assert.match(marker, /^huddle-tmp-[a-f0-9]{12}-$/, 'the whole id of the repo is in the marker');
@@ -571,8 +577,8 @@ test('a size that cannot be read never stops the removal', async () => {
 
 /** A throwaway repo on disk with a real git and a fake platform. Everything lives under one temporary folder of the test, also ~/.huddle and TMPDIR. */
 function realRepo(fn) {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-')));
-  const ENV = envFor(tmp);
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-'))); // the long name, as git says it (Windows has short ones too)
+  const ENV = envFor();
   const git = (cwd, ...args) => {
     const r = spawnSync('git', args, { cwd, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
@@ -595,6 +601,7 @@ function realRepo(fn) {
     err: (s) => err.push(s), tempRoot: temp, sharedDir: path.join(tmp, 'shared'), updateCachePath: path.join(tmp, 'shared', 'huddle-update.json'),
     codexWorktrees: path.join(tmp, 'codex'), session: { tool: 'claude', id: null }, createPlatform: async () => { throw new Error('no platform'); },
     statfs: () => ({ blocks: 1e9, bavail: 1e6, bsize: 4096 }), // little disk: no finished folder is kept for the next Issue (Issue #574, test/cli/worktree-reuse.test.mjs)
+    bootTime: () => 0, // a computer on for long: a cloud one that started a minute ago rightly calls a session of before its start dead (Issue #599)
   });
   const done = () => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
   return Promise.resolve().then(() => fn({ tmp, app, temp, git, out, err, context })).finally(done);
@@ -784,6 +791,9 @@ test('real git: uncommitted work in a worktree inside a merged one survives, als
 
 const SECRET = 'FAKE_KEY=not-a-real-value';
 
+/** Every file under `dir` with its content: to see that nothing in it changed. */
+const tree = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => { const f = path.join(e.parentPath, e.name); return `${path.relative(dir, f)} ${fs.readFileSync(f, 'utf8')}`; }).sort();
+
 /** realRepo with ignored environment files and builds, and `make(name)`: a merged worktree. `clean(hours)` runs it with every worktree touched that long ago. */
 const localRepo = (fn) => realRepo(async (r) => {
   const { app, git, out, context } = r;
@@ -817,7 +827,7 @@ const localRepo = (fn) => realRepo(async (r) => {
     assert.ok(!text.includes('FAKE_KEY') && !text.includes('not-a-real-value'), 'the content is never said');
     return text;
   };
-  const line = (dir) => out.find((l) => l.startsWith(`kept ${dir}: `)) ?? '';
+  const line = (dir) => out.find((l) => l.startsWith(`kept ${said(dir)}: `)) ?? '';
   await fn({ ...r, put, make, clean, line, dirs });
 });
 
@@ -891,6 +901,33 @@ test('real git: a hidden file that differs only by what git converts on commit i
   assert.ok(line(edited).includes('b.txt (edited') && !line(edited).includes('a.txt'), line(edited));
 }));
 
+// The tests above read no setting of the machine; this one has the one of Git for Windows, for Huddle's git and the person's, on every system (Issue #599).
+test('real git: with core.autocrlf=true, a finished folder goes, and one with a unique file, an edit or a live session stays whole', () => localRepo(async ({ app, git, put, make, clean, line }) => {
+  git(app, 'config', 'core.autocrlf', 'true');
+  put(app, 'conf/settings.json', '{\n  "a": 1\n}\n');
+  git(app, 'add', '-A'); git(app, 'commit', '-m', 'conf');
+  for (const hours of [1, 72]) {
+    const changes = {
+      unique: [(dir) => put(dir, 'apps/web/.env.local'), /\.env\.local \(not in the main checkout\)$/],
+      hidden: [(dir) => { git(dir, 'update-index', '--skip-worktree', 'conf/settings.json'); put(dir, 'conf/settings.json', '{\r\n  "a": 2\r\n}\r\n'); }, /conf\/settings\.json \(edited, but hidden from git status\)$/],
+      edited: [(dir) => put(dir, 'conf/settings.json', '{\r\n  "a": 3\r\n}\r\n'), hours > 24 ? /uncommitted changes$/ : /touched less than 24 hours ago$/],
+      untracked: [(dir) => put(dir, 'notes.txt', 'mine'), hours > 24 ? /uncommitted changes$/ : /touched less than 24 hours ago$/],
+    };
+    const gone = make(`gone${hours}`);
+    assert.match(fs.readFileSync(path.join(gone, 'conf', 'settings.json'), 'utf8'), /\r\n/, 'git converted it');
+    git(gone, 'update-index', '--assume-unchanged', 'conf/settings.json'); // hidden, and only the line endings differ from the commit
+    const kept = Object.entries(changes).map(([name, [change, why]]) => { const dir = make(`${name}${hours}`); change(dir); put(dir, 'node_modules/dep/index.js', 'x'); return { dir, why, before: tree(dir) }; });
+    const text = await clean(hours);
+    assert.ok(!fs.existsSync(gone), text);
+    for (const { dir, why, before } of kept) { assert.match(line(dir), why, text); assert.deepEqual(tree(dir), before, dir); }
+  }
+  const live = make('live');
+  const before = tree(live);
+  const text = await clean(1 / 60); // a session worked in it a minute ago
+  assert.match(line(live), /merged, but a session worked in it/, text);
+  assert.deepEqual(tree(live), before);
+}));
+
 test('real git: a link is not followed out of the worktree, and a link in the main checkout to the worktree is not a copy', { skip: process.platform === 'win32' && 'links need a privilege on Windows' }, () => localRepo(async ({ tmp, app, git, put, make, clean, line }) => {
   const outside = path.join(tmp, 'outside');
   put(outside, '.env');
@@ -954,8 +991,8 @@ test('real git: an environment file or a hidden edit that appears while clean ru
     const text = await clean(hours, { change: (ctx) => {
       let done = false;
       const { rm } = ctx;
-      ctx.measure = (p) => { if (!late && !done && p.startsWith(dir)) { done = true; change(dir); } return { bytes: 1, newest: 0 }; };
-      ctx.rm = async (p) => { await rm(p); if (late && p.startsWith(dir)) change(dir); };
+      ctx.measure = (p) => { if (!late && !done && said(p).startsWith(said(dir))) { done = true; change(dir); } return { bytes: 1, newest: 0 }; };
+      ctx.rm = async (p) => { await rm(p); if (late && said(p).startsWith(said(dir))) change(dir); };
     } });
     assert.match(line(dir), i ? /huddle\.json \(edited/ : /\.env \(not in/, text);
     assert.equal(fs.existsSync(dep), !late);
