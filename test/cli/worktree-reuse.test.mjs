@@ -617,7 +617,7 @@ const offline = (ctx) => {
   ctx.createPlatform = async () => { throw new Error('offline'); };
   ctx.git = (a, o) => { if (a[0] === 'fetch') throw new Error('fatal: no network'); return git(a, o); };
 };
-const noNotes = (repo) => assert.deepEqual(fs.readdirSync(path.join(repo.app, '.git/worktrees')).filter((n) => has(repo.app, '.git/worktrees', n, 'huddle-reuse.json')), [], 'no note is left');
+const noNotes = (repo) => assert.deepEqual((has(repo.app, '.git/worktrees') ? fs.readdirSync(path.join(repo.app, '.git/worktrees')) : []).filter((n) => has(repo.app, '.git/worktrees', n, 'huddle-reuse.json')), [], 'no note is left');
 
 for (const point of KILLS) {
   test(`a run killed ${point === 'after drop' ? 'after the new branch was dropped' : point} is finished by the next one, also when the platform does not answer`, { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
@@ -682,6 +682,128 @@ test('clean does not make git forget a folder that was killed inside its move', 
   assert.match((await repo.clean()).text, /removed .*older/);
   assert.match((await repo.ask('next', { change: offline })).text, /^Folder: new /);
   assert.deepEqual(repo.folders(), ['next', 'old']);
+}));
+
+for (const [branch, file] of [['next', 'dist/report.html'], ['other', 'local.log']]) {
+  test(`a folder that this run left half way is not reused by it, asked for ${branch}: ${file} is still there, and the platform answers`, { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+    finishOld(repo);
+    moveBase(repo);
+    await killAt(repo, 'before switch');
+    const dir = repo.at('next');
+    put(dir, file, 'mine');
+    const before = everything(dir);
+    const r = await repo.command(['worktree', branch]);
+    assert.ok(has(dir, file), `the file is still there: ${r.text}`);
+    assert.deepEqual(everything(dir), before);
+    assert.doesNotMatch(r.text, /Folder: reused/);
+    assert.ok(r.text.includes(`${file} is not from git`), r.text);
+    assert.equal(r.code, branch === 'next' ? 1 : 0, r.text);
+    if (branch === 'other') { assert.match(r.text, /^Folder: new .*still half way/); onlyTheBase(repo, repo.at('other'), 'other'); }
+  }));
+}
+
+test('clean does not remove a folder that was left half way, and says why; when it is right again it goes like any other', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  repo.finish('old', { files: { 'big.bin': 'old '.repeat(5000), 'gone.txt': 'gone' }, ago: 72 * HOUR, merged: 71 * HOUR });
+  moveBase(repo);
+  await killAt(repo, 'before switch');
+  const dir = repo.at('next');
+  put(dir, 'dist/report.html', 'mine');
+  repo.touch(dir, 72 * HOUR);
+  const before = everything(dir);
+  assert.match((await repo.ask('other')).text, /still half way.*dist\/report\.html is not from git/);
+  const { text } = await repo.clean(); // the one that `huddle worktree` starts when it ends
+  assert.ok(has(dir, 'dist/report.html'), `the file is still there: ${text}`);
+  assert.deepEqual(everything(dir), before);
+  assert.ok(text.includes(`kept ${dir}: a run of huddle worktree stopped half way in it`), text);
+  fs.rmSync(path.join(dir, 'dist'), { recursive: true });
+  await repo.ask('other2');
+  assert.deepEqual(repo.folders(), ['other', 'other2']);
+}));
+
+/** A folder left half way, with somebody's file in it, that somebody then deletes; and a finished one that is old enough to be removed. */
+async function deletedHalfWay(repo) {
+  repo.finish('older', { ago: 72 * HOUR, merged: 71 * HOUR });
+  finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'during switch');
+  put(repo.at('next'), 'mine.txt', 'mine');
+  assert.equal((await repo.command(['worktree', 'next'])).code, 1);
+  remove(repo.at('next'));
+}
+
+test('a half-way folder that somebody deleted does not hold git worktree prune back: after the next clean its Issue gets a new folder', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  await deletedHalfWay(repo);
+  put(repo.at('old'), 'cache/x', 'a program that still runs there'); // something else at the place it had is not that folder
+  assert.match((await repo.clean()).text, /removed .*older/);
+  noNotes(repo);
+  assert.match((await repo.ask('next')).text, /^Folder: new /);
+  onlyTheBase(repo, repo.at('next'), 'next');
+}));
+
+test('a half-way folder that cannot be looked for now is not one that is gone: git does not forget it', { skip: (WINDOWS || process.getuid?.() === 0) && 'needs folder permissions' }, () => inRepo(async (repo) => {
+  await deletedHalfWay(repo);
+  const admins = path.join(repo.app, '.git/worktrees');
+  const name = fs.readdirSync(admins).find((n) => has(admins, n, 'huddle-reuse.json'));
+  const file = path.join(admins, name, 'huddle-reuse.json');
+  const first = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const closed = path.join(repo.tmp, 'closed');
+  put(closed, 'wt/x');
+  fs.symlinkSync(path.join(repo.tmp, 'not-mounted'), path.join(repo.app, '.claude/disk'));
+  const cases = {
+    'no permission to look there': { home: path.join(closed, 'wt', 'old') },
+    'a disk that is not mounted': { home: path.join(repo.tmp, 'volumes', 'disk', 'old') },
+    'a link to a disk that is not mounted': { home: path.join(repo.app, '.claude/disk/old') },
+    'its process lives': { pid: process.pid },
+  };
+  fs.chmodSync(closed, 0o000);
+  try {
+    for (const [i, [why, change]] of Object.entries(cases).entries()) {
+      fs.writeFileSync(file, JSON.stringify({ ...first, ...change }));
+      if (i) repo.finish(`older${i}`, { ago: 72 * HOUR, merged: 71 * HOUR });
+      assert.match((await repo.clean()).text, /removed .*older/, why);
+      assert.ok(has(file), `${why}: git still knows it`);
+    }
+  } finally { fs.chmodSync(closed, 0o700); }
+  fs.writeFileSync(file, JSON.stringify(first));
+  put(repo.at('next'), 'mine.txt', 'mine'); // at the place git has, with no .git file: it may be that folder without it
+  repo.finish('older4', { ago: 72 * HOUR, merged: 71 * HOUR });
+  assert.match((await repo.clean()).text, /removed .*older4/);
+  assert.ok(has(file), 'a folder that lost its .git file: git still knows it');
+  remove(repo.at('next'));
+  repo.finish('last', { ago: 72 * HOUR, merged: 71 * HOUR });
+  await repo.clean();
+  noNotes(repo);
+}));
+
+test('a folder killed inside its move to a free place next to its old one is found there, and clean does not make git forget it', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  const dir = finishOld(repo);
+  moveBase(repo);
+  await killAt(repo, 'after switch');
+  put(dir, 'cache/x', 'a program that still runs there');
+  await killAt(repo, 'during away');
+  assert.ok(has(repo.at('old-2'), 'big.bin') && !has(repo.at('next')), 'it was moved, and git does not know it yet');
+  repo.finish('older', { ago: 72 * HOUR, merged: 71 * HOUR });
+  assert.match((await repo.clean()).text, /removed .*older/);
+  assert.match((await repo.ask('next', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['next', 'old-2']);
+  assert.equal(repo.git(repo.at('old-2'), 'status', '--porcelain'), '');
+  noNotes(repo);
+}));
+
+test('a branch whose own folder is gone gets a new one, but not by making git forget a folder that was killed inside its move', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
+  finishOld(repo);
+  remove(repo.work('mine'));
+  await killAt(repo, 'during move');
+  const file = `${labelsFiles({ ...repo.context(), root: repo.app }).toolSlot}.folders.lock`;
+  const kept = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  fs.writeFileSync(file, JSON.stringify({ run: 'x', pid: process.pid, at: Date.now() })); // another session takes a folder all the time
+  const r = await repo.command(['worktree', 'mine'], { change: (ctx) => { ctx.sleep = async () => {}; } });
+  assert.equal(repo.folders().length, 2, `git still knows both: ${r.text}`);
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /the folder of mine, is not there any more.*another session/);
+  if (kept === null) fs.rmSync(file); else fs.writeFileSync(file, kept);
+  assert.match((await repo.ask('mine', { change: offline })).text, /^Folder: new /);
+  assert.deepEqual(repo.folders(), ['mine', 'old']);
 }));
 
 test('without the platform nothing more is trusted: a live process, a file that is not git\'s own and a folder with no note stay as they are', { skip: WINDOWS && 'no SIGKILL' }, () => inRepo(async (repo) => {
