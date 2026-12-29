@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+## [1.0.18] - 2026-12-28
+
+Every change merged after the `v1.0.17` tag (PRs #600, #602 and #604). PR #602 only brings this repo's own setup to 1.0.17.
+
 ### Added
 
 - The method behind Huddle has a document of its own: [Decision-Led Development v0.1 (draft)](docs/decision-led-development.md), with fifteen required rules and seven recommended ones that any team or tool can follow without the plugin. It is under CC BY 4.0; the plugin stays under MIT (Issue #603).
