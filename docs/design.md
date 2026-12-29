@@ -1220,7 +1220,12 @@ Issue in staging was tested there**. Unset, the commands say «no staging branch
 - **`/huddle-release`** (Coach only; `huddle doctor` first). In order: `huddle release --json` (and the back-merge first when the default branch is ahead); for each untested
   Issue, ask whether it was tested and run `huddle tested <n>` only on a yes; the project's **clean check** on staging (the one the project documents in its `CLAUDE.md`: a fresh
   worktree of `origin/<staging>`, a clean install, its test command; when none is documented it asks and never invents one; a failing suite stops the release); show the list and
-  wait for the OK; `huddle release open`; merge with a merge commit only when the Coach says so in the same chat.
+  wait for the OK; `huddle release open`; read the cloud checks of the release PR/MR (next point); merge with a merge commit only when the Coach says so in the same chat.
+- **The cloud checks before the merge (Issue #599).** The clean check runs on the Coach's computer only, and Huddle's own cloud tests failed on Windows in every release since at least 2026-12-07 with nobody told. So, after
+  `huddle release open` and before the question to merge, the session waits for the checks of the release PR/MR and reads them. When one failed or was cancelled, it compares it with the last release merged into the
+  default branch and puts in the question which failures are new, and whether each is a fault of the product or only of the test, with the evidence; what it cannot tell or read, it says. A new failure, or one that may
+  be a fault of the product, makes «fix it first» the recommended option. The merge is still the Coach's word: a red check informs it and does not lock it. A project with no cloud checks sees no difference. It is a step
+  of the skill, not of `huddle release`. In this repo the `test` workflow also runs on the PRs into staging, so a failure on Windows or Linux is seen before an Issue is merged.
 - **Production and publication.** After the merge, confirm what reached the default branch. For a separately versioned package or plugin,
   compare the production changes with the current published version using the release record, tag or commit, and version files. If the
   published version omits those changes, report both states and ask whether to prepare the next version and its release or defer. Approval

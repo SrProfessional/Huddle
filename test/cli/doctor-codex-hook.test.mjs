@@ -16,7 +16,14 @@ const POSIX = process.platform !== 'win32';
 const KEY = 'huddle@huddle:hooks/hooks.json:session_start:0:0';
 /** What Codex 0.180.0-alpha.5 itself answered (`hooks/list` of its app server) for the plugin that `person` installs below. */
 const HOOK = 'sha256:7ebf8017daf42a8a0bd26778279dadef5de814dace3e8f4a9ddf98a3d53fbb77';
-const CONTENT = 'sha256:b4455c458ee201a5ecbedb7d22ae9cc39e02ae0f53d5fc58365acfa782ebd4c3';
+const CONTENT_POSIX = 'sha256:b4455c458ee201a5ecbedb7d22ae9cc39e02ae0f53d5fc58365acfa782ebd4c3';
+/**
+ * The same files on Windows (Issue #599). Codex hashes the name of each file as the system writes it (`relative_path.as_os_str().as_encoded_bytes()` in its
+ * plugin_fingerprint.rs, tag rust-v0.180.0), so `lib\\a.txt` there: another hash. It was calculated from that source, not answered by a Codex on Windows, with a
+ * program that is not Huddle's and that gives CONTENT_POSIX for the names with `/`.
+ */
+const CONTENT_WINDOWS = 'sha256:e13440a9ce9807cc2d0b40447eef7f788e892990845f8502c92d841daa5edda5';
+const CONTENT = POSIX ? CONTENT_POSIX : CONTENT_WINDOWS;
 const OTHER = `sha256:${'0'.repeat(64)}`;
 const HOOKS = `{
   "hooks": {

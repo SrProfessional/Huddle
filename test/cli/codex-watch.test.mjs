@@ -2,6 +2,7 @@
 // session and returns at once; when something waits, that process queues a message into the Codex chat. «always» works in Codex too.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { labelsFiles, run } from '../../lib/cli/run.mjs';
 import { latestInstalledVersion } from '../../lib/cli/main.mjs';
 import { stepsBody } from '../../lib/core/steps.mjs';
@@ -356,7 +357,7 @@ test('#438: the newest installed version is read from the plugin cache next to t
   const root = '/home/.codex/plugins/cache/huddle/huddle/1.0.6';
   const versions = { '1.0.6': '1.0.6', '1.0.8': '1.0.8', '1.0.10': '1.0.10', junk: null };
   const readdir = () => Object.keys(versions);
-  const read = (f) => { const v = versions[f.split('/').at(-3)]; if (!v) throw new Error('no file'); return JSON.stringify({ version: v }); };
+  const read = (f) => { const v = versions[f.split(path.sep).at(-3)]; if (!v) throw new Error('no file'); return JSON.stringify({ version: v }); };
   assert.equal(latestInstalledVersion(root, { readdir, read }), '1.0.10');
   assert.equal(latestInstalledVersion('/work/Huddle', { readdir, read }), null, 'a clone is never «old»');
 });

@@ -461,6 +461,17 @@ description next to the tables above.
 | 11. Areas: `huddle doctor` with `gh` / `glab` off the PATH | ✔ | ✔ | Off the PATH → «not installed or not on the PATH» with the winget command and the PATH reload; an invalid token for one command → «is not logged in» (the real login was not logged out). |
 | 12. Clean up | not run | not run | the sandboxes are kept for the next run |
 
+### Results 1.0.18
+
+Preparation for the changes since v1.0.17 (see the `## [1.0.18]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block
+after the smoke test above and before tagging `v1.0.18`.
+
+| Section | GitHub | GitLab | Notes |
+|---|---|---|---|
+| The method's document, its diagram and its links from the README (#603) | | | |
+| The cloud checks read before the word to merge a release (#599) | | | |
+| Huddle's tests on macOS, Linux and Windows (#599) | | | |
+
 ### Results 1.0.17
 
 Preparation for the changes since v1.0.16 (see the `## [1.0.17]` section of `CHANGELOG.md`). Not run yet: the Coach fills this block

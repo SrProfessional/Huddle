@@ -7,11 +7,10 @@
     "SrProfessional"
   ],
   "max_open_per_person": 5,
-  "capacity": 8,
   "decision_timeout_minutes": 2,
   "default_branch": "main",
   "staging_branch": "staging",
   "labels_job": "sessions",
-  "setup_version": "1.0.8",
+  "setup_version": "1.0.17",
   "language": "es"
 }

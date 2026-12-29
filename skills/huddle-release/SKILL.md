@@ -29,7 +29,15 @@ Do these in this order. Every command is `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle
 4. **The list for production.** Show the Issues that will go out (and any with a reason) and wait for the Coach's OK. Then run
    `node "${CLAUDE_PLUGIN_ROOT}/bin/huddle" release open` (add `--untested <n> --reason "<why>"` for each Issue let through). It refuses on its own
    an untested Issue and a default branch that is ahead; report the refusal as it is.
-5. **Merge.** Merge the release PR/MR with a merge commit (never squash or rebase) only when the Coach says so in the same chat.
+5. **Merge.** Read the cloud checks of the release PR/MR before you ask for the word to merge (Issue #599): they run on systems that the clean check of step 3 did not.
+   - On GitHub `gh pr checks <pr> --json name,bucket,link`; on GitLab the `head_pipeline` of `glab api projects/:id/merge_requests/<mr>` and `glab api projects/:id/pipelines/<pipeline>/jobs`.
+     With `--json` the exit code is 0 also when a check failed: read each `bucket`. While one is `pending`, wait for it. A project with no cloud checks («no checks reported», no pipeline) changes nothing: go on.
+   - When one failed or was cancelled, read its log (`gh run view <run> --log-failed`; `glab api projects/:id/jobs/<job>/trace`) and the same checks of the last release PR/MR merged into the default branch.
+     Say which failures are new and which were already there, and for each whether it is a fault of the product (what a person would notice) or only of the test, with the evidence. When you cannot tell, say so: never call it only a test by guess.
+   - Put that in the question: the failed checks with their link, what is new, and what it means for the people who use the product. With a new failure, or one that is or may be a fault of the product, the recommended option is to fix it first.
+     When they cannot be read, the question says that and why. Never say that the checks passed when you did not read them.
+
+   Merge the release PR/MR with a merge commit (never squash or rebase) only when the Coach says so in the same chat.
    Report the link and what went out. For a release PR/MR that carries a new version, follow the release notes and tag procedure in `/huddle-review`.
 6. **Check what can be installed.** After a confirmed production merge, if the project ships a separately versioned package or plugin,
    verify the current published version. Read the release record in the registry or on the platform and compare its tag or commit

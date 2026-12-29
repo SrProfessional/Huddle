@@ -10,10 +10,10 @@ request (a merge request on GitLab) and waits for the review on its own.
 The Coach and each Player may use either tool, at the same time: the sessions talk only through GitHub or GitLab. It
 works with GitHub and GitLab, including self-managed GitLab. **Website:** <https://srprofessional.github.io/Huddle/>.
 
-> **Status:** this checkout is Huddle 1.0.17. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
+> **Status:** this checkout is Huddle 1.0.18. See the [latest published release](https://github.com/SrProfessional/Huddle/releases/latest)
 > for the downloadable version and the [changelog](CHANGELOG.md) for changes. The design is in [docs/design.md](docs/design.md).
 
-**Docs:** [roles](docs/roles.md) · [first day](docs/first-day.md) · [team guide](docs/team-guide.md) ·
+**Docs:** [the method](docs/decision-led-development.md) · [roles](docs/roles.md) · [first day](docs/first-day.md) · [team guide](docs/team-guide.md) ·
 [GitLab notes](docs/gitlab.md)
 
 > Our job is no longer typing code. It is making good decisions. The AI writes, tests and asks; the person decides.
@@ -372,4 +372,5 @@ The tests never call a real GitHub or GitLab.
 
 ## License
 
-[MIT](LICENSE)
+The plugin is under [MIT](LICENSE). The specification of the method, [Decision-Led Development](docs/decision-led-development.md),
+is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
