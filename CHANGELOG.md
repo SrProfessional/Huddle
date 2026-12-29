@@ -5,6 +5,10 @@ All notable changes to Huddle: Decision-led development for teams coding with AI
 
 ## [Unreleased]
 
+### Added
+
+- The method behind Huddle has a document of its own: [Decision-Led Development v0.1 (draft)](docs/decision-led-development.md), with fifteen required rules and seven recommended ones that any team or tool can follow without the plugin. It is under CC BY 4.0; the plugin stays under MIT (Issue #603).
+
 ### Changed
 
 - `/huddle-release` reads the cloud checks of the release PR/MR before it asks for the word to merge. When one failed, the question says so, what is new since the last release, and whether it is a fault of the product or only of the test; with a new failure, or one that may be a fault of the product, it recommends to fix it first. A project with no cloud checks sees no difference (Issue #599).
